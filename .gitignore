@@ -1,0 +1,64 @@
+# ==========================
+# FRONTEND - React + Vite
+# ==========================
+
+node_modules/
+dist/
+dist-ssr/
+.vite/
+coverage/
+
+# ==========================
+# BACKEND - Python + Django
+# ==========================
+
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Base de datos local
+*.sqlite3
+*.sqlite3-journal
+
+# Archivos generados por Django
+backend/staticfiles/
+backend/media/
+
+# ==========================
+# VARIABLES DE ENTORNO
+# ==========================
+
+.env
+.env.*
+!.env.example
+*.local
+
+# ==========================
+# LOGS
+# ==========================
+
+*.log
+logs/
+
+# ==========================
+# EDITORES
+# ==========================
+
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ==========================
+# SISTEMA OPERATIVO
+# ==========================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
