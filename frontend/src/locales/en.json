@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "home": "Home",
+    "menu": "Menu",
+    "team": "Our team",
+    "reviews": "Reviews",
+    "contact": "Contact",
+    "label": "Main navigation"
+  },
+  "hero": {
+    "subtitle": "Where every detail bears our signature."
+  },
+  "buttons": {
+    "reserve": "Book a table",
+    "viewMenu": "View menu"
+  },
+  "language": {
+    "select": "Select language"
+  }
+}

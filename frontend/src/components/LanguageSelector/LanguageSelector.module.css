@@ -1,0 +1,45 @@
+.selector {
+  position: relative;
+
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+
+  min-height: 48px;
+  padding-inline: var(--space-1);
+
+  font-family: var(--font-body);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+
+  color: var(--color-text);
+
+  transition: color var(--transition-normal);
+}
+
+.selector:hover {
+  color: var(--color-primary);
+}
+
+.selector:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.select {
+  position: absolute;
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  opacity: 0;
+  cursor: pointer;
+}
+
+.select option {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}

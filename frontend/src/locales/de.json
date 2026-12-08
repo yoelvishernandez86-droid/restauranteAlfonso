@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "home": "Startseite",
+    "menu": "Speisekarte",
+    "team": "Unser Team",
+    "reviews": "Bewertungen",
+    "contact": "Kontakt",
+    "label": "Hauptnavigation"
+  },
+  "hero": {
+    "subtitle": "Wo jedes Detail unsere Handschrift trägt."
+  },
+  "buttons": {
+    "reserve": "Tisch reservieren",
+    "viewMenu": "Zur Speisekarte"
+  },
+  "language": {
+    "select": "Sprache auswählen"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "home": "Accueil",
+    "menu": "La carte",
+    "team": "Notre équipe",
+    "reviews": "Avis",
+    "contact": "Contact",
+    "label": "Navigation principale"
+  },
+  "hero": {
+    "subtitle": "Chaque détail porte notre signature."
+  },
+  "buttons": {
+    "reserve": "Réserver une table",
+    "viewMenu": "Voir la carte"
+  },
+  "language": {
+    "select": "Choisir la langue"
+  }
+}

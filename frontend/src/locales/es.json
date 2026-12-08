@@ -1,0 +1,20 @@
+{
+  "nav": {
+    "home": "Inicio",
+    "menu": "La carta",
+    "team": "Nuestro equipo",
+    "reviews": "Opiniones",
+    "contact": "Contacto",
+    "label": "Navegación principal"
+  },
+  "hero": {
+    "subtitle": "Donde cada detalle lleva nuestra firma."
+  },
+  "buttons": {
+    "reserve": "Reservar mesa",
+    "viewMenu": "Ver la carta"
+  },
+  "language": {
+    "select": "Seleccionar idioma"
+  }
+}

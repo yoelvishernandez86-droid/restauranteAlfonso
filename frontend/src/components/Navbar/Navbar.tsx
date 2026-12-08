@@ -1,17 +1,21 @@
 import { NavLink } from "react-router-dom";
+import { useTranslation } from "react-i18next";
+
 import styles from "./Navbar.module.css";
 
 const navLinks = [
-  { label: "Inicio", path: "/" },
-  { label: "La carta", path: "/carta" },
-  { label: "Nuestro equipo", path: "/equipo" },
-  { label: "Opiniones", path: "/opiniones" },
-  { label: "Contacto", path: "/contacto" },
+  { label: "nav.home", path: "/" },
+  { label: "nav.menu", path: "/carta" },
+  { label: "nav.team", path: "/equipo" },
+  { label: "nav.reviews", path: "/opiniones" },
+  { label: "nav.contact", path: "/contacto" },
 ];
 
 function Navbar() {
+  const { t } = useTranslation();
+
   return (
-    <nav aria-label="Navegación principal">
+    <nav aria-label={t("nav.label")}>
       <ul className={styles.list}>
         {navLinks.map(({ label, path }) => (
           <li key={path}>
@@ -21,7 +25,7 @@ function Navbar() {
                 isActive ? `${styles.link} ${styles.active}` : styles.link
               }
             >
-              {label}
+              {t(label)}
             </NavLink>
           </li>
         ))}

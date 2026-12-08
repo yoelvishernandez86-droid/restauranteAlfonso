@@ -1,7 +1,11 @@
+import { useTranslation } from "react-i18next";
+
 import Header from "./components/Header/Header";
 import Button from "./components/Button/Button";
 
 function App() {
+  const { t } = useTranslation();
+
   return (
     <>
       <Header />
@@ -10,7 +14,7 @@ function App() {
         <section className="section">
           <h1>Restaurante Alfonso</h1>
 
-          <p className="subtitle">Donde cada detalle lleva nuestra firma.</p>
+          <p className="subtitle">{t("hero.subtitle")}</p>
 
           <div
             style={{
@@ -20,9 +24,9 @@ function App() {
               marginTop: "var(--space-4)",
             }}
           >
-            <Button>Reservar mesa</Button>
+            <Button>{t("buttons.reserve")}</Button>
 
-            <Button variant="secondary">Ver la carta</Button>
+            <Button variant="secondary">{t("buttons.viewMenu")}</Button>
           </div>
         </section>
       </main>
