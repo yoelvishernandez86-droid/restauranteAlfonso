@@ -58,3 +58,15 @@
   --transition-normal: 300ms ease;
   --transition-slow: 500ms ease;
 }
+
+@media (max-width: 1024px) {
+  :root {
+    --header-height: 80px;
+  }
+}
+
+@media (max-width: 768px) {
+  :root {
+    --header-height: 72px;
+  }
+}

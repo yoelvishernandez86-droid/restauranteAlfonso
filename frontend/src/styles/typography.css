@@ -43,4 +43,5 @@ h3 {
   line-height: 1.5;
   color: #d4d4d4;
   margin-top: var(--space-2);
+  text-wrap: balance;
 }

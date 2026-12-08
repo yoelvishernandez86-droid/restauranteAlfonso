@@ -5,7 +5,9 @@
     "team": "Our team",
     "reviews": "Reviews",
     "contact": "Contact",
-    "label": "Main navigation"
+    "label": "Main navigation",
+    "openMenu": "Open menu",
+    "closeMenu": "Close menu"
   },
   "hero": {
     "subtitle": "Where every detail bears our signature."

@@ -3,6 +3,10 @@ import { useTranslation } from "react-i18next";
 
 import styles from "./Navbar.module.css";
 
+type NavbarProps = {
+  onNavigate?: () => void;
+};
+
 const navLinks = [
   { label: "nav.home", path: "/" },
   { label: "nav.menu", path: "/carta" },
@@ -11,7 +15,7 @@ const navLinks = [
   { label: "nav.contact", path: "/contacto" },
 ];
 
-function Navbar() {
+function Navbar({ onNavigate }: NavbarProps) {
   const { t } = useTranslation();
 
   return (
@@ -21,6 +25,7 @@ function Navbar() {
           <li key={path}>
             <NavLink
               to={path}
+              onClick={onNavigate}
               className={({ isActive }) =>
                 isActive ? `${styles.link} ${styles.active}` : styles.link
               }

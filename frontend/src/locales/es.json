@@ -5,7 +5,9 @@
     "team": "Nuestro equipo",
     "reviews": "Opiniones",
     "contact": "Contacto",
-    "label": "Navegación principal"
+    "label": "Navegación principal",
+    "openMenu": "Abrir menú",
+    "closeMenu": "Cerrar menú"
   },
   "hero": {
     "subtitle": "Donde cada detalle lleva nuestra firma."
