@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Menu, X } from "lucide-react";
 
 import Logo from "../Logo/Logo";
 import Navbar from "../Navbar/Navbar";
@@ -45,12 +44,22 @@ function Header() {
   useEffect(() => {
     if (!isOpen) return;
 
+    const main = document.querySelector("main");
     const previousOverflow = document.body.style.overflow;
+    const previousInert = main?.inert ?? false;
 
     document.body.style.overflow = "hidden";
 
+    if (main) {
+      main.inert = true;
+    }
+
     return () => {
       document.body.style.overflow = previousOverflow;
+
+      if (main) {
+        main.inert = previousInert;
+      }
     };
   }, [isOpen]);
 
@@ -89,13 +98,15 @@ function Header() {
           <button
             ref={menuButtonRef}
             type="button"
-            className={styles.menuButton}
+            className={`${styles.menuButton} ${isOpen ? styles.active : ""}`}
             onClick={toggleMenu}
             aria-expanded={isOpen}
             aria-controls="mobile-menu"
             aria-label={isOpen ? t("nav.closeMenu") : t("nav.openMenu")}
           >
-            {isOpen ? <X size={28} /> : <Menu size={28} />}
+            <span aria-hidden="true"></span>
+            <span aria-hidden="true"></span>
+            <span aria-hidden="true"></span>
           </button>
         </div>
       </div>
