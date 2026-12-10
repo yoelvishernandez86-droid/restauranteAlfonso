@@ -25,7 +25,7 @@ h6 {
 }
 
 h1 {
-  font-size: clamp(7.6rem, 6vw, 5rem);
+  font-size: 7.6rem;
 }
 
 h2 {
@@ -44,4 +44,20 @@ h3 {
   color: #d4d4d4;
   margin-top: var(--space-2);
   text-wrap: balance;
+}
+
+@media (max-width: 1024px) {
+  h1 {
+    font-size: clamp(2.5rem, 9.5vw, 4.75rem);
+  }
+}
+
+@media (max-width: 768px) {
+  body {
+    font-size: var(--fs-sm);
+  }
+
+  .subtitle {
+    font-size: clamp(1.0625rem, 4vw, 1.25rem);
+  }
 }

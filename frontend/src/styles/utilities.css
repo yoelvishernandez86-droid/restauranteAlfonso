@@ -2,7 +2,9 @@
   width: 100%;
   max-width: var(--container-width);
   margin-inline: auto;
-  padding-inline: var(--space-3);
+  padding-inline:
+    max(var(--space-3), env(safe-area-inset-left, 0px))
+    max(var(--space-3), env(safe-area-inset-right, 0px));
 }
 
 .section {
@@ -11,7 +13,9 @@
 
 @media (max-width: 768px) {
   .container {
-    padding-inline: var(--space-2);
+    padding-inline:
+      max(var(--space-2), env(safe-area-inset-left, 0px))
+      max(var(--space-2), env(safe-area-inset-right, 0px));
   }
 
   .section {

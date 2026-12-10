@@ -15,6 +15,7 @@ function Header() {
   const [isOpen, setIsOpen] = useState(false);
 
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
 
   function toggleMenu() {
     setIsOpen((previous) => !previous);
@@ -22,22 +23,48 @@ function Header() {
 
   function closeMenu() {
     setIsOpen(false);
+    if (isOpen) {
+      menuButtonRef.current?.focus();
+    }
   }
 
   useEffect(() => {
     if (!isOpen) return;
 
-    function handleEscape(event: KeyboardEvent) {
+    function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
+        event.preventDefault();
         setIsOpen(false);
         menuButtonRef.current?.focus();
+        return;
+      }
+
+      if (event.key !== "Tab") return;
+
+      const focusableElements = Array.from(
+        headerRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      ).filter(
+        (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
+      );
+
+      const firstElement = focusableElements[0];
+      const lastElement = focusableElements[focusableElements.length - 1];
+
+      if (event.shiftKey && document.activeElement === firstElement) {
+        event.preventDefault();
+        lastElement?.focus();
+      } else if (!event.shiftKey && document.activeElement === lastElement) {
+        event.preventDefault();
+        firstElement?.focus();
       }
     }
 
-    document.addEventListener("keydown", handleEscape);
+    document.addEventListener("keydown", handleKeyDown);
 
     return () => {
-      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
@@ -80,9 +107,9 @@ function Header() {
   }, []);
 
   return (
-    <header className={styles.header}>
+    <header ref={headerRef} className={styles.header}>
       <div className={`container ${styles.content}`}>
-        <Logo />
+        <Logo onNavigate={closeMenu} />
 
         <div className={styles.desktopNav}>
           <Navbar />
