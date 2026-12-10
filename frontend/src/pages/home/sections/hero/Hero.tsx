@@ -1,0 +1,32 @@
+import { useTranslation } from "react-i18next";
+import Button from "../../../../components/Button/Button";
+import alfonsoPhoto from "../../../../assets/alfonsophoto.png";
+import styles from "./Hero.module.css";
+
+export default function Hero() {
+  const { t } = useTranslation();
+
+  return (
+    <section
+      className={`container ${styles.hero}`}
+      aria-labelledby="hero-title"
+    >
+      <div className={styles.heroText}>
+        <h1 id="hero-title">Restaurante Alfonso</h1>
+        <p className="subtitle">{t("hero.subtitle")}</p>
+
+        <div className={styles.actions}>
+          <Button>{t("buttons.reserve")}</Button>
+          <Button variant="secondary">{t("buttons.viewMenu")}</Button>
+        </div>
+      </div>
+
+      <img
+        className={styles.photo}
+        src={alfonsoPhoto}
+        alt="Alfonso"
+        fetchPriority="high"
+      />
+    </section>
+  );
+}
