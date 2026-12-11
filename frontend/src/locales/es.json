@@ -18,5 +18,15 @@
   },
   "language": {
     "select": "Seleccionar idioma"
+  },
+  "ambiente": {
+    "title": "Pasa, estás en Alfonso...",
+    "subtitle": "Siempre tendremos una mesa preparada para ti.",
+    "photoAlt": "Mesas del restaurante preparadas bajo luces cálidas"
+  },
+  "adelantoCarta": {
+    "title": "¿Qué te apetece hoy?",
+    "dish": "Parrillada de pescado",
+    "photoAlt": "Fuente de pescado a la parrilla con langostinos, mejillones y almejas"
   }
 }

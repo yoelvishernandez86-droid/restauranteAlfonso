@@ -1,0 +1,64 @@
+.ambiente {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 3fr);
+  align-items: center;
+  gap: var(--space-8);
+  padding-block: var(--space-8);
+  padding-block-start: 200px;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3.4 / 4;
+  object-fit: cover;
+  mask-image:
+    linear-gradient(to right, transparent, black 3%, black 92%, transparent),
+    linear-gradient(to bottom, transparent, black 3%, black 97%, transparent);
+  mask-composite: intersect;
+}
+
+.text {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.text h2,
+.text p {
+  margin: 0;
+}
+
+@media (max-width: 1024px) {
+  .ambiente {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding-block: var(--space-5);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ambiente[data-visible="false"] .photo,
+  .ambiente[data-visible="false"] .text h2,
+  .ambiente[data-visible="false"] .text p {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  .ambiente[data-visible="true"] .photo,
+  .ambiente[data-visible="true"] .text h2,
+  .ambiente[data-visible="true"] .text p {
+    opacity: 1;
+    transform: translateY(0);
+    transition:
+      opacity 800ms ease-out,
+      transform 800ms ease-out;
+  }
+
+  .ambiente[data-visible="true"] .text h2 {
+    transition-delay: 200ms;
+  }
+
+  .ambiente[data-visible="true"] .text p {
+    transition-delay: 400ms;
+  }
+}

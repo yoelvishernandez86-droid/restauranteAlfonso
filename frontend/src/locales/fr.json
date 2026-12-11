@@ -18,5 +18,15 @@
   },
   "language": {
     "select": "Choisir la langue"
+  },
+  "ambiente": {
+    "title": "Entrez, vous êtes chez Alfonso...",
+    "subtitle": "Nous aurons toujours une table prête pour vous.",
+    "photoAlt": "Tables du restaurant dressées sous une lumière douce"
+  },
+  "adelantoCarta": {
+    "title": "De quoi avez-vous envie aujourd’hui ?",
+    "dish": "Assortiment de poissons grillés",
+    "photoAlt": "Poisson grillé accompagné de gambas, de moules et de palourdes"
   }
 }

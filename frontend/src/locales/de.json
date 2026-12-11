@@ -18,5 +18,15 @@
   },
   "language": {
     "select": "Sprache auswählen"
+  },
+  "ambiente": {
+    "title": "Komm rein, du bist bei Alfonso...",
+    "subtitle": "Wir haben immer einen Tisch für dich gedeckt.",
+    "photoAlt": "Gedeckte Tische im warmen Licht des Restaurants"
+  },
+  "adelantoCarta": {
+    "title": "Worauf hast du heute Lust?",
+    "dish": "Gegrillte Fischplatte",
+    "photoAlt": "Gegrillter Fisch mit Garnelen, Miesmuscheln und Venusmuscheln"
   }
 }

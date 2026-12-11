@@ -18,5 +18,15 @@
   },
   "language": {
     "select": "Select language"
+  },
+  "ambiente": {
+    "title": "Come on in, you’re at Alfonso...",
+    "subtitle": "We’ll always have a table ready for you.",
+    "photoAlt": "Restaurant tables set under warm lights"
+  },
+  "adelantoCarta": {
+    "title": "What are you in the mood for today?",
+    "dish": "Grilled fish platter",
+    "photoAlt": "Grilled fish served with prawns, mussels and clams"
   }
 }
