@@ -1,47 +1,40 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
+import { useScrollReveal } from "../../../../hooks/useScrollReveal";
+
 import parrillada from "../../../../assets/parrillada-pescado.png";
 import buttonStyles from "../../../../components/Button/Button.module.css";
 import styles from "./AdelantoCarta.module.css";
 
 export default function AdelantoCarta() {
   const { t } = useTranslation();
-  const sectionRef = useRef<HTMLElement>(null);
-  const [isVisible, setIsVisible] = useState(false);
+  const { sectionRef, isVisible } = useScrollReveal();
 
-  useEffect(() => {
-    const section = sectionRef.current;
-    if (!section) return;
-
-    if (!("IntersectionObserver" in window)) {
-      setIsVisible(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.intersectionRatio >= 0.15) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.15 },
-    );
-
-    observer.observe(section);
-    return () => observer.disconnect();
-  }, []);
   return (
     <section
       ref={sectionRef}
       data-visible={isVisible}
       className={`container ${styles.section}`}
-      aria-labelledby="adelanto-carta-title"
+      aria-label={t("nav.menu")}
     >
-      <h2 id="adelanto-carta-title" className={styles.title}>
-        {t("adelantoCarta.title")}
-      </h2>
+      <div className={styles.content}>
+        <figure className={styles.figure}>
+          <blockquote className={styles.quote}>
+            <p>{t("adelantoCarta.quote")}</p>
+          </blockquote>
+
+          <figcaption className={styles.author}>
+            — George Bernard Shaw
+          </figcaption>
+        </figure>
+
+        <Link
+          to="/carta"
+          className={`${buttonStyles.button} ${buttonStyles.secondary} ${styles.link}`}
+        >
+          {t("buttons.viewMenu")}
+        </Link>
+      </div>
 
       <img
         className={styles.photo}
@@ -49,17 +42,6 @@ export default function AdelantoCarta() {
         alt={t("adelantoCarta.photoAlt")}
         loading="lazy"
       />
-
-      <div className={styles.details}>
-        <p className="subtitle">{t("adelantoCarta.dish")}</p>
-
-        <Link
-          to="/carta"
-          className={`${buttonStyles.button} ${buttonStyles.secondary}`}
-        >
-          {t("buttons.viewMenu")}
-        </Link>
-      </div>
     </section>
   );
 }
