@@ -27,5 +27,11 @@
   "adelantoCarta": {
     "quote": "„Es gibt keine aufrichtigere Liebe als die Liebe zum Essen.“",
     "photoAlt": "Gegrillter Fisch mit Garnelen, Miesmuscheln und Venusmuscheln"
+  },
+  "islas": {
+    "title": "Burger der 7 Inseln",
+    "subtitle": "Sieben Inseln. Sieben originelle Rezepte.",
+    "photoAlt": "Sieben Burger, inspiriert von den Kanarischen Inseln",
+    "discover": "Alle sieben entdecken"
   }
 }

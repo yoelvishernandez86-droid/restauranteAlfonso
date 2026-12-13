@@ -1,0 +1,146 @@
+.section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  padding-block: var(--space-12);
+  padding-block-start: 208px;
+
+  text-align: center;
+}
+.heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: clamp(2.5rem, 5vw, 5rem);
+  font-weight: var(--fw-semibold);
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.heading p {
+  margin: 0;
+  text-wrap: balance;
+}
+.picture {
+  display: block;
+  width: 100%;
+  margin-top: -64px;
+  margin-bottom: var(--space-2);
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+
+  mask-image:
+    linear-gradient(to right, transparent, black 6%, black 94%, transparent),
+    linear-gradient(to bottom, transparent, black 10%, black 85%, transparent);
+
+  mask-composite: intersect;
+}
+.actions {
+  display: flex;
+  justify-content: center;
+  margin-top: var(--space-3);
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 1024px) {
+  .section {
+    padding-block: var(--space-8);
+  }
+
+  .title {
+    font-size: clamp(2.5rem, 6vw, 4rem);
+  }
+}
+
+@media (max-width: 768px) {
+  .section {
+    padding-block: var(--space-6);
+  }
+
+  .heading {
+    gap: var(--space-1);
+  }
+
+  .title {
+    font-size: clamp(2rem, 8vw, 3.5rem);
+  }
+
+  .picture {
+    margin-block: var(--space-1);
+  }
+
+  .photo {
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    object-position: center;
+
+    mask-image:
+      linear-gradient(to right, transparent, black 4%, black 96%, transparent),
+      linear-gradient(to bottom, transparent, black 15%, black 85%, transparent);
+  }
+
+  .actions {
+    margin-top: var(--space-2);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .section[data-visible="false"] .title,
+  .section[data-visible="false"] .heading p,
+  .section[data-visible="false"] .actions {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+
+  .section[data-visible="false"] .picture {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+
+  .section[data-visible="true"] .title,
+  .section[data-visible="true"] .heading p,
+  .section[data-visible="true"] .actions {
+    opacity: 1;
+    transform: translateY(0);
+
+    transition:
+      opacity 800ms ease-out,
+      transform 800ms ease-out;
+  }
+
+  .section[data-visible="true"] .picture {
+    opacity: 1;
+    transform: scale(1);
+
+    transition:
+      opacity 1200ms ease-out,
+      transform 1200ms ease-out;
+
+    transition-delay: 400ms;
+  }
+
+  .section[data-visible="true"] .heading p {
+    transition-delay: 200ms;
+  }
+
+  .section[data-visible="true"] .actions {
+    transition-delay: 800ms;
+  }
+
+  .section .actions:focus-within {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}

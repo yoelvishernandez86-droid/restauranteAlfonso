@@ -27,5 +27,11 @@
   "adelantoCarta": {
     "quote": "«No hay amor más sincero que el amor por la comida».",
     "photoAlt": "Fuente de pescado a la parrilla con langostinos, mejillones y almejas"
+  },
+  "islas": {
+    "title": "Hamburguesas de las 7 Islas",
+    "subtitle": "Siete islas. Siete recetas originales.",
+    "photoAlt": "Las siete hamburguesas inspiradas en las Islas Canarias",
+    "discover": "Descubre las siete"
   }
 }

@@ -27,5 +27,11 @@
   "adelantoCarta": {
     "quote": "« Il n’y a pas d’amour plus sincère que l’amour de la nourriture. »",
     "photoAlt": "Poisson grillé accompagné de gambas, de moules et de palourdes"
+  },
+  "islas": {
+    "title": "Les burgers des 7 îles",
+    "subtitle": "Sept îles. Sept recettes originales.",
+    "photoAlt": "Sept burgers inspirés des îles Canaries",
+    "discover": "Découvrir les sept"
   }
 }

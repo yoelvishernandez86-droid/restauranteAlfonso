@@ -27,5 +27,11 @@
   "adelantoCarta": {
     "quote": "“There is no love sincerer than the love of food.”",
     "photoAlt": "Grilled fish served with prawns, mussels and clams"
+  },
+  "islas": {
+    "title": "Burgers of the 7 Islands",
+    "subtitle": "Seven islands. Seven original recipes.",
+    "photoAlt": "Seven burgers inspired by the Canary Islands",
+    "discover": "Discover all seven"
   }
 }
