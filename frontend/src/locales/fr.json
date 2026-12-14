@@ -33,5 +33,11 @@
     "subtitle": "Sept îles. Sept recettes originales.",
     "photoAlt": "Sept burgers inspirés des îles Canaries",
     "discover": "Découvrir les sept"
+  },
+  "bebidas": {
+    "title": "On trinque ?",
+    "subtitle": "Un bon repas mérite une bonne compagnie.",
+    "photoAlt": "Vin rouge versé dans un verre",
+    "discover": "Découvrir nos boissons"
   }
 }

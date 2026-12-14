@@ -33,5 +33,11 @@
     "subtitle": "Sieben Inseln. Sieben originelle Rezepte.",
     "photoAlt": "Sieben Burger, inspiriert von den Kanarischen Inseln",
     "discover": "Alle sieben entdecken"
+  },
+  "bebidas": {
+    "title": "Stoßen wir an?",
+    "subtitle": "Ein gutes Essen verdient gute Gesellschaft.",
+    "photoAlt": "Rotwein wird in ein Glas eingeschenkt",
+    "discover": "Unsere Getränke entdecken"
   }
 }

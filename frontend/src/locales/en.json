@@ -33,5 +33,11 @@
     "subtitle": "Seven islands. Seven original recipes.",
     "photoAlt": "Seven burgers inspired by the Canary Islands",
     "discover": "Discover all seven"
+  },
+  "bebidas": {
+    "title": "Shall we raise a glass?",
+    "subtitle": "A good meal deserves good company.",
+    "photoAlt": "Red wine being poured into a glass",
+    "discover": "Discover our drinks"
   }
 }

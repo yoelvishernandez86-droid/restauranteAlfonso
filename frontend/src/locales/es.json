@@ -33,5 +33,11 @@
     "subtitle": "Siete islas. Siete recetas originales.",
     "photoAlt": "Las siete hamburguesas inspiradas en las Islas Canarias",
     "discover": "Descubre las siete"
+  },
+  "bebidas": {
+    "title": "¿Brindamos?",
+    "subtitle": "Una buena comida merece una buena compañía.",
+    "photoAlt": "Copa de vino tinto siendo servida",
+    "discover": "Descubrir nuestras bebidas"
   }
 }
