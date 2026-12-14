@@ -39,5 +39,8 @@
     "subtitle": "Un bon repas mérite une bonne compagnie.",
     "photoAlt": "Vin rouge versé dans un verre",
     "discover": "Découvrir nos boissons"
+  },
+  "cierre": {
+    "title": "Mais il y a des choses qu’il vaut mieux goûter sur place."
   }
 }

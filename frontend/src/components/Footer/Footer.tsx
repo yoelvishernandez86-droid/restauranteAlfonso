@@ -1,0 +1,47 @@
+import Logo from "../Logo/Logo";
+import styles from "./Footer.module.css";
+
+const address =
+  "Calle La Hondura Local 106 CC Santiago, Santiago del Teide, Santa Cruz de Tenerife 38683, España";
+
+const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
+
+export default function Footer() {
+  return (
+    <footer className={styles.footer}>
+      <div className={`container ${styles.content}`}>
+        <div className={styles.brand}>
+          <Logo />
+          <span>Restaurante Alfonso</span>
+        </div>
+
+        <div className={styles.details}>
+          <div>
+            <h2>Horario</h2>
+            <p>12:00-22:00</p>
+          </div>
+
+          <div>
+            <h2>Teléfono</h2>
+            <a href="tel:+34922860249">+34 922 860 249</a>
+          </div>
+
+          <div>
+            <h2>Dirección</h2>
+            <a href={mapUrl} target="_blank" rel="noopener noreferrer">
+              Calle La Hondura, Local 106, CC Santiago
+              <br />
+              38683 Santiago del Teide, Santa Cruz de Tenerife
+            </a>
+          </div>
+        </div>
+      </div>
+      <div className={`container ${styles.bottom}`}>
+        <small>
+          © {new Date().getFullYear()} Restaurante Alfonso. Todos los derechos
+          reservados.
+        </small>
+      </div>
+    </footer>
+  );
+}

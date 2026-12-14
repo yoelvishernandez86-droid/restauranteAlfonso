@@ -5,7 +5,7 @@
   gap: var(--space-8);
 
   padding-block: var(--space-12);
-  padding-block-start: 208px;
+  padding-block-start: var(--space-13);
 }
 
 .animation {
@@ -79,7 +79,7 @@
     gap: var(--space-3);
 
     padding-block: var(--space-5);
-    padding-block-start: 128px;
+    padding-block-start: var(--space-8);
   }
 
   .animation {

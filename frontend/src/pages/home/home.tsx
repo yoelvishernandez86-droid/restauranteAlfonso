@@ -3,7 +3,7 @@ import Ambiente from "./sections/ambiente/Ambiente";
 import AdelantoCarta from "./sections/adelanto-carta/AdelantoCarta";
 import Islas from "./sections/islas/Islas";
 import Bebidas from "./sections/bebidas/Bebidas";
-
+import Cierre from "./sections/cierre/Cierre";
 export default function Home() {
   return (
     <main>
@@ -12,6 +12,7 @@ export default function Home() {
       <AdelantoCarta />
       <Islas />
       <Bebidas />
+      <Cierre />
     </main>
   );
 }
