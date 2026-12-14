@@ -10,7 +10,6 @@ type NavbarProps = {
 const navLinks = [
   { label: "nav.home", path: "/" },
   { label: "nav.menu", path: "/carta" },
-  { label: "nav.team", path: "/equipo" },
   { label: "nav.reviews", path: "/opiniones" },
   { label: "nav.contact", path: "/contacto" },
 ];
