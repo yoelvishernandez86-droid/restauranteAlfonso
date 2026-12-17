@@ -1,0 +1,165 @@
+.carta {
+  padding-bottom: var(--space-12);
+}
+
+.introduccion {
+  padding-block: var(--space-8);
+}
+
+.introduccion h1,
+.seccion h2 {
+  font-family: var(--font-heading);
+}
+
+.introduccion h1 {
+  font-size: clamp(3rem, 6vw, 5rem);
+}
+
+.introduccion p {
+  margin-top: var(--space-2);
+  color: var(--color-text-secondary);
+}
+
+/* Navegación de categorías */
+
+.navegacion {
+  position: sticky;
+  top: var(--header-height);
+  z-index: 90;
+  background: var(--color-background);
+  border-block: 1px solid var(--color-border);
+}
+
+.categorias {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.fila {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.categorias a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  color: var(--color-text);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.categorias a:hover,
+.categorias a:focus-visible {
+  color: var(--color-primary);
+}
+
+/* Secciones y platos */
+
+.seccion {
+  padding-block: var(--space-8);
+  scroll-margin-top: calc(var(--header-height) + 96px);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.seccion h2 {
+  font-size: clamp(2rem, 4vw, 3rem);
+}
+
+.contenido {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 40%);
+  align-items: start;
+  gap: var(--space-6);
+  margin-top: var(--space-4);
+}
+
+.platos {
+  min-width: 0;
+}
+
+.plato {
+  padding-block: var(--space-3);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.platoCabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.platoCabecera h3 {
+  font-size: var(--fs-lg);
+}
+
+.platoCabecera span {
+  flex-shrink: 0;
+}
+
+.plato p {
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+}
+
+.imagen {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--radius-md);
+}
+
+/* Pantallas estrechas: categorías en una fila deslizable */
+
+@media (max-width: 1100px) {
+  .categorias {
+    flex-direction: row;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .categorias::-webkit-scrollbar {
+    display: none;
+  }
+
+  .fila {
+    display: contents;
+  }
+
+  .categorias a {
+    flex: 0 0 auto;
+    margin-right: var(--space-2);
+  }
+
+  .seccion {
+    scroll-margin-top: calc(var(--header-height) + 56px);
+  }
+}
+
+/* Móvil: imagen encima de los platos */
+
+@media (max-width: 768px) {
+  .introduccion {
+    padding-block: var(--space-6);
+  }
+
+  .contenido {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .imagen {
+    order: -1;
+  }
+
+  .platos,
+  .imagen {
+    width: 100%;
+  }
+}

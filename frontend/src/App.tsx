@@ -1,11 +1,20 @@
+import { Route, Routes } from "react-router-dom";
+
 import Header from "./components/Header/Header";
-import Home from "./pages/home/home";
 import Footer from "./components/Footer/Footer";
+import Home from "./pages/home/home";
+import Carta from "./pages/carta/Carta";
+
 export default function App() {
   return (
     <>
       <Header />
-      <Home />
+
+      <Routes>
+        <Route path="/" element={<Home />} />
+        <Route path="/carta" element={<Carta />} />
+      </Routes>
+
       <Footer />
     </>
   );
