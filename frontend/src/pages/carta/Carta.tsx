@@ -1,4 +1,18 @@
-import fotoPescados from "../../assets/parrillada-pescado.png";
+import fotoEntrantes from "../../assets/entrantes.webp";
+import fotoPan from "../../assets/pan.webp";
+import fotoSopas from "../../assets/sopas-fondo-negro.webp";
+import fotoEnsaladas from "../../assets/ensaladas.webp";
+import fotoPapas from "../../assets/papas.webp";
+import fotoCarnes from "../../assets/carnes.webp";
+import fotoSalsas from "../../assets/salsas.webp";
+import fotoPescados from "../../assets/pescados.webp";
+import fotoArroces from "../../assets/arroces.webp";
+import fotoHamburguesas from "../../assets/hamburguesas.webp";
+import fotoVegano from "../../assets/vegano.webp";
+import fotoPostres from "../../assets/postres.webp";
+import fotoBebidas from "../../assets/bebidas.webp";
+import fotoCafes from "../../assets/cafes.webp";
+
 import styles from "./Carta.module.css";
 
 type Plato = {
