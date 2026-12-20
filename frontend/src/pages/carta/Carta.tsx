@@ -2,17 +2,17 @@ import fotoEntrantes from "../../assets/entrantes.webp";
 import fotoPan from "../../assets/pan.webp";
 import fotoSopas from "../../assets/sopas-fondo-negro.webp";
 import fotoEnsaladas from "../../assets/ensaladas.webp";
-import fotoPapas from "../../assets/papas.webp";
+import fotoPapas from "../../assets/papas.png";
 import fotoCarnes from "../../assets/carnes.webp";
 import fotoSalsas from "../../assets/salsas.webp";
 import fotoPescados from "../../assets/pescados.webp";
 import fotoArroces from "../../assets/arroces.webp";
-import fotoHamburguesas from "../../assets/hamburguesas.webp";
+import fotoHamburguesas from "../../assets/islas/hamburguesas-desktop.png";
 import fotoVegano from "../../assets/vegano.webp";
 import fotoPostres from "../../assets/postres.webp";
 import fotoBebidas from "../../assets/bebidas.webp";
 import fotoCafes from "../../assets/cafes.webp";
-
+import fotoPulpoCarta from "../../assets/Mural-de-pulpo.png";
 import styles from "./Carta.module.css";
 
 type Plato = {
@@ -34,6 +34,7 @@ const categorias: Categoria[] = [
   {
     id: "entrantes",
     nombre: "Entrantes",
+    imagen: fotoEntrantes,
     platos: crearPlatos([
       ["Tortilla española", "7,90 €"],
       ["Queso fresco con mojo", "8,30 €"],
@@ -76,6 +77,7 @@ const categorias: Categoria[] = [
   {
     id: "pan",
     nombre: "Pan",
+    imagen: fotoPan,
     platos: crearPlatos([
       ["Pan con margarina", "1,90 €"],
       ["Pan con ajo", "2,90 €"],
@@ -90,6 +92,7 @@ const categorias: Categoria[] = [
   {
     id: "sopas",
     nombre: "Sopas",
+    imagen: fotoSopas,
     platos: crearPlatos([
       ["Gazpacho", "6,90 €"],
       ["Crema de pollo", "5,80 €"],
@@ -99,6 +102,7 @@ const categorias: Categoria[] = [
   {
     id: "ensaladas",
     nombre: "Ensaladas",
+    imagen: fotoEnsaladas,
     platos: crearPlatos([
       ["Verduras a la plancha con pesto de cilantro", "9,90 €"],
       ["Verduras gratinadas", "10,90 €"],
@@ -116,6 +120,7 @@ const categorias: Categoria[] = [
   {
     id: "papas",
     nombre: "Papas",
+    imagen: fotoPapas,
     platos: crearPlatos([
       ["Papas fritas", "5,50 €"],
       ["Papas locas", "7,50 €"],
@@ -127,6 +132,7 @@ const categorias: Categoria[] = [
   {
     id: "carnes",
     nombre: "Carnes",
+    imagen: fotoCarnes,
     platos: crearPlatos([
       ["Solomillo de ternera", "23,00 €"],
       ["Entrecot de ternera", "18,00 €"],
@@ -145,6 +151,7 @@ const categorias: Categoria[] = [
   {
     id: "salsas",
     nombre: "Salsas",
+    imagen: fotoSalsas,
     platos: crearPlatos([
       ["Salsa Teide", "4,90 €"],
       ["Cebolla al ajillo flambeada con Jerez", "4,90 €"],
@@ -171,6 +178,7 @@ const categorias: Categoria[] = [
   {
     id: "arroces",
     nombre: "Arroces",
+    imagen: fotoArroces,
     platos: crearPlatos([
       ["Paella de pescado y marisco (mín. 2 personas)", "18,00 €/persona"],
       ["Paella de carne (mín. 2 personas)", "17,00 €/persona"],
@@ -181,6 +189,7 @@ const categorias: Categoria[] = [
   {
     id: "hamburguesas",
     nombre: "Hamburguesas",
+    imagen: fotoHamburguesas,
     platos: crearPlatos([
       ["Tenerife", "11,30 €"],
       ["Gran Canaria", "11,50 €"],
@@ -199,6 +208,7 @@ const categorias: Categoria[] = [
   {
     id: "vegano",
     nombre: "Vegano",
+    imagen: fotoVegano,
     platos: crearPlatos([
       ["Papas arrugadas con mojo rojo y verde", "6,50 €"],
       ["Pimientos de Padrón", "7,90 €"],
@@ -211,6 +221,7 @@ const categorias: Categoria[] = [
   {
     id: "postres",
     nombre: "Postres",
+    imagen: fotoPostres,
     platos: crearPlatos([
       ["Crema catalana", "6,00 €"],
       ["Tiramisú", "6,00 €"],
@@ -232,6 +243,7 @@ const categorias: Categoria[] = [
   {
     id: "bebidas",
     nombre: "Bebidas",
+    imagen: fotoBebidas,
     platos: crearPlatos([
       ["Zumo de naranja natural", "3,90 €"],
       ["Granizado de lima", "4,50 €"],
@@ -272,6 +284,7 @@ const categorias: Categoria[] = [
   {
     id: "cafes",
     nombre: "Cafés",
+    imagen: fotoCafes,
     platos: crearPlatos([
       ["Espresso", "1,60 €"],
       ["Cortado", "1,80 €"],
@@ -294,10 +307,18 @@ const categorias: Categoria[] = [
 export default function Carta() {
   return (
     <main className={styles.carta}>
-      <div className={`container ${styles.introduccion}`}>
-        <h1>La carta</h1>
-        <p>Sabores para disfrutar sin prisas.</p>
-      </div>
+      <header className={styles.introduccion}>
+        <img
+          className={styles.imagenPortada}
+          src={fotoPulpoCarta}
+          alt=""
+          aria-hidden="true"
+        />
+        <div className={`container ${styles.textoPortada}`}>
+          <h1>La carta</h1>
+          <p>Sabores para disfrutar sin prisas.</p>
+        </div>
+      </header>
 
       <nav className={styles.navegacion} aria-label="Categorías de la carta">
         <div className={`container ${styles.categorias}`}>
