@@ -352,14 +352,22 @@ export default function Carta() {
       </nav>
 
       <div className="container">
-        {categorias.map((categoria) => (
+        {categorias.map((categoria, indice) => (
           <section
             key={categoria.id}
             id={categoria.id}
             className={styles.seccion}
             aria-labelledby={`${categoria.id}-titulo`}
           >
-            <h2 id={`${categoria.id}-titulo`}>{categoria.nombre}</h2>
+            <h2
+              id={`${categoria.id}-titulo`}
+              className={styles.tituloCategoria}
+            >
+              <span className={styles.numeroCategoria} aria-hidden="true">
+                {String(indice + 1).padStart(2, "0")}
+              </span>
+              {categoria.nombre}
+            </h2>
 
             <div className={styles.contenido}>
               <div className={styles.platos}>

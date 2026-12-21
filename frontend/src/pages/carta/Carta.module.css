@@ -101,6 +101,21 @@
   font-size: clamp(2rem, 4vw, 3rem);
 }
 
+.tituloCategoria {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.numeroCategoria {
+  flex: 0 0 auto;
+  color: var(--color-primary);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.12em;
+}
+
 .contenido {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(280px, 40%);
