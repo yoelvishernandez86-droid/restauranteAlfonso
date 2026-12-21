@@ -14,6 +14,12 @@ import fotoBebidas from "../../assets/bebidas.webp";
 import fotoCafes from "../../assets/cafes.webp";
 import fotoPulpoCarta from "../../assets/Mural-de-pulpo.png";
 import styles from "./Carta.module.css";
+import fotoEntrantes2 from "../../assets/Mariscos fritos con salsas y guarnición-1.png";
+import fotoEntrantes3 from "../../assets/Tartar de marisco en plato blanco-2.png";
+import fotoCarnes2 from "../../assets/Pollo alla pizzaiola con patatas-3.png";
+import fotoPostres2 from "../../assets/Crema catalana flambeada con caramelo crujiente-1.png";
+import fotoBebidas2 from "../../assets/Mojito clásico en barra oscura-2.png";
+import fotoBebidas3 from "../../assets/Botella Salmos Priorat y copa-3.png";
 
 type Plato = {
   nombre: string;
@@ -24,6 +30,7 @@ type Categoria = {
   id: string;
   nombre: string;
   imagen?: string;
+  imagenesAdicionales?: string[];
   platos: Plato[];
 };
 
@@ -35,6 +42,7 @@ const categorias: Categoria[] = [
     id: "entrantes",
     nombre: "Entrantes",
     imagen: fotoEntrantes,
+    imagenesAdicionales: [fotoEntrantes2, fotoEntrantes3],
     platos: crearPlatos([
       ["Tortilla española", "7,90 €"],
       ["Queso fresco con mojo", "8,30 €"],
@@ -133,6 +141,7 @@ const categorias: Categoria[] = [
     id: "carnes",
     nombre: "Carnes",
     imagen: fotoCarnes,
+    imagenesAdicionales: [fotoCarnes2],
     platos: crearPlatos([
       ["Solomillo de ternera", "23,00 €"],
       ["Entrecot de ternera", "18,00 €"],
@@ -221,6 +230,7 @@ const categorias: Categoria[] = [
   {
     id: "postres",
     nombre: "Postres",
+    imagenesAdicionales: [fotoPostres2],
     imagen: fotoPostres,
     platos: crearPlatos([
       ["Crema catalana", "6,00 €"],
@@ -244,6 +254,7 @@ const categorias: Categoria[] = [
     id: "bebidas",
     nombre: "Bebidas",
     imagen: fotoBebidas,
+    imagenesAdicionales: [fotoBebidas2, fotoBebidas3],
     platos: crearPlatos([
       ["Zumo de naranja natural", "3,90 €"],
       ["Granizado de lima", "4,50 €"],
@@ -363,12 +374,20 @@ export default function Carta() {
               </div>
 
               {categoria.imagen && (
-                <img
-                  className={styles.imagen}
-                  src={categoria.imagen}
-                  alt={`Platos de la categoría ${categoria.nombre}`}
-                  loading="lazy"
-                />
+                <div className={styles.galeria}>
+                  {[
+                    categoria.imagen,
+                    ...(categoria.imagenesAdicionales ?? []),
+                  ].map((imagen, indice) => (
+                    <img
+                      key={imagen}
+                      className={styles.imagen}
+                      src={imagen}
+                      alt={`${categoria.nombre}: imagen ${indice + 1}`}
+                      loading="lazy"
+                    />
+                  ))}
+                </div>
               )}
             </div>
           </section>

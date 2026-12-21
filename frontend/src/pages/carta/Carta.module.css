@@ -109,6 +109,15 @@
   margin-top: var(--space-4);
 }
 
+.galeria {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-self: stretch;
+  min-width: 0;
+  gap: var(--space-8);
+}
+
 .platos {
   min-width: 0;
 }
@@ -201,8 +210,13 @@
     gap: var(--space-3);
   }
 
-  .imagen {
+  .galeria {
     order: -1;
+    width: 100%;
+  }
+
+  .galeria .imagen:not(:first-child) {
+    display: none;
   }
 
   .platos,
