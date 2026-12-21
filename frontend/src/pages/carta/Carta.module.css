@@ -103,17 +103,21 @@
 
 .tituloCategoria {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
 }
 
-.numeroCategoria {
-  flex: 0 0 auto;
-  color: var(--color-primary);
-  font-family: var(--font-body);
-  font-size: 0.875rem;
-  font-weight: var(--fw-semibold);
-  letter-spacing: 0.12em;
+.adorno {
+  display: block;
+  flex: 0 0 104px;
+  height: 24px;
+  background: var(--color-primary);
+  mask: url("../../assets/Decorative-Flourish-Element.svg") center / contain
+    no-repeat;
+}
+
+.adornoIzquierdo {
+  transform: rotate(180deg);
 }
 
 .contenido {
@@ -237,5 +241,9 @@
   .platos,
   .imagen {
     width: 100%;
+  }
+  .adorno {
+    flex-basis: 56px;
+    height: 16px;
   }
 }

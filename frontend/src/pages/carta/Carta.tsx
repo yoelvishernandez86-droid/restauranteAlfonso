@@ -352,7 +352,7 @@ export default function Carta() {
       </nav>
 
       <div className="container">
-        {categorias.map((categoria, indice) => (
+        {categorias.map((categoria) => (
           <section
             key={categoria.id}
             id={categoria.id}
@@ -363,10 +363,12 @@ export default function Carta() {
               id={`${categoria.id}-titulo`}
               className={styles.tituloCategoria}
             >
-              <span className={styles.numeroCategoria} aria-hidden="true">
-                {String(indice + 1).padStart(2, "0")}
-              </span>
-              {categoria.nombre}
+              <span
+                className={`${styles.adorno} ${styles.adornoIzquierdo}`}
+                aria-hidden="true"
+              />
+              <span>{categoria.nombre}</span>
+              <span className={styles.adorno} aria-hidden="true" />
             </h2>
 
             <div className={styles.contenido}>
