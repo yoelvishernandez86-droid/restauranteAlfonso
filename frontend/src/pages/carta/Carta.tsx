@@ -20,24 +20,13 @@ import fotoCarnes2 from "../../assets/Pollo alla pizzaiola con patatas-3.png";
 import fotoPostres2 from "../../assets/Crema catalana flambeada con caramelo crujiente-1.png";
 import fotoBebidas2 from "../../assets/Mojito clásico en barra oscura-2.png";
 import fotoBebidas3 from "../../assets/Botella Salmos Priorat y copa-3.png";
+import CartaCategoria from "./CartaCategoria";
+import type { CategoriaCarta, PlatoCarta } from "./carta.types";
 
-type Plato = {
-  nombre: string;
-  precio: string;
-};
-
-type Categoria = {
-  id: string;
-  nombre: string;
-  imagen?: string;
-  imagenesAdicionales?: string[];
-  platos: Plato[];
-};
-
-const crearPlatos = (items: [string, string][]): Plato[] =>
+const crearPlatos = (items: [string, string][]): PlatoCarta[] =>
   items.map(([nombre, precio]) => ({ nombre, precio }));
 
-const categorias: Categoria[] = [
+const categorias: CategoriaCarta[] = [
   {
     id: "entrantes",
     nombre: "Entrantes",
@@ -353,54 +342,7 @@ export default function Carta() {
 
       <div className="container">
         {categorias.map((categoria) => (
-          <section
-            key={categoria.id}
-            id={categoria.id}
-            className={styles.seccion}
-            aria-labelledby={`${categoria.id}-titulo`}
-          >
-            <h2
-              id={`${categoria.id}-titulo`}
-              className={styles.tituloCategoria}
-            >
-              <span
-                className={`${styles.adorno} ${styles.adornoIzquierdo}`}
-                aria-hidden="true"
-              />
-              <span>{categoria.nombre}</span>
-              <span className={styles.adorno} aria-hidden="true" />
-            </h2>
-
-            <div className={styles.contenido}>
-              <div className={styles.platos}>
-                {categoria.platos.map((plato) => (
-                  <article key={plato.nombre} className={styles.plato}>
-                    <div className={styles.platoCabecera}>
-                      <h3>{plato.nombre}</h3>
-                      <span>{plato.precio}</span>
-                    </div>
-                  </article>
-                ))}
-              </div>
-
-              {categoria.imagen && (
-                <div className={styles.galeria}>
-                  {[
-                    categoria.imagen,
-                    ...(categoria.imagenesAdicionales ?? []),
-                  ].map((imagen, indice) => (
-                    <img
-                      key={imagen}
-                      className={styles.imagen}
-                      src={imagen}
-                      alt={`${categoria.nombre}: imagen ${indice + 1}`}
-                      loading="lazy"
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+          <CartaCategoria key={categoria.id} categoria={categoria} />
         ))}
       </div>
     </main>
