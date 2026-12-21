@@ -1,0 +1,110 @@
+import type {
+  ReservationDraft,
+  ReservationFormErrors,
+} from "../../types/reservation.type";
+
+export type ReservationStep = 1 | 2 | 3 | 4 | 5;
+
+type TransitionPhase = "ready" | "exiting" | "entering";
+
+export type ReservationWizardState = {
+  step: ReservationStep;
+  phase: TransitionPhase;
+  targetStep: ReservationStep | null;
+  draft: ReservationDraft;
+  errors: ReservationFormErrors;
+  isSubmitting: boolean;
+  confirmationCode: string | null;
+};
+
+export type ReservationWizardAction =
+  | {
+      type: "begin-transition";
+      targetStep: ReservationStep;
+      draft: ReservationDraft;
+    }
+  | { type: "show-next-step" }
+  | { type: "finish-transition" }
+  | {
+      type: "update-contact";
+      field: "name" | "phone" | "observations";
+      value: string;
+    }
+  | { type: "set-errors"; errors: ReservationFormErrors }
+  | { type: "begin-submit" }
+  | { type: "submit-success"; confirmationCode: string }
+  | { type: "reset" };
+
+export const INITIAL_RESERVATION_DRAFT: ReservationDraft = {
+  guestCount: null,
+  date: null,
+  time: null,
+  tablePreference: null,
+  name: "",
+  phone: "",
+  observations: "",
+};
+
+export const INITIAL_RESERVATION_STATE: ReservationWizardState = {
+  step: 1,
+  phase: "ready",
+  targetStep: null,
+  draft: INITIAL_RESERVATION_DRAFT,
+  errors: {},
+  isSubmitting: false,
+  confirmationCode: null,
+};
+
+export function reservationWizardReducer(
+  state: ReservationWizardState,
+  action: ReservationWizardAction,
+): ReservationWizardState {
+  switch (action.type) {
+    case "begin-transition":
+      if (state.phase !== "ready") return state;
+      return {
+        ...state,
+        draft: action.draft,
+        phase: "exiting",
+        targetStep: action.targetStep,
+        errors: {},
+      };
+    case "show-next-step":
+      if (state.phase !== "exiting" || state.targetStep === null) return state;
+      return {
+        ...state,
+        step: state.targetStep,
+        targetStep: null,
+        phase: "entering",
+      };
+    case "finish-transition":
+      return state.phase === "entering"
+        ? { ...state, phase: "ready" }
+        : state;
+    case "update-contact": {
+      const errors = { ...state.errors };
+      delete errors[action.field];
+      return {
+        ...state,
+        draft: { ...state.draft, [action.field]: action.value },
+        errors,
+      };
+    }
+    case "set-errors":
+      return { ...state, errors: action.errors };
+    case "begin-submit":
+      return { ...state, isSubmitting: true, errors: {} };
+    case "submit-success":
+      return {
+        ...state,
+        isSubmitting: false,
+        confirmationCode: action.confirmationCode,
+      };
+    case "reset":
+      return INITIAL_RESERVATION_STATE;
+    default: {
+      const exhaustiveAction: never = action;
+      return exhaustiveAction;
+    }
+  }
+}

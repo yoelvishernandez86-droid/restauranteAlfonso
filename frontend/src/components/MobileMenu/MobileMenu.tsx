@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
 import Navbar from "../Navbar/Navbar";
-import Button from "../Button/Button";
+import ButtonLink from "../Button/ButtonLink";
 
 import styles from "./MobileMenu.module.css";
 
@@ -22,7 +22,13 @@ function MobileMenu({ isOpen, onClose }: MobileMenuProps) {
       <div className={styles.content}>
         <Navbar onNavigate={onClose} />
 
-        <Button className={styles.reserveButton}>{t("buttons.reserve")}</Button>
+        <ButtonLink
+          to="/reservas"
+          className={styles.reserveButton}
+          onClick={onClose}
+        >
+          {t("buttons.reserve")}
+        </ButtonLink>
       </div>
     </div>
   );

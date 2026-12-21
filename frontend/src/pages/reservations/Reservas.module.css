@@ -1,0 +1,179 @@
+.page {
+  min-height: calc(100dvh - var(--header-height));
+  padding-block: var(--space-3) var(--space-6);
+}
+
+.content {
+  display: grid;
+  width: 100%;
+  max-width: 800px;
+  gap: var(--space-3);
+  margin-inline: auto;
+}
+
+.intro {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.title h1 {
+  font-size: clamp(2.5rem, 5vw, 3.5rem);
+  text-align: center;
+}
+
+.flourish {
+  display: block;
+  flex: 0 0 80px;
+  height: 24px;
+  background-color: var(--color-primary);
+  mask: url("../../assets/Decorative-Flourish-Element.svg") center / contain
+    no-repeat;
+}
+
+.flourishLeft {
+  transform: rotate(180deg);
+}
+
+.stepPanel {
+  min-width: 0;
+}
+
+.stepBody {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.stepBody[data-phase="exiting"] {
+  animation: step-exit 150ms ease-in forwards;
+}
+
+.stepBody[data-phase="entering"] {
+  animation: step-enter 250ms ease-out both;
+}
+
+.stepHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.stepHeader h2 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.backButton {
+  display: inline-flex;
+  min-width: var(--space-8);
+  min-height: var(--space-6);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.backButton:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-text);
+}
+
+.backButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.dateHint {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.confirmation {
+  display: grid;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.confirmation strong {
+  color: var(--color-primary);
+}
+
+.confirmationNote {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.restartButton {
+  min-height: var(--space-8);
+  justify-self: center;
+  padding: var(--space-2) var(--space-3);
+  border: 2px solid var(--color-primary);
+  border-radius: var(--radius-md);
+  color: var(--color-primary);
+  font-weight: var(--fw-semibold);
+}
+
+.restartButton:hover {
+  background-color: var(--color-primary);
+  color: var(--color-background);
+}
+
+@keyframes step-exit {
+  to {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 768px) {
+  .page {
+    padding-block: var(--space-2) var(--space-4);
+  }
+
+  .title {
+    gap: var(--space-1);
+  }
+
+  .title h1 {
+    font-size: clamp(2rem, 8vw, 2.75rem);
+  }
+
+  .flourish {
+    flex-basis: 48px;
+    height: 16px;
+  }
+
+  .stepHeader {
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepBody[data-phase] {
+    animation: none;
+  }
+}

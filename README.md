@@ -16,17 +16,25 @@ Desde la carpeta `frontend`:
 npm ci
 npm run dev
 npm run lint
+npm test
 npm run build
 ```
+
+Las pruebas usan el test runner integrado de Node.js con TypeScript nativo
+(Node.js 22.12 o posterior).
 
 La aplicación de producción se genera en `frontend/dist`.
 
 ## Estructura
 
-- `frontend/src/pages`: páginas y secciones de la página principal.
-- `frontend/src/components`: componentes compartidos de navegación y marca.
+- `frontend/src/pages`: inicio, carta y reserva multipaso.
+- `frontend/src/components`: componentes compartidos y pasos de reserva.
 - `frontend/src/hooks`: hooks de interfaz, incluido el efecto de aparición al
   desplazarse.
+- `frontend/src/services`: disponibilidad/configuración de reservas, preparada
+  para sustituir su simulación por la API de Django.
+- `frontend/src/mocks` y `frontend/src/types`: datos simulados y tipos de
+  dominio.
 - `frontend/src/locales` y `frontend/src/i18n`: textos y configuración de
   idiomas.
 - `frontend/src/styles`: estilos globales, tipografía, variables y utilidades.
@@ -34,4 +42,5 @@ La aplicación de producción se genera en `frontend/dist`.
 - `backend`: estructura inicial para Django; la configuración, dependencias y
   aplicaciones todavía no están implementadas.
 
-Las rutas de frontend implementadas actualmente son `/` y `/carta`.
+Las rutas de frontend implementadas actualmente son `/`, `/carta` y
+`/reservas`.

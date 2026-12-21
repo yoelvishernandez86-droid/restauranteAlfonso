@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import Button from "../../../../components/Button/Button";
+import ButtonLink from "../../../../components/Button/ButtonLink";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 import styles from "./Cierre.module.css";
 
@@ -19,7 +19,7 @@ export default function Cierre() {
       </h2>
 
       <div className={styles.action}>
-        <Button>{t("buttons.reserve")}</Button>
+        <ButtonLink to="/reservas">{t("buttons.reserve")}</ButtonLink>
       </div>
     </section>
   );

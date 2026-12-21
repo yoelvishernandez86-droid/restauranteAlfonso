@@ -1,0 +1,442 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import type { FormEvent } from "react";
+
+import ReservationContactStep from "../../components/reservations/ReservationContactStep";
+import ReservationDateStep from "../../components/reservations/ReservationDateStep";
+import ReservationPeopleStep from "../../components/reservations/ReservationPeopleStep";
+import ReservationTableStep from "../../components/reservations/ReservationTableStep";
+import ReservationTimeStep from "../../components/reservations/ReservationTimeStep";
+import StepProgress from "../../components/reservations/StepProgress";
+import {
+  getAvailableTables,
+  getAvailableTimeSlots,
+  getTableAssignment,
+  reconcileReservationDraft,
+  submitMockReservation,
+} from "../../services/reservation.service";
+import type {
+  ReservationDraft,
+  ReservationFormErrors,
+  TablePreference,
+} from "../../types/reservation.type";
+import {
+  formatReservationDate,
+  getCanaryDateKey,
+  isDateBeforeToday,
+} from "../../utils/reservationDate";
+import {
+  INITIAL_RESERVATION_STATE,
+  reservationWizardReducer,
+} from "./reservationWizard";
+import type { ReservationStep } from "./reservationWizard";
+import styles from "./Reservas.module.css";
+
+const STEP_TITLES: Record<ReservationStep, string> = {
+  1: "¿Cuántas personas sois?",
+  2: "¿Qué día quieres venir?",
+  3: "¿A qué hora?",
+  4: "¿Dónde quieres sentarte?",
+  5: "¿A nombre de quién?",
+};
+
+const EXIT_DURATION_MS = 150;
+const ENTER_DURATION_MS = 250;
+
+function getNextIncompleteStep(draft: ReservationDraft): ReservationStep {
+  if (!draft.date) return 2;
+  if (!draft.time) return 3;
+  if (!draft.tablePreference) return 4;
+  return 5;
+}
+
+function validateContact(draft: ReservationDraft): ReservationFormErrors {
+  const errors: ReservationFormErrors = {};
+  const name = draft.name.trim();
+  const normalizedPhone = draft.phone.replace(/[\s().-]/g, "");
+
+  if (name.length < 2 || name.length > 80) {
+    errors.name = "Escribe un nombre de entre 2 y 80 caracteres.";
+  }
+
+  if (!/^\+[1-9]\d{6,14}$/.test(normalizedPhone)) {
+    errors.phone =
+      "Escribe el teléfono con prefijo internacional, por ejemplo +34 600 000 000.";
+  }
+
+  if (draft.observations.length > 500) {
+    errors.observations = "Las observaciones no pueden superar 500 caracteres.";
+  }
+
+  return errors;
+}
+
+export default function Reservas() {
+  const [state, dispatch] = useReducer(
+    reservationWizardReducer,
+    INITIAL_RESERVATION_STATE,
+  );
+  const [reference, setReference] = useState(() => new Date());
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const transitionLock = useRef(false);
+  const submissionLock = useRef(false);
+  const today = getCanaryDateKey(reference);
+  const { draft } = state;
+  const interactionsDisabled = state.phase !== "ready";
+
+  useEffect(() => {
+    const previousTitle = document.title;
+    document.title = "Reserva tu mesa | Restaurante Alfonso";
+
+    return () => {
+      document.title = previousTitle;
+    };
+  }, []);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => setReference(new Date()), 60_000);
+    return () => window.clearInterval(intervalId);
+  }, []);
+
+  useEffect(() => {
+    if (state.phase === "exiting") {
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)")
+        .matches
+        ? 0
+        : EXIT_DURATION_MS;
+      const timeoutId = window.setTimeout(
+        () => dispatch({ type: "show-next-step" }),
+        duration,
+      );
+      return () => window.clearTimeout(timeoutId);
+    }
+
+    if (state.phase === "entering") {
+      headingRef.current?.focus({ preventScroll: true });
+      const duration = window.matchMedia("(prefers-reduced-motion: reduce)")
+        .matches
+        ? 0
+        : ENTER_DURATION_MS;
+      const timeoutId = window.setTimeout(() => {
+        dispatch({ type: "finish-transition" });
+        transitionLock.current = false;
+      }, duration);
+      return () => window.clearTimeout(timeoutId);
+    }
+  }, [state.phase, state.step]);
+
+  useEffect(() => {
+    if (state.confirmationCode) {
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [state.confirmationCode]);
+
+  const timeSlots = useMemo(
+    () =>
+      draft.date && draft.guestCount
+        ? getAvailableTimeSlots(draft.date, draft.guestCount, { reference })
+        : [],
+    [draft.date, draft.guestCount, reference],
+  );
+
+  const availableTables = useMemo(
+    () =>
+      draft.date && draft.time && draft.guestCount
+        ? getAvailableTables(draft.date, draft.time, draft.guestCount, {
+            reference,
+          })
+        : [],
+    [draft.date, draft.time, draft.guestCount, reference],
+  );
+
+  const assignment = useMemo(
+    () =>
+      draft.date &&
+      draft.time &&
+      draft.guestCount &&
+      draft.tablePreference
+        ? getTableAssignment(
+            draft.date,
+            draft.time,
+            draft.guestCount,
+            draft.tablePreference,
+            { reference },
+          )
+        : null,
+    [
+      draft.date,
+      draft.time,
+      draft.guestCount,
+      draft.tablePreference,
+      reference,
+    ],
+  );
+
+  function beginTransition(
+    targetStep: ReservationStep,
+    nextDraft: ReservationDraft = draft,
+  ) {
+    if (transitionLock.current || state.phase !== "ready") return;
+    transitionLock.current = true;
+    dispatch({ type: "begin-transition", targetStep, draft: nextDraft });
+  }
+
+  function updateSelection(nextDraft: ReservationDraft) {
+    const reconciledDraft = reconcileReservationDraft(nextDraft, reference);
+    beginTransition(getNextIncompleteStep(reconciledDraft), reconciledDraft);
+  }
+
+  function handleSelectDate(date: string) {
+    if (isDateBeforeToday(date, today)) return;
+    updateSelection({ ...draft, date });
+  }
+
+  function handleSelectTime(time: string) {
+    if (
+      !timeSlots.some(
+        (slot) => slot.time === time && slot.status !== "unavailable",
+      )
+    ) {
+      return;
+    }
+
+    updateSelection({ ...draft, time });
+  }
+
+  function handleSelectTable(preference: TablePreference) {
+    if (!draft.date || !draft.time || !draft.guestCount) return;
+    if (
+      !getTableAssignment(
+        draft.date,
+        draft.time,
+        draft.guestCount,
+        preference,
+        { reference },
+      )
+    ) {
+      return;
+    }
+
+    updateSelection({ ...draft, tablePreference: preference });
+  }
+
+  function handleBack() {
+    if (state.step === 1) return;
+    beginTransition((state.step - 1) as ReservationStep);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (state.isSubmitting || submissionLock.current) return;
+    submissionLock.current = true;
+
+    const errors = validateContact(draft);
+    if (Object.keys(errors).length > 0) {
+      dispatch({ type: "set-errors", errors });
+      submissionLock.current = false;
+      return;
+    }
+
+    if (
+      !draft.date ||
+      !draft.time ||
+      !draft.guestCount ||
+      !draft.tablePreference ||
+      !getTableAssignment(
+        draft.date,
+        draft.time,
+        draft.guestCount,
+        draft.tablePreference,
+        { reference },
+      )
+    ) {
+      dispatch({
+        type: "set-errors",
+        errors: {
+          reservation:
+            "La disponibilidad ha cambiado. Comprueba de nuevo la hora y la mesa.",
+        },
+      });
+      submissionLock.current = false;
+      return;
+    }
+
+    dispatch({ type: "begin-submit" });
+
+    try {
+      const result = await submitMockReservation(draft);
+      dispatch({
+        type: "submit-success",
+        confirmationCode: result.confirmationCode,
+      });
+    } catch (error) {
+      submissionLock.current = false;
+      dispatch({
+        type: "set-errors",
+        errors: {
+          reservation:
+            error instanceof Error
+              ? error.message
+              : "No se pudo completar la simulación de la reserva.",
+        },
+      });
+    }
+  }
+
+  function handleReviewAvailability() {
+    beginTransition(3);
+  }
+
+  function handleRestart() {
+    submissionLock.current = false;
+    dispatch({ type: "reset" });
+    window.setTimeout(
+      () => headingRef.current?.focus({ preventScroll: true }),
+      0,
+    );
+  }
+
+  const tableSummary =
+    draft.tablePreference?.kind === "specific"
+      ? assignment && assignment.tableIds.length > 1
+        ? `Mesa ${draft.tablePreference.tableId}; agrupación simulada de ${assignment.tableIds.length} mesas en la misma zona`
+        : `Mesa ${draft.tablePreference.tableId}`
+      : "Asignación automática";
+
+  return (
+    <main className={`container ${styles.page}`}>
+      <div className={styles.content}>
+        <div className={styles.intro}>
+          <div className={styles.title}>
+            <span
+              className={`${styles.flourish} ${styles.flourishLeft}`}
+              aria-hidden="true"
+            />
+            <h1>Reserva tu mesa</h1>
+            <span className={styles.flourish} aria-hidden="true" />
+          </div>
+          <StepProgress currentStep={state.step} />
+        </div>
+
+        <section
+          className={styles.stepPanel}
+          aria-labelledby="reservation-step-title"
+          aria-busy={interactionsDisabled || state.isSubmitting}
+        >
+          <div className={styles.stepBody} data-phase={state.phase}>
+            <div className={styles.stepHeader}>
+              <h2
+                id="reservation-step-title"
+                ref={headingRef}
+                tabIndex={-1}
+              >
+                {state.confirmationCode
+                  ? "Reserva confirmada"
+                  : STEP_TITLES[state.step]}
+              </h2>
+              {state.step > 1 && !state.confirmationCode && (
+                <button
+                  className={styles.backButton}
+                  type="button"
+                  disabled={interactionsDisabled || state.isSubmitting}
+                  onClick={handleBack}
+                >
+                  <span aria-hidden="true">←</span>
+                  Volver
+                </button>
+              )}
+            </div>
+
+            {state.confirmationCode ? (
+              <div className={styles.confirmation}>
+                <p>
+                  Gracias. La solicitud se ha simulado correctamente en esta
+                  página.
+                </p>
+                <p>
+                  Código de simulación: <strong>{state.confirmationCode}</strong>
+                </p>
+                <p className={styles.confirmationNote}>
+                  No se ha enviado información a un servidor ni se han guardado
+                  datos personales.
+                </p>
+                <button
+                  className={styles.restartButton}
+                  type="button"
+                  onClick={handleRestart}
+                >
+                  Hacer otra reserva
+                </button>
+              </div>
+            ) : (
+              <>
+                {state.step === 1 && (
+                  <ReservationPeopleStep
+                    selectedCount={draft.guestCount}
+                    disabled={interactionsDisabled}
+                    onSelect={(guestCount) =>
+                      updateSelection({ ...draft, guestCount })
+                    }
+                  />
+                )}
+                {state.step === 2 && (
+                  <ReservationDateStep
+                    today={today}
+                    selectedDate={draft.date}
+                    disabled={interactionsDisabled}
+                    onSelect={handleSelectDate}
+                  />
+                )}
+                {state.step === 3 && (
+                  <ReservationTimeStep
+                    slots={timeSlots}
+                    selectedTime={draft.time}
+                    disabled={interactionsDisabled}
+                    onSelect={handleSelectTime}
+                  />
+                )}
+                {state.step === 4 && (
+                  <ReservationTableStep
+                    tables={availableTables}
+                    preference={draft.tablePreference}
+                    automaticAvailable={Boolean(
+                      draft.date &&
+                        draft.time &&
+                        draft.guestCount &&
+                        getTableAssignment(
+                          draft.date,
+                          draft.time,
+                          draft.guestCount,
+                          { kind: "automatic" },
+                          { reference },
+                        ),
+                    )}
+                    disabled={interactionsDisabled}
+                    onSelect={handleSelectTable}
+                  />
+                )}
+                {state.step === 5 && (
+                  <ReservationContactStep
+                    draft={draft}
+                    errors={state.errors}
+                    isSubmitting={state.isSubmitting}
+                    tableSummary={tableSummary}
+                    onChange={(field, value) =>
+                      dispatch({ type: "update-contact", field, value })
+                    }
+                    onSubmit={handleSubmit}
+                    onReviewAvailability={handleReviewAvailability}
+                  />
+                )}
+              </>
+            )}
+          </div>
+        </section>
+        {draft.date && !state.confirmationCode && (
+          <p className={styles.dateHint}>
+            Fecha seleccionada: {formatReservationDate(draft.date)}
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}

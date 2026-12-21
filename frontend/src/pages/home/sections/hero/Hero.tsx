@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import Button from "../../../../components/Button/Button";
+import ButtonLink from "../../../../components/Button/ButtonLink";
 import alfonsoPhoto from "../../../../assets/alfonsophoto.png";
 import styles from "./Hero.module.css";
 
@@ -16,7 +17,7 @@ export default function Hero() {
         <p className="subtitle">{t("hero.subtitle")}</p>
 
         <div className={styles.actions}>
-          <Button>{t("buttons.reserve")}</Button>
+          <ButtonLink to="/reservas">{t("buttons.reserve")}</ButtonLink>
           <Button variant="secondary">{t("buttons.viewMenu")}</Button>
         </div>
       </div>

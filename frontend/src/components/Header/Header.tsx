@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import Logo from "../Logo/Logo";
 import Navbar from "../Navbar/Navbar";
-import Button from "../Button/Button";
+import ButtonLink from "../Button/ButtonLink";
 import LanguageSelector from "../LanguageSelector/LanguageSelector";
 import MobileMenu from "../MobileMenu/MobileMenu";
 
@@ -119,7 +119,7 @@ function Header() {
           <LanguageSelector />
 
           <div className={styles.desktopButton}>
-            <Button>{t("buttons.reserve")}</Button>
+            <ButtonLink to="/reservas">{t("buttons.reserve")}</ButtonLink>
           </div>
 
           <button
