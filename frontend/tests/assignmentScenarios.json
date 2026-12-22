@@ -78,5 +78,73 @@
       "headSeatsUsed": 2,
       "isExceptional": true
     }
+  },
+  {
+    "name": "specific_table_1_six_guests_without_terrace_pair",
+    "input": {
+      "guestCount": 6,
+      "preference": { "kind": "specific", "tableId": 1 },
+      "freeTableIds": [1, 11, 12],
+      "occupiedChairs": 0
+    },
+    "reason": "REQUESTED_TABLE_UNAVAILABLE"
+  },
+  {
+    "name": "indoor_11_exception_blocked_by_terrace",
+    "input": {
+      "guestCount": 6,
+      "preference": { "kind": "specific", "tableId": 11 },
+      "freeTableIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+      "occupiedChairs": 0
+    },
+    "reason": "INDOOR_EXCEPTION_NOT_ALLOWED"
+  },
+  {
+    "name": "automatic_twelve_guests_preferred_sequence",
+    "input": {
+      "guestCount": 12,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [1, 2, 4, 3, 6],
+      "requiredTables": 5,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
+  },
+  {
+    "name": "automatic_eight_guests_table_4_busy",
+    "input": {
+      "guestCount": 8,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [1, 2, 3, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [1, 2, 6],
+      "requiredTables": 3,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
+  },
+  {
+    "name": "specific_table_2_eight_guests_table_4_busy",
+    "input": {
+      "guestCount": 8,
+      "preference": { "kind": "specific", "tableId": 2 },
+      "freeTableIds": [1, 2, 3, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [2, 1, 6],
+      "requiredTables": 3,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
   }
 ]

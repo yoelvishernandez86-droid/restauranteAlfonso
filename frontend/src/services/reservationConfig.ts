@@ -32,6 +32,27 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [7, 8],
     [9, 10],
   ] as const,
+  terracePreferredSequences: [
+    [1],
+    [1, 2],
+    [1, 2, 4],
+    [1, 2, 4, 3],
+    [1, 2, 4, 3, 6],
+    [1, 2, 4, 3, 6, 5],
+    [1, 2, 4, 3, 6, 5, 8],
+    [1, 2, 4, 3, 6, 5, 8, 7],
+    [1, 2, 4, 3, 6, 5, 8, 7, 9],
+    [1, 2, 4, 3, 6, 5, 8, 7, 9, 10],
+  ] as readonly (readonly number[])[],
+  terraceOriginTwoSequences: [
+    [2],
+    [2, 1],
+    [2, 1, 4],
+    [2, 1, 4, 3],
+    [2, 1, 4, 3, 6],
+    [2, 1, 4, 3, 6, 5],
+  ] as readonly (readonly number[])[],
+  terraceThreeTableAlternatives: [4, 6, 8] as const,
   allowIndoorHeadSeatsAsLastResort:
     RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
   // These are provisional distribution preferences, not physical constraints.

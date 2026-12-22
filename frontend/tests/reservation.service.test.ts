@@ -564,6 +564,45 @@ describe("motor inteligente de asignación", () => {
     );
     assert.equal(result.reason, "SLOT_FULL");
   });
+
+  it("nunca sustituye una mesa específica por otra zona", () => {
+    const terraceOnly = engine(
+      6,
+      { kind: "specific", tableId: 1 },
+      [1, 11, 12],
+    );
+    assert.equal(terraceOnly.assignment, null);
+    assert.equal(terraceOnly.reason, "REQUESTED_TABLE_UNAVAILABLE");
+
+    const interiorExceptionBlocked = engine(
+      6,
+      { kind: "specific", tableId: 11 },
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    );
+    assert.equal(interiorExceptionBlocked.assignment, null);
+  });
+
+  it("corrige las agrupaciones automáticas y alternativas", () => {
+    assert.deepEqual(
+      engine(12, { kind: "automatic" }).assignment?.tableIds,
+      [1, 2, 4, 3, 6],
+    );
+
+    const fourBusy = [1, 2, 3, 5, 6, 7, 8, 9, 10];
+    assert.deepEqual(
+      engine(7, { kind: "automatic" }, fourBusy).assignment?.tableIds,
+      [1, 2, 6],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "automatic" }, fourBusy).assignment?.tableIds,
+      [1, 2, 6],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 2 }, [2, 1, 3, 5, 6, 7, 8, 9, 10])
+        .assignment?.tableIds,
+      [2, 1, 6],
+    );
+  });
 });
 
 type AssignmentScenario = {
@@ -574,13 +613,14 @@ type AssignmentScenario = {
     freeTableIds: number[];
     occupiedChairs: number;
   };
-  expected: {
+  expected?: {
     zone: "terraza" | "interior";
     tableIds: number[];
     requiredTables: number;
     headSeatsUsed: number;
     isExceptional: boolean;
   };
+  reason?: "REQUESTED_TABLE_UNAVAILABLE" | "INDOOR_EXCEPTION_NOT_ALLOWED";
 };
 
 describe("escenarios JSON y invariantes", () => {
@@ -594,6 +634,14 @@ describe("escenarios JSON y invariantes", () => {
         tables: RESTAURANT_TABLES,
         ...scenario.input,
       });
+      if (scenario.reason) {
+        assert.equal(result.assignment, null, scenario.name);
+        assert.equal(result.reason, scenario.reason, scenario.name);
+        return;
+      }
+      if (!scenario.expected) {
+        assert.fail(`${scenario.name}: missing expected result`);
+      }
       assert.ok(result.assignment, scenario.name);
       assert.equal(result.assignment.zone, scenario.expected.zone, scenario.name);
       assert.deepEqual(

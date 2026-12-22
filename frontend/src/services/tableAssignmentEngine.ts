@@ -1,17 +1,18 @@
 import type {
   RestaurantTable,
+  TableAssignment,
   TableAssignmentReason,
   TableAssignmentResult,
   TablePreference,
 } from "../types/reservation.type";
 import {
-  TABLE_ASSIGNMENT_CONFIG,
   RESERVATION_CONFIG,
-  getPhysicalTableCapacity,
+  TABLE_ASSIGNMENT_CONFIG,
   getHeadSeatsLimit,
+  getPhysicalTableCapacity,
 } from "./reservationConfig.ts";
 
-export { getPhysicalTableCapacity, getHeadSeatsLimit } from "./reservationConfig.ts";
+export { getHeadSeatsLimit, getPhysicalTableCapacity } from "./reservationConfig.ts";
 
 export type TableAssignmentEngineInput = {
   tables: readonly RestaurantTable[];
@@ -60,22 +61,29 @@ function combinations<T>(values: readonly T[], size: number): T[][] {
   return result;
 }
 
-function confirmedSequence(origin: number, guestCount: number): readonly number[] | null {
+function addUnique(candidates: TCandidateMap, candidate: readonly number[]) {
+  const key = candidate.join(",");
+  if (!candidates.has(key)) candidates.set(key, [...candidate]);
+}
+
+type TCandidateMap = Map<string, number[]>;
+
+function preferredTerraceSequence(
+  origin: number | null,
+  requiredTables: number,
+): readonly number[] | null {
   if (origin === 2) {
-    if (guestCount >= 7 && guestCount <= 8) return [2, 1, 4];
-    return null;
+    return TABLE_ASSIGNMENT_CONFIG.terraceOriginTwoSequences[
+      requiredTables - 1
+    ] ?? null;
   }
-  if (origin !== 1) return null;
-  if (guestCount <= 3) return [1];
-  if (guestCount <= 6) return [1, 2];
-  if (guestCount <= 8) return [1, 2, 4];
-  if (guestCount <= 10) return [1, 2, 4, 3];
-  if (guestCount <= 12) return [1, 2, 4, 3, 6];
-  if (guestCount <= 14) return [1, 2, 4, 3, 6, 5];
-  if (guestCount <= 16) return [1, 2, 4, 3, 6, 5, 8];
-  if (guestCount <= 18) return [1, 2, 4, 3, 6, 5, 8, 7];
-  if (guestCount <= 20) return [1, 2, 4, 3, 6, 5, 8, 7, 9];
-  return [1, 2, 4, 3, 6, 5, 8, 7, 9, 10];
+  if (origin === null || origin === 1) {
+    return TABLE_ASSIGNMENT_CONFIG.terracePreferredSequences[
+      requiredTables - 1
+    ] ?? null;
+  }
+  return TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences[origin] ??
+    null;
 }
 
 function terraceCandidates(
@@ -85,22 +93,19 @@ function terraceCandidates(
 ): number[][] {
   const requiredTables = getTerraceRequiredTables(guestCount);
   const freeIds = new Set(freeTables.map((table) => table.id));
-  const candidates: number[][] = [];
-  const seen = new Set<string>();
+  const candidates: TCandidateMap = new Map();
+
   const add = (candidate: readonly number[]) => {
     if (
-      candidate.length === requiredTables &&
-      candidate.every((tableId) => freeIds.has(tableId)) &&
-      (origin === null || candidate.includes(origin)) &&
-      candidate.length === new Set(candidate).size &&
-      guestCount <= getPhysicalTableCapacity(candidate.length)
+      candidate.length !== requiredTables ||
+      candidate.length !== new Set(candidate).size ||
+      guestCount > getPhysicalTableCapacity(candidate.length)
     ) {
-      const key = candidate.join(",");
-      if (!seen.has(key)) {
-        seen.add(key);
-        candidates.push([...candidate]);
-      }
+      return;
     }
+    if (!candidate.every((tableId) => freeIds.has(tableId))) return;
+    if (origin !== null && !candidate.includes(origin)) return;
+    addUnique(candidates, candidate);
   };
 
   if (guestCount <= 3) {
@@ -116,91 +121,103 @@ function terraceCandidates(
       }
     }
   } else {
-    if (origin !== null) {
-      const confirmed = confirmedSequence(origin, guestCount);
-      if (confirmed) add(confirmed);
+    const preferred = preferredTerraceSequence(origin, requiredTables);
+    if (preferred) add(preferred);
 
-      if (requiredTables === 3) {
-        if (origin === 1 && !freeIds.has(4) && freeIds.has(2) && freeIds.has(6)) {
-          add([1, 2, 6]);
+    if (requiredTables === 3) {
+      if (origin === null || origin === 1 || origin === 2) {
+        const pairOrigin = origin === 2 ? 1 : 2;
+        if (freeIds.has(pairOrigin) && origin !== null) {
+          add(origin === 2 ? [2, 1, 4] : [1, 2, 4]);
         }
-        const preferred =
-          TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences[origin];
-        if (preferred) add(preferred);
-      }
-    } else {
-      if (requiredTables === 3) add([1, 2, 4]);
-      if (guestCount === 7 || guestCount === 8) add([1, 2, 4]);
-      if (guestCount <= 16) {
-        if (guestCount <= 16 && guestCount >= 15) add([1, 2, 4, 3, 6, 5, 8]);
-      } else if (guestCount <= 18) {
-        add([1, 2, 4, 3, 6, 5, 8, 7]);
-      } else if (guestCount <= 20) {
-        add([1, 2, 4, 3, 6, 5, 8, 7, 9]);
-      } else {
-        add([1, 2, 4, 3, 6, 5, 8, 7, 9, 10]);
+        for (const alternative of TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives) {
+          if (alternative === 4) continue;
+          if (origin === 1 && freeIds.has(4)) break;
+          if (origin === 2 && freeIds.has(4)) break;
+          if (origin !== null) {
+            if (origin === 1) add([1, 2, alternative]);
+            if (origin === 2) add([2, 1, alternative]);
+          }
+        }
       }
     }
 
-    const orderedIds = freeTables.map((table) => table.id);
-    for (const candidate of combinations(orderedIds, requiredTables)) {
-      if (origin === null || candidate.includes(origin)) add(candidate);
+    for (const candidate of combinations(
+      freeTables.map((table) => table.id),
+      requiredTables,
+    )) {
+      add(candidate);
     }
   }
 
-  if (guestCount <= 3) return candidates;
-
-  candidates.sort((first, second) => {
-    const preferredFullSequence =
-      guestCount >= 21
-        ? "1,2,4,3,6,5,8,7,9,10"
-        : guestCount >= 19
-          ? "1,2,4,3,6,5,8,7,9"
-          : guestCount >= 17
-            ? "1,2,4,3,6,5,8,7"
-            : guestCount >= 15
-              ? "1,2,4,3,6,5,8"
-              : null;
-    if (preferredFullSequence) {
-      if (first.join(",") === preferredFullSequence) return -1;
-      if (second.join(",") === preferredFullSequence) return 1;
-    }
-    const firstKey = origin === null ? "" : confirmedSequence(origin, guestCount)?.join(",");
-    if (firstKey && first.join(",") === firstKey) return -1;
-    const secondKey = origin === null ? "" : confirmedSequence(origin, guestCount)?.join(",");
-    if (secondKey && second.join(",") === secondKey) return 1;
-
-    if (origin === null && guestCount === 7 || guestCount === 8) {
-      if (first.join(",") === "1,2,4") return -1;
-      if (second.join(",") === "1,2,4") return 1;
+  const ranked = [...candidates.values()];
+  ranked.sort((first, second) => {
+    if (guestCount === 3) {
+      const priority = TABLE_ASSIGNMENT_CONFIG.terraceThreePersonPriority;
+      const firstPriority = priority.indexOf(first[0] as 9);
+      const secondPriority = priority.indexOf(second[0] as 9);
+      if (firstPriority !== secondPriority) return firstPriority - secondPriority;
+    } else if (guestCount <= 2) {
+      const priority = TABLE_ASSIGNMENT_CONFIG.terraceSmallTablePriority;
+      const firstPriority = priority.indexOf(first[0] as 1);
+      const secondPriority = priority.indexOf(second[0] as 1);
+      if (firstPriority !== secondPriority) return firstPriority - secondPriority;
     }
 
-    if (requiredTables === 3 && origin === 1) {
-      if (freeIds.has(4) === false) {
-        if (first.join(",") === "1,2,6") return -1;
-        if (second.join(",") === "1,2,6") return 1;
+    const firstPreferred = preferredTerraceSequence(origin, requiredTables);
+    const secondPreferred = firstPreferred;
+    if (firstPreferred) {
+      const firstExact = first.every((id, index) => id === firstPreferred[index]);
+      const secondExact = second.every((id, index) => id === secondPreferred?.[index]);
+      if (firstExact !== secondExact) return firstExact ? -1 : 1;
+    }
+
+    if (requiredTables === 3 && (origin === null || origin === 1 || origin === 2)) {
+      const preferredThree =
+        origin === 2
+          ? [2, 1, 6]
+          : [1, 2, 6];
+      const firstSix = first.join(",") === preferredThree.join(",");
+      const secondSix = second.join(",") === preferredThree.join(",");
+      if (firstSix !== secondSix) return firstSix ? -1 : 1;
+    }
+
+    const firstPairCount = TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
+      (count, [a, b]) =>
+        count + (first.includes(a) && first.includes(b) ? 1 : 0),
+      0,
+    );
+    const secondPairCount = TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
+      (count, [a, b]) =>
+        count + (second.includes(a) && second.includes(b) ? 1 : 0),
+      0,
+    );
+    if (firstPairCount !== secondPairCount) {
+      return secondPairCount - firstPairCount;
+    }
+
+    if (origin !== null) {
+      const firstOriginIndex = first.indexOf(origin);
+      const secondOriginIndex = second.indexOf(origin);
+      if (firstOriginIndex !== secondOriginIndex) {
+        return firstOriginIndex - secondOriginIndex;
       }
     }
 
-    const pairScore = (candidate: readonly number[]) =>
-      TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
-        (score, [firstId, secondId]) =>
-          score +
-          (candidate.includes(firstId) && candidate.includes(secondId) ? 10 : 0),
-        0,
-      );
-    const pairDifference = pairScore(second) - pairScore(first);
-    if (pairDifference !== 0) return pairDifference;
-
-    const movementScore = (candidate: readonly number[]) => {
-      if (origin === null) return candidate.join(",");
-      const originIndex = candidate.indexOf(origin);
-      return originIndex + candidate.join("");
-    };
-    return movementScore(first).toString().localeCompare(movementScore(second).toString());
+    const firstSpan = Math.max(...first) - Math.min(...first);
+    const secondSpan = Math.max(...second) - Math.min(...second);
+    if (firstSpan !== secondSpan) return firstSpan - secondSpan;
+    return compareTableIds(first, second);
   });
 
-  return candidates;
+  return ranked;
+}
+
+function compareTableIds(first: readonly number[], second: readonly number[]): number {
+  for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
+    if (first[index] !== second[index]) return first[index] - second[index];
+  }
+  return first.length - second.length;
 }
 
 function interiorCandidates(
@@ -208,19 +225,16 @@ function interiorCandidates(
   tableCount: number,
   origin: number | null,
 ): number[][] {
-  const orderedIds = [...freeTables]
+  const freeIds = [...freeTables]
     .sort((first, second) =>
       origin !== null && origin >= 16
         ? second.id - first.id
         : first.id - second.id,
     )
     .map((table) => table.id);
-  const candidates: number[][] = [];
-  for (const candidate of combinations(orderedIds, tableCount)) {
-    if (origin === null || candidate.includes(origin)) {
-      candidates.push(candidate);
-    }
-  }
+  const candidates = combinations(freeIds, tableCount).filter(
+    (candidate) => origin === null || candidate.includes(origin),
+  );
 
   candidates.sort((first, second) => {
     const firstSorted = [...first].sort((a, b) => a - b);
@@ -233,39 +247,73 @@ function interiorCandidates(
     );
     if (firstConsecutive !== secondConsecutive) return firstConsecutive ? -1 : 1;
     if (origin !== null) {
-      const firstDistance = first.indexOf(origin);
-      const secondDistance = second.indexOf(origin);
-      if (firstDistance !== secondDistance) return firstDistance - secondDistance;
+      const firstOriginIndex = first.indexOf(origin);
+      const secondOriginIndex = second.indexOf(origin);
+      if (firstOriginIndex !== secondOriginIndex) {
+        return firstOriginIndex - secondOriginIndex;
+      }
     }
-    return firstSorted.join(",").localeCompare(secondSorted.join(","));
+    return compareTableIds(firstSorted, secondSorted);
   });
   return candidates;
 }
 
-function terraceSolution(
+function validateAssignment(
   tables: readonly RestaurantTable[],
-  free: ReadonlySet<number>,
+  freeIds: ReadonlySet<number>,
   guestCount: number,
-  origin: number | null,
-): number[] | null {
-  const freeTables = tables.filter(
-    (table) => table.zone === "terraza" && free.has(table.id),
-  );
-  return terraceCandidates(freeTables, guestCount, origin)[0] ?? null;
-}
+  tableIds: readonly number[],
+  zone: "terraza" | "interior",
+  preference: TablePreference,
+  exceptional: boolean,
+  occupiedChairs: number,
+): TableAssignment | null {
+  if (
+    tableIds.length === 0 ||
+    tableIds.length !== new Set(tableIds).size
+  ) {
+    return null;
+  }
+  if (!tableIds.every((tableId) => freeIds.has(tableId))) return null;
 
-function conventionalInteriorSolution(
-  tables: readonly RestaurantTable[],
-  free: ReadonlySet<number>,
-  guestCount: number,
-  origin: number | null,
-): number[] | null {
-  const requiredTables = getInteriorRequiredTables(guestCount);
-  const freeInterior = tables.filter(
-    (table) => table.zone === "interior" && free.has(table.id),
+  const assignedTables = tableIds.map((tableId) =>
+    tables.find((table) => table.id === tableId),
   );
-  if (freeInterior.length < requiredTables) return null;
-  return interiorCandidates(freeInterior, requiredTables, origin)[0] ?? null;
+  if (assignedTables.some((table) => table === undefined)) return null;
+  if (assignedTables.some((table) => table?.zone !== zone)) return null;
+  if (
+    preference.kind === "specific" &&
+    !tableIds.includes(preference.tableId)
+  ) {
+    return null;
+  }
+  if (preference.kind === "specific") {
+    const selected = tables.find((table) => table.id === preference.tableId);
+    if (selected?.zone !== zone) return null;
+  }
+
+  const headSeatsUsed =
+    zone === "interior" && !exceptional
+      ? 0
+      : tableIds.length === 1
+        ? Math.max(0, guestCount - 2)
+        : Math.max(0, guestCount - tableIds.length * 2);
+  if (headSeatsUsed > getHeadSeatsLimit(tableIds.length)) return null;
+  if (guestCount > getPhysicalTableCapacity(tableIds.length)) return null;
+  if (occupiedChairs + guestCount > RESERVATION_CONFIG.totalChairs) return null;
+
+  if (exceptional && zone !== "interior") return null;
+
+  return {
+    zone,
+    tableIds: [...tableIds],
+    guestCount,
+    requiredTables: tableIds.length,
+    headSeatsUsed,
+    isExceptional: exceptional,
+    assignmentMode:
+      preference.kind === "specific" ? "specific" : "automatic",
+  };
 }
 
 function failure(reason: TableAssignmentReason): TableAssignmentResult {
@@ -306,166 +354,140 @@ export function getTableAssignmentResult(
     if (!free.has(origin)) return failure("REQUESTED_TABLE_UNAVAILABLE");
   }
 
-  const selectedTable =
+  const selected =
     origin === null
       ? null
       : tables.find((table) => table.id === origin) ?? null;
-  const terraceTableIds = terraceSolution(
-    tables,
-    free,
-    guestCount,
-    preference.kind === "specific" &&
-      selectedTable?.zone === "terraza"
-      ? origin
-      : null,
-  );
+
+  if (preference.kind === "specific" && selected?.zone === "terraza") {
+    const freeTerrace = tables.filter(
+      (table) => table.zone === "terraza" && free.has(table.id),
+    );
+    const candidate = terraceCandidates(freeTerrace, guestCount, origin)[0];
+    if (candidate) {
+      const assignment = validateAssignment(
+        tables,
+        free,
+        guestCount,
+        candidate,
+        "terraza",
+        preference,
+        false,
+        occupiedChairs,
+      );
+      if (assignment) return { assignment, reason: null };
+    }
+    return failure("REQUESTED_TABLE_UNAVAILABLE");
+  }
 
   if (preference.kind === "automatic") {
-    if (terraceTableIds) {
-      return {
-        assignment: {
-          zone: "terraza",
-          tableIds: terraceTableIds,
-          guestCount,
-          requiredTables: terraceTableIds.length,
-          headSeatsUsed:
-            terraceTableIds.length === 1
-              ? Math.max(0, guestCount - 2)
-              : Math.max(0, guestCount - terraceTableIds.length * 2),
-          isExceptional: false,
-          assignmentMode: "automatic",
-        },
-        reason: null,
-      };
-    }
-  } else if (selectedTable?.zone === "terraza") {
-    if (terraceTableIds) {
-      return {
-        assignment: {
-          zone: "terraza",
-          tableIds: terraceTableIds,
-          guestCount,
-          requiredTables: terraceTableIds.length,
-          headSeatsUsed:
-            terraceTableIds.length === 1
-              ? Math.max(0, guestCount - 2)
-              : Math.max(0, guestCount - terraceTableIds.length * 2),
-          isExceptional: false,
-          assignmentMode: "specific",
-        },
-        reason: null,
-      };
-    }
-  }
-
-  const conventionalInterior = conventionalInteriorSolution(
-    tables,
-    free,
-    guestCount,
-    preference.kind === "specific" &&
-      selectedTable?.zone === "interior"
-      ? origin
-      : null,
-  );
-
-  if (conventionalInterior) {
-    if (
-      preference.kind === "specific" &&
-      selectedTable?.zone === "interior"
-    ) {
-      return {
-        assignment: {
-          zone: "interior",
-          tableIds: conventionalInterior,
-          guestCount,
-          requiredTables: conventionalInterior.length,
-          headSeatsUsed: 0,
-          isExceptional: false,
-          assignmentMode: "specific",
-        },
-        reason: null,
-      };
-    }
-    if (preference.kind === "automatic") {
-      return {
-        assignment: {
-          zone: "interior",
-          tableIds: conventionalInterior,
-          guestCount,
-          requiredTables: conventionalInterior.length,
-          headSeatsUsed: 0,
-          isExceptional: false,
-          assignmentMode: "automatic",
-        },
-        reason: null,
-      };
-    }
-  }
-
-  if (selectedTable?.zone === "interior" && terraceTableIds) {
-    return failure("INDOOR_EXCEPTION_NOT_ALLOWED");
-  }
-
-  if (allowIndoorHeadSeatsAsLastResort) {
-    const conventionalRequired = getInteriorRequiredTables(guestCount);
-    const freeInterior = tables.filter(
-      (table) => table.zone === "interior" && free.has(table.id),
+    const freeTerrace = tables.filter(
+      (table) => table.zone === "terraza" && free.has(table.id),
     );
-    if (
-      preference.kind === "specific" &&
-      selectedTable?.zone === "interior"
-    ) {
-      if (terraceTableIds || conventionalInterior) {
-        return failure("INDOOR_EXCEPTION_NOT_ALLOWED");
-      }
+    const terraceCandidate = terraceCandidates(freeTerrace, guestCount, null)[0];
+    if (terraceCandidate) {
+      const assignment = validateAssignment(
+        tables,
+        free,
+        guestCount,
+        terraceCandidate,
+        "terraza",
+        preference,
+        false,
+        occupiedChairs,
+      );
+      if (assignment) return { assignment, reason: null };
     }
-    if (
-      terraceTableIds ||
-      conventionalInterior
-    ) {
-      return preference.kind === "specific"
-        ? failure("INDOOR_EXCEPTION_NOT_ALLOWED")
-        : failure("NO_VALID_COMBINATION");
-    }
+  }
 
+  const conventionalRequired = getInteriorRequiredTables(guestCount);
+  const freeInterior = tables.filter(
+    (table) => table.zone === "interior" && free.has(table.id),
+  );
+  if (freeInterior.length >= conventionalRequired) {
+    const candidates = interiorCandidates(
+      freeInterior,
+      conventionalRequired,
+      preference.kind === "specific" && selected?.zone === "interior"
+        ? origin
+        : null,
+    );
+    for (const candidate of candidates) {
+      const assignment = validateAssignment(
+        tables,
+        free,
+        guestCount,
+        candidate,
+        "interior",
+        preference,
+        false,
+        occupiedChairs,
+      );
+      if (assignment) return { assignment, reason: null };
+    }
+  }
+
+  if (
+    preference.kind === "specific" &&
+    selected?.zone === "interior"
+  ) {
+    const freeTerrace = tables.filter(
+      (table) => table.zone === "terraza" && free.has(table.id),
+    );
+    const terraceCandidate = terraceCandidates(
+      freeTerrace,
+      guestCount,
+      null,
+    )[0];
+    if (terraceCandidate) {
+      return failure("INDOOR_EXCEPTION_NOT_ALLOWED");
+    }
+  }
+
+  if (
+    allowIndoorHeadSeatsAsLastResort &&
+    conventionalRequired > 1
+  ) {
     for (
       let tableCount = 1;
       tableCount < conventionalRequired;
       tableCount += 1
     ) {
-      if (freeInterior.length < tableCount) continue;
       const headSeatsUsed = guestCount - tableCount * 2;
       if (
         headSeatsUsed < 1 ||
         headSeatsUsed > getHeadSeatsLimit(tableCount) ||
         guestCount > getPhysicalTableCapacity(tableCount)
-      ) continue;
+      ) {
+        continue;
+      }
+      if (freeInterior.length < tableCount) continue;
+
       const candidates = interiorCandidates(
         freeInterior,
         tableCount,
-        preference.kind === "specific" &&
-          selectedTable?.zone === "interior"
+        preference.kind === "specific" && selected?.zone === "interior"
           ? origin
           : null,
       );
-      if (candidates[0]) {
-        return {
-          assignment: {
-            zone: "interior",
-            tableIds: candidates[0],
-            guestCount,
-            requiredTables: tableCount,
-            headSeatsUsed,
-            isExceptional: true,
-            assignmentMode:
-              preference.kind === "specific" ? "specific" : "automatic",
-          },
-          reason: null,
-        };
+      for (const candidate of candidates) {
+        const assignment = validateAssignment(
+          tables,
+          free,
+          guestCount,
+          candidate,
+          "interior",
+          preference,
+          true,
+          occupiedChairs,
+        );
+        if (assignment) return { assignment, reason: null };
       }
     }
   }
 
-  if (origin !== null) return failure("REQUESTED_TABLE_UNAVAILABLE");
+  if (preference.kind === "specific") {
+    return failure("REQUESTED_TABLE_UNAVAILABLE");
+  }
   return failure("NO_VALID_COMBINATION");
 }

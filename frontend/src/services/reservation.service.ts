@@ -506,7 +506,7 @@ export function reconcileReservationDraft(
     };
   }
 
-  const assignment = getTableAssignment(
+  const assignment = getTableAssignmentResult(
     draft.date,
     draft.time,
     draft.guestCount,
@@ -514,7 +514,7 @@ export function reconcileReservationDraft(
     { reference },
   );
 
-  return assignment
+  return assignment.assignment
     ? draft
     : { ...draft, tablePreference: null };
 }
@@ -536,14 +536,14 @@ export async function submitMockReservation(
     throw new Error("La hora seleccionada no está dentro del horario disponible.");
   }
 
-  const assignment = getTableAssignment(
+  const assignmentResult = getTableAssignmentResult(
     draft.date,
     draft.time,
     draft.guestCount,
     draft.tablePreference,
     { reference },
   );
-  if (!assignment) {
+  if (!assignmentResult.assignment) {
     throw new Error("La disponibilidad ha cambiado. Elige otra hora o mesa.");
   }
 
