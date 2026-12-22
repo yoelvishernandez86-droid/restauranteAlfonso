@@ -6,7 +6,7 @@
 .content {
   display: grid;
   width: 100%;
-  max-width: 800px;
+  max-width: 944px;
   gap: var(--space-3);
   margin-inline: auto;
 }

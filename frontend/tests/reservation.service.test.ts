@@ -5,8 +5,13 @@ import {
   getAvailableTimeSlots,
   getTableAssignment,
   getTableCapacity,
+  isValidReservationTime,
   reconcileReservationDraft,
 } from "../src/services/reservation.service.ts";
+import {
+  RESERVATION_CONFIG,
+  RESTAURANT_TABLES,
+} from "../src/services/reservationConfig.ts";
 import type {
   MockReservation,
   ReservationDraft,
@@ -47,6 +52,22 @@ function assign(
 }
 
 describe("reglas de reservas", () => {
+  it("configura exactamente 20 mesas y 42 sillas habituales", () => {
+    assert.equal(RESTAURANT_TABLES.length, 20);
+    assert.equal(
+      RESTAURANT_TABLES.reduce(
+        (total, table) => total + table.normalChairCount,
+        0,
+      ),
+      42,
+    );
+    assert.equal(RESERVATION_CONFIG.totalChairs, 42);
+    assert.equal(RESTAURANT_TABLES.filter((table) => table.zone === "terraza").length, 10);
+    assert.equal(RESTAURANT_TABLES.filter((table) => table.zone === "interior").length, 10);
+    assert.equal(RESTAURANT_TABLES.find((table) => table.number === 9)?.normalChairCount, 3);
+    assert.equal(RESTAURANT_TABLES.find((table) => table.number === 10)?.normalChairCount, 3);
+  });
+
   it("calcula las capacidades correctas de una a diez mesas", () => {
     const capacities = [3, 6, 8, 10, 12, 14, 16, 18, 20, 22];
 
@@ -151,20 +172,23 @@ describe("reglas de reservas", () => {
     );
   });
 
-  it("permite exactamente 40 sillas y comparte sillas entre zonas", () => {
-    const existing = [reservation("18:30", 20, [1, 2, 3, 4, 5, 6, 7, 8, 9])];
-    const assignment = assign("19:00", 20, existing);
-
-    assert.ok(assignment);
-    assert.ok(assignment.tableIds.every((tableId) => tableId > 10));
-  });
-
-  it("rechaza superar las 40 sillas simultáneas", () => {
+  it("permite exactamente 42 sillas simultáneas y rechaza 43", () => {
     const existing = [
       reservation("18:30", 21, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
     ];
 
-    assert.equal(assign("19:30", 20, existing), null);
+    assert.notEqual(assign("19:30", 21, existing), null);
+    assert.equal(assign("19:30", 22, existing), null);
+  });
+
+  it("valida los horarios desde la configuración centralizada", () => {
+    assert.equal(isValidReservationTime("11:30"), false);
+    assert.equal(isValidReservationTime("12:00"), true);
+    assert.equal(isValidReservationTime("19:15"), false);
+    assert.equal(isValidReservationTime("20:30"), true);
+    assert.equal(isValidReservationTime("21:00"), false);
+    assert.equal(assign("11:30", 2), null);
+    assert.equal(assign("19:15", 2), null);
   });
 
   it("no suma reservas que se solapan con partes distintas del intervalo", () => {

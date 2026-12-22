@@ -2,7 +2,11 @@ export type ReservationZone = "interior" | "terraza";
 
 export type RestaurantTable = {
   id: number;
+  number: number;
   zone: ReservationZone;
+  x: number;
+  y: number;
+  normalChairCount: number;
 };
 
 export type TablePreference =

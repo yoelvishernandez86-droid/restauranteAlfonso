@@ -3,11 +3,6 @@
   gap: var(--space-3);
 }
 
-.notice {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-sm);
-}
-
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -24,8 +19,8 @@
 
 .legend i {
   display: inline-grid;
-  width: var(--space-2);
-  height: var(--space-2);
+  width: 16px;
+  height: 16px;
   place-items: center;
   border-radius: var(--radius-sm);
   font-style: normal;
@@ -42,94 +37,128 @@
 }
 
 .unavailableKey {
-  background-color: var(--color-surface);
+  background-color: #343434;
   color: var(--color-text-secondary);
 }
 
-.zones {
+.zoneTabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-
-.zone {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.zone h3 {
-  font-size: var(--fs-lg);
-}
-
-.tableGrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-1);
 }
 
-.table {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: var(--space-8);
-  place-items: center;
-  padding: var(--space-1) var(--space-3);
-  border: 2px solid transparent;
+.zoneTabs button {
+  min-height: 48px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
-  font-size: var(--fs-md);
+  background: var(--color-surface);
+  color: var(--color-text);
   font-weight: var(--fw-semibold);
 }
 
-.available {
-  background-color: var(--color-text);
+.zoneTabs button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
   color: var(--color-background);
 }
 
-.unavailable {
-  background-color: var(--color-surface);
-  color: var(--color-text-secondary);
+.floorPlan {
+  display: block;
+  width: min(100%, 944px);
+  height: auto;
+  margin-inline: auto;
+  overflow: visible;
+}
+
+.tableGroup {
+  cursor: pointer;
+  outline: none;
+}
+
+.tableTop {
+  fill: #fffaf0;
+  stroke: transparent;
+  stroke-width: 4;
+  transition:
+    fill var(--transition-fast),
+    stroke var(--transition-fast);
+}
+
+.chair {
+  fill: #78736c;
+  transition: fill var(--transition-fast);
+}
+
+.tableNumber {
+  fill: #17130f;
+  font-family: Arial, sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.tableGroup.available:hover .tableTop,
+.tableGroup.available:focus-visible .tableTop {
+  stroke: var(--color-primary);
+}
+
+.tableGroup:focus-visible .tableTop {
+  stroke: var(--color-primary);
+  stroke-width: 5;
+}
+
+.tableGroup.selected .tableTop,
+.tableGroup.selected .chair {
+  fill: var(--color-primary);
+}
+
+.tableGroup.selected .tableNumber {
+  fill: #17130f;
+}
+
+.selectionMark {
+  fill: none;
+  stroke: #17130f;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.tableGroup.unavailable {
   cursor: not-allowed;
 }
 
-.selected {
-  background-color: var(--color-primary);
-  color: var(--color-background);
+.tableGroup.unavailable .tableTop {
+  fill: #343434;
+  stroke: transparent;
 }
 
-.tableMarker {
-  position: absolute;
-  inset-inline-end: var(--space-1);
-  font-size: var(--fs-sm);
+.tableGroup.unavailable .chair {
+  fill: #4a4a4a;
 }
 
-@media (max-width: 480px) {
-  .plan {
-    gap: var(--space-2);
-  }
+.tableGroup.unavailable .tableNumber {
+  fill: #aaa;
+}
 
-  .zones {
-    gap: var(--space-1);
-  }
+.unavailableMark {
+  fill: none;
+  stroke: #aaa;
+  stroke-width: 3;
+  pointer-events: none;
+}
 
-  .zone {
-    gap: var(--space-1);
-  }
-
-  .table {
-    min-width: var(--space-6);
-    min-height: var(--space-6);
-    padding-inline: var(--space-1);
+@media (max-width: 640px) {
+  .floorPlan {
+    max-height: 58svh;
   }
 }
 
-@media (min-width: 360px) and (max-width: 480px) {
-  .tableGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 359px) {
-  .tableGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (prefers-reduced-motion: reduce) {
+  .tableTop,
+  .chair {
+    transition: none;
   }
 }

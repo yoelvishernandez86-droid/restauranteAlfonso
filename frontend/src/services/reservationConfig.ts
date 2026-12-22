@@ -15,17 +15,51 @@ export const RESERVATION_CONFIG = {
   maxGuests: 22,
   tableCount: 20,
   tablesPerZone: 10,
-  totalChairs: 40,
+  totalChairs: 42,
   maxSingleTableGuests: 3,
 } as const;
 
-export const RESTAURANT_TABLES: RestaurantTable[] = Array.from(
-  { length: RESERVATION_CONFIG.tableCount },
-  (_, index) => {
-    // Esta separación numérica es provisional; no expresa ubicación ni proximidad.
-    const zone: ReservationZone =
-      index < RESERVATION_CONFIG.tablesPerZone ? "interior" : "terraza";
+const TERRACE_TABLE_POSITIONS = [
+  [824, 520],
+  [720, 520],
+  [824, 416],
+  [720, 416],
+  [824, 312],
+  [720, 312],
+  [824, 208],
+  [720, 208],
+  [552, 208],
+  [552, 312],
+] as const;
 
-    return { id: index + 1, zone };
-  },
-);
+const INTERIOR_TABLE_POSITIONS = [
+  [352, 488],
+  [352, 384],
+  [352, 280],
+  [352, 176],
+  [352, 72],
+  [200, 72],
+  [96, 176],
+  [96, 280],
+  [96, 384],
+  [96, 488],
+] as const;
+
+export const RESTAURANT_TABLES: RestaurantTable[] = [
+  ...TERRACE_TABLE_POSITIONS.map(([x, y], index) => ({
+    id: index + 1,
+    number: index + 1,
+    zone: "terraza" as ReservationZone,
+    x,
+    y,
+    normalChairCount: index >= 8 ? 3 : 2,
+  })),
+  ...INTERIOR_TABLE_POSITIONS.map(([x, y], index) => ({
+    id: index + 11,
+    number: index + 11,
+    zone: "interior" as ReservationZone,
+    x,
+    y,
+    normalChairCount: 2,
+  })),
+];

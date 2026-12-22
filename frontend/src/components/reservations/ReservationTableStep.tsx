@@ -37,6 +37,8 @@ export default function ReservationTableStep({
         Cualquier mesa disponible
       </button>
 
+      <p className={styles.tableSeparator}>O elige tu mesa</p>
+
       {!automaticAvailable && tables.every(({ available }) => !available) && (
         <div className={styles.availabilityError} role="status">
           <p className={styles.statusMessage}>

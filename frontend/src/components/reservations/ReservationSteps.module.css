@@ -59,8 +59,36 @@
   min-height: var(--space-7);
 }
 
-.automaticChoice {
-  min-height: var(--space-8);
+.automaticChoice.choiceButton {
+  width: 100%;
+  min-height: 56px;
+  border: 2px solid var(--color-primary);
+  background-color: #000000;
+  color: var(--color-text);
+}
+
+.automaticChoice:hover:not(:disabled),
+.automaticChoice:focus-visible {
+  background-color: var(--color-primary);
+  color: var(--color-background);
+}
+
+.tableSeparator {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
+.tableSeparator::before,
+.tableSeparator::after {
+  height: 1px;
+  flex: 1;
+  background-color: var(--color-border);
+  content: "";
 }
 
 .statusMessage {

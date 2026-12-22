@@ -264,7 +264,7 @@ export default function Reservas() {
     dispatch({ type: "begin-submit" });
 
     try {
-      const result = await submitMockReservation(draft);
+      const result = await submitMockReservation(draft, new Date());
       dispatch({
         type: "submit-success",
         confirmationCode: result.confirmationCode,

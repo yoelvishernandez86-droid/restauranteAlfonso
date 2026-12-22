@@ -46,6 +46,18 @@ type AvailabilitySnapshot = {
 
 const RESERVATION_ZONES: readonly ReservationZone[] = ["interior", "terraza"];
 
+export function isValidReservationTime(time: string): boolean {
+  const start = toMinutes(time);
+  const opening = toMinutes(RESERVATION_CONFIG.openingTime);
+  const latest = toMinutes(RESERVATION_CONFIG.latestStartTime);
+
+  return (
+    start >= opening &&
+    start <= latest &&
+    (start - opening) % RESERVATION_CONFIG.slotMinutes === 0
+  );
+}
+
 function toMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
 
@@ -225,6 +237,7 @@ function getAvailabilitySnapshot(
   );
 
   if (
+    isValidReservationTime(time) &&
     !hasTimePassed(context.date, time, context.reference) &&
     isGloballyAvailable(start, guestCount, context)
   ) {
@@ -436,6 +449,7 @@ export function reconcileReservationDraft(
 
 export async function submitMockReservation(
   draft: ReservationDraft,
+  reference = new Date(),
 ): Promise<ReservationConfirmation> {
   if (
     !draft.guestCount ||
@@ -444,6 +458,21 @@ export async function submitMockReservation(
     !draft.tablePreference
   ) {
     throw new Error("La reserva está incompleta.");
+  }
+
+  if (!isValidReservationTime(draft.time)) {
+    throw new Error("La hora seleccionada no está dentro del horario disponible.");
+  }
+
+  const assignment = getTableAssignment(
+    draft.date,
+    draft.time,
+    draft.guestCount,
+    draft.tablePreference,
+    { reference },
+  );
+  if (!assignment) {
+    throw new Error("La disponibilidad ha cambiado. Elige otra hora o mesa.");
   }
 
   return {
