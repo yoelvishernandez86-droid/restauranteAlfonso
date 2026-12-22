@@ -204,5 +204,35 @@
       "occupiedChairs": 0
     },
     "reason": "NO_AVAILABLE_TABLES"
+  },
+  {
+    "name": "invalid_guest_count_twenty_three",
+    "input": {
+      "guestCount": 23,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "reason": "INVALID_GUEST_COUNT"
+  },
+  {
+    "name": "insufficient_chairs_available",
+    "input": {
+      "guestCount": 4,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 39
+    },
+    "reason": "INSUFFICIENT_CHAIRS"
+  },
+  {
+    "name": "specific_table_21_does_not_exist",
+    "input": {
+      "guestCount": 2,
+      "preference": { "kind": "specific", "tableId": 21 },
+      "freeTableIds": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "reason": "REQUESTED_TABLE_UNAVAILABLE"
   }
 ]

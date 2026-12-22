@@ -371,6 +371,44 @@ export function getTableAssignmentResult(
   } = input;
 
   if (
+    !Array.isArray(tables) ||
+    !Array.isArray(freeTableIds) ||
+    !preference ||
+    typeof preference !== "object" ||
+    !(
+      preference.kind === "automatic" ||
+      (preference.kind === "specific" &&
+        typeof preference.tableId === "number")
+    )
+  ) {
+    return failure("REQUESTED_TABLE_UNAVAILABLE");
+  }
+
+  if (
+    preference.kind === "specific" &&
+    (!Number.isInteger(preference.tableId) || preference.tableId < 1)
+  ) {
+    return failure("REQUESTED_TABLE_UNAVAILABLE");
+  }
+
+  if (
+    freeTableIds.some(
+      (tableId) => !Number.isInteger(tableId) || tableId < 1,
+    ) ||
+    new Set(freeTableIds).size !== freeTableIds.length
+  ) {
+    return failure("NO_AVAILABLE_TABLES");
+  }
+
+  if (
+    !Number.isInteger(occupiedChairs) ||
+    occupiedChairs < 0 ||
+    occupiedChairs > RESERVATION_CONFIG.totalChairs
+  ) {
+    return failure("INSUFFICIENT_CHAIRS");
+  }
+
+  if (
     !Number.isInteger(guestCount) ||
     guestCount < 1 ||
     guestCount > RESERVATION_CONFIG.maxGuests
@@ -382,6 +420,14 @@ export function getTableAssignmentResult(
   }
 
   const free = new Set(freeTableIds);
+  if (
+    [...free].some(
+      (tableId) =>
+        !tables.some((table) => table.id === tableId),
+    )
+  ) {
+    return failure("NO_AVAILABLE_TABLES");
+  }
   const origin =
     preference.kind === "specific" ? preference.tableId : null;
 

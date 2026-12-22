@@ -1,4 +1,7 @@
 import { RESERVATION_CONFIG } from "../services/reservationConfig.ts";
+import { isValidReservationDateKey } from "./reservationValidation.ts";
+
+export { isValidReservationDateKey };
 
 type DateTimeParts = {
   year: number;
@@ -46,6 +49,9 @@ export function formatDateKey(year: number, month: number, day: number): string 
 }
 
 export function addCalendarDays(dateKey: string, days: number): string {
+  if (!isValidReservationDateKey(dateKey)) {
+    throw new RangeError(`Fecha de reserva no válida: ${dateKey}`);
+  }
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day + days));
 
@@ -70,6 +76,9 @@ export function isDateBeforeToday(
   dateKey: string,
   today = getCanaryDateKey(),
 ): boolean {
+  if (!isValidReservationDateKey(dateKey) || !isValidReservationDateKey(today)) {
+    return false;
+  }
   return dateKey < today;
 }
 

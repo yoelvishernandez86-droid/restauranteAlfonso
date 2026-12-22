@@ -132,3 +132,105 @@ export const RESTAURANT_TABLES: RestaurantTable[] = [
     normalChairCount: 2,
   })),
 ];
+
+export function validateRestaurantConfiguration(): string[] {
+  const errors: string[] = [];
+  if (RESTAURANT_TABLES.length !== RESERVATION_CONFIG.tableCount) {
+    errors.push("tableCount");
+  }
+  if (new Set(RESTAURANT_TABLES.map((table) => table.id)).size !== RESTAURANT_TABLES.length) {
+    errors.push("uniqueTableIds");
+  }
+  if (
+    RESTAURANT_TABLES.filter((table) => table.zone === "terraza").length !==
+      RESERVATION_CONFIG.tablesPerZone
+  ) {
+    errors.push("terrazaTableCount");
+  }
+  if (
+    RESTAURANT_TABLES.filter((table) => table.zone === "interior").length !==
+      RESERVATION_CONFIG.tablesPerZone
+  ) {
+    errors.push("interiorTableCount");
+  }
+  if (
+    RESTAURANT_TABLES.reduce(
+      (total, table) => total + table.normalChairCount,
+      0,
+    ) !== RESERVATION_CONFIG.totalChairs
+  ) {
+    errors.push("totalChairs");
+  }
+  for (const table of RESTAURANT_TABLES) {
+    if (
+      table.id >= 9 &&
+      table.id <= 10 &&
+      table.normalChairCount !== 3
+    ) {
+      errors.push(`table${table.id}ChairCount`);
+    }
+    if (
+      (table.id < 9 || table.id > 10) &&
+      table.normalChairCount !== 2
+    ) {
+      errors.push(`table${table.id}ChairCount`);
+    }
+  }
+  for (const pair of TABLE_ASSIGNMENT_CONFIG.terracePairTables) {
+    if (
+      pair.some(
+        (tableId) =>
+          !RESTAURANT_TABLES.some((table) => table.id === tableId),
+      )
+    ) {
+      errors.push("terracePairReference");
+    }
+  }
+  if (
+    RESERVATION_CONFIG.slotMinutes <= 0 ||
+    RESERVATION_CONFIG.durationMinutes <= 0
+  ) {
+    errors.push("reservationIntervals");
+  }
+  for (const sequence of [
+    ...TABLE_ASSIGNMENT_CONFIG.terracePreferredSequences,
+    ...TABLE_ASSIGNMENT_CONFIG.terraceOriginTwoSequences,
+  ]) {
+    if (
+      new Set(sequence).size !== sequence.length ||
+      sequence.some(
+        (tableId) =>
+          !RESTAURANT_TABLES.some(
+            (table) => table.id === tableId && table.zone === "terraza",
+          ),
+      )
+    ) {
+      errors.push("terraceSequence");
+    }
+  }
+  for (const sequence of Object.values(
+    TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences,
+  )) {
+    if (
+      new Set(sequence).size !== sequence.length ||
+      sequence.some(
+        (tableId) =>
+          !RESTAURANT_TABLES.some(
+            (table) => table.id === tableId && table.zone === "terraza",
+          ),
+      )
+    ) {
+      errors.push("provisionalTerraceSequence");
+    }
+  }
+  for (const time of [
+    RESERVATION_CONFIG.openingTime,
+    RESERVATION_CONFIG.latestStartTime,
+    RESERVATION_CONFIG.closingTime,
+  ]) {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+      errors.push("reservationTimeFormat");
+    }
+  }
+  return errors;
+}

@@ -54,3 +54,86 @@ npm run build
 
 Los escenarios JSON se cargan directamente desde las pruebas de Node y pueden
 convertirse en casos equivalentes de Django REST Framework.
+
+## Flujo de una solicitud
+
+```mermaid
+flowchart TD
+    A[Entrada de reserva] --> B[Validar comensales, fecha y hora]
+    B --> C[Construir contexto de disponibilidad]
+    C --> D[Comprobar franja y sillas]
+    D --> E[Buscar asignacion de terraza]
+    E -->|Sin resultado| F[Buscar interior convencional]
+    F -->|Sin resultado| G[Evaluar excepcion interior]
+    G --> H[Validar candidato]
+    H --> I[Resultado estructurado]
+```
+
+## Contratos JSON
+
+Solicitud resumida:
+
+```json
+{
+  "guestCount": 8,
+  "preference": { "kind": "specific", "tableId": 1 },
+  "freeTableIds": [1, 2, 3, 5, 6, 7, 8, 9, 10],
+  "occupiedChairs": 0
+}
+```
+
+Respuesta exitosa:
+
+```json
+{
+  "assignment": {
+    "zone": "terraza",
+    "tableIds": [1, 2, 6],
+    "guestCount": 8,
+    "requiredTables": 3,
+    "headSeatsUsed": 2,
+    "isExceptional": false,
+    "assignmentMode": "specific"
+  },
+  "reason": null
+}
+```
+
+## Precedencia de motivos
+
+1. `INVALID_GUEST_COUNT`
+2. `INVALID_DATE`
+3. `INVALID_TIME`
+4. `SLOT_FULL`
+5. `INSUFFICIENT_CHAIRS`
+6. `REQUESTED_TABLE_UNAVAILABLE` para una selección incompatible
+7. `NO_AVAILABLE_TABLES` para asignación automática sin mesas libres
+8. `INDOOR_EXCEPTION_NOT_ALLOWED`
+9. `NO_VALID_COMBINATION`
+
+## Validación estricta
+
+Las fechas se aceptan exclusivamente en formato `YYYY-MM-DD` y deben representar
+una fecha real. Las horas se aceptan exclusivamente en formato `HH:mm`, dentro
+del horario configurado y de un intervalo válido de 30 minutos.
+
+Las entradas inválidas producen `INVALID_DATE`, `INVALID_TIME` o
+`INVALID_GUEST_COUNT`; no se normalizan automáticamente ni producen excepciones.
+
+## Cobertura verificable
+
+La suite permanente incluye:
+
+- 92.928 simulaciones de asignación sobre mascaras de terraza, interior,
+  comensales, preferencias y excepciones.
+- 1.320 comprobaciones de integración entre el plano y el servicio.
+- 17 escenarios JSON independientes.
+- Cero incumplimientos en la simulación exhaustiva final.
+
+## Limitaciones de esta fase
+
+No se implementan antelación mínima, primera reserva a las 13:00, backend,
+persistencia real, autenticación ni paneles de gestión.
+
+Django REST Framework deberá validar nuevamente la entrada y controlar la
+concurrencia de reservas mediante transacciones y bloqueos de base de datos.

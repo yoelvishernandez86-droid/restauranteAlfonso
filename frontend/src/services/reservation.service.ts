@@ -22,6 +22,12 @@ import {
   getCanaryMinuteOfDay,
   isDateBeforeToday,
 } from "../utils/reservationDate.ts";
+import {
+  isValidReservationDateKey,
+  isValidGuestCount,
+  isValidReservationTimeValue,
+  parseReservationTime,
+} from "../utils/reservationValidation.ts";
 
 type ReservationInterval = {
   reservation: MockReservation;
@@ -45,32 +51,15 @@ type AvailabilitySnapshot = {
 const RESERVATION_ZONES: readonly ReservationZone[] = ["terraza", "interior"];
 
 export function isValidReservationTime(time: string): boolean {
-  const start = toMinutes(time);
-  const opening = toMinutes(RESERVATION_CONFIG.openingTime);
-  const latest = toMinutes(RESERVATION_CONFIG.latestStartTime);
-
-  return (
-    start >= opening &&
-    start <= latest &&
-    (start - opening) % RESERVATION_CONFIG.slotMinutes === 0
-  );
+  return isValidReservationTimeValue(time);
 }
 
 function toMinutes(time: string): number {
-  const [hours, minutes] = time.split(":").map(Number);
-
-  if (
-    !Number.isInteger(hours) ||
-    !Number.isInteger(minutes) ||
-    hours < 0 ||
-    hours > 23 ||
-    minutes < 0 ||
-    minutes > 59
-  ) {
+  const parsed = parseReservationTime(time);
+  if (!parsed.valid) {
     throw new RangeError(`Hora de reserva no válida: ${time}`);
   }
-
-  return hours * 60 + minutes;
+  return parsed.minuteOfDay;
 }
 
 function formatTime(minutes: number): string {
@@ -309,6 +298,10 @@ export function getAvailableTables(
   guestCount: number,
   options: AvailabilityOptions = {},
 ): TableAvailability[] {
+  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+    return [];
+  }
+  if (!isValidReservationTimeValue(time)) return [];
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
@@ -339,6 +332,24 @@ export function getReservationAvailability(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ) {
+  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+    return {
+      tables: RESTAURANT_TABLES.map((table) => ({ ...table, available: false })),
+      assignmentReason: !isValidGuestCount(guestCount)
+        ? "INVALID_GUEST_COUNT"
+        : "INVALID_DATE",
+      automaticAssignment: null,
+      requestedAssignment: null,
+    };
+  }
+  if (!isValidReservationTimeValue(time)) {
+    return {
+      tables: RESTAURANT_TABLES.map((table) => ({ ...table, available: false })),
+      assignmentReason: "INVALID_TIME",
+      automaticAssignment: null,
+      requestedAssignment: null,
+    };
+  }
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
@@ -389,6 +400,10 @@ export function getTableAssignment(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ): TableAssignment | null {
+  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+    return null;
+  }
+  if (!isValidReservationTimeValue(time)) return null;
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
@@ -407,14 +422,13 @@ export function getTableAssignmentResult(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ): TableAssignmentResult {
-  if (
-    !Number.isInteger(guestCount) ||
-    guestCount < 1 ||
-    guestCount > RESERVATION_CONFIG.maxGuests
-  ) {
+  if (!isValidGuestCount(guestCount)) {
     return { assignment: null, reason: "INVALID_GUEST_COUNT" };
   }
-  if (!isValidReservationTime(time)) {
+  if (!isValidReservationDateKey(date)) {
+    return { assignment: null, reason: "INVALID_DATE" };
+  }
+  if (!isValidReservationTimeValue(time)) {
     return { assignment: null, reason: "INVALID_TIME" };
   }
 
@@ -424,6 +438,9 @@ export function getTableAssignmentResult(
     getBookings(date, options),
     reference,
   );
+  if (hasTimePassed(date, time, reference)) {
+    return { assignment: null, reason: "INVALID_TIME" };
+  }
   const start = toMinutes(time);
   const globalReason = getGlobalAvailabilityReason(start, guestCount, context);
   if (globalReason) {
@@ -448,6 +465,9 @@ export function getAvailableTimeSlots(
   guestCount: number,
   options: AvailabilityOptions = {},
 ): TimeSlotAvailability[] {
+  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+    return [];
+  }
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
@@ -534,6 +554,12 @@ export async function submitMockReservation(
 
   if (!isValidReservationTime(draft.time)) {
     throw new Error("La hora seleccionada no está dentro del horario disponible.");
+  }
+  if (!isValidReservationDateKey(draft.date)) {
+    throw new Error("La fecha seleccionada no es válida.");
+  }
+  if (!isValidGuestCount(draft.guestCount)) {
+    throw new Error("El número de comensales no es válido.");
   }
 
   const assignmentResult = getTableAssignmentResult(

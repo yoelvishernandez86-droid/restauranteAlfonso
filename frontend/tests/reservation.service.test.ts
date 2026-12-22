@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
+  getAvailableTables,
   getAvailableTimeSlots,
   getTableAssignment,
   getTableAssignmentResult as getServiceTableAssignmentResult,
@@ -13,6 +14,7 @@ import {
 import {
   RESERVATION_CONFIG,
   RESTAURANT_TABLES,
+  validateRestaurantConfiguration,
 } from "../src/services/reservationConfig.ts";
 import {
   getTableAssignmentResult,
@@ -29,6 +31,11 @@ import {
   addCalendarDays,
   getCanaryDateKey,
 } from "../src/utils/reservationDate.ts";
+import {
+  isValidReservationDateKey,
+  isValidReservationTimeValue,
+  parseReservationTime,
+} from "../src/utils/reservationValidation.ts";
 import {
   INITIAL_RESERVATION_STATE,
   reservationWizardReducer,
@@ -644,10 +651,310 @@ type AssignmentScenario = {
     isExceptional: boolean;
   };
   reason?:
+    | "INVALID_GUEST_COUNT"
+    | "INSUFFICIENT_CHAIRS"
     | "NO_AVAILABLE_TABLES"
     | "REQUESTED_TABLE_UNAVAILABLE"
     | "INDOOR_EXCEPTION_NOT_ALLOWED";
 };
+
+describe("validación estricta y configuracion", () => {
+  it("valida formatos estrictos de hora y fecha", () => {
+    for (const time of [
+      "", " ", "7:00", "19:0", "19:00:15", "19:00:00",
+      "19:00abc", "25:00", "24:00", "12:60", "-1:30",
+      "19:15", "19:45", " 19:00", "19:00 ",
+    ]) {
+      assert.equal(isValidReservationTimeValue(time), false, time);
+      assert.equal(isValidReservationTime(time), false, time);
+    }
+    assert.equal(isValidReservationTimeValue("12:00"), true);
+    assert.equal(isValidReservationTimeValue("20:30"), true);
+    assert.equal(parseReservationTime("19:00").valid, true);
+    assert.equal(parseReservationTime("19:00:15").valid, false);
+
+    for (const date of [
+      "2026-02-29", "2026-02-30", "2026-04-31", "2026-13-01",
+      "2026-00-15", "2026-12-00", "2026-1-2", "23/12/2026", "", " ",
+    ]) {
+      assert.equal(isValidReservationDateKey(date), false, date);
+    }
+    for (const date of ["2028-02-29", "2026-12-31", "2027-01-01"]) {
+      assert.equal(isValidReservationDateKey(date), true, date);
+    }
+  });
+
+  it("valida la configuración estructural del restaurante", () => {
+    assert.deepEqual(validateRestaurantConfiguration(), []);
+  });
+
+  it("propaga INVALID_DATE e INVALID_TIME desde el servicio", () => {
+    const invalidDate = getServiceTableAssignmentResult(
+      "2026-02-30",
+      "19:00",
+      2,
+      { kind: "automatic" },
+      { reference },
+    );
+    assert.equal(invalidDate.reason, "INVALID_DATE");
+
+    const invalidTime = getServiceTableAssignmentResult(
+      today,
+      "19:00:15",
+      2,
+      { kind: "automatic" },
+      { reference },
+    );
+    assert.equal(invalidTime.reason, "INVALID_TIME");
+
+    const pastTime = getServiceTableAssignmentResult(
+      today,
+      "12:00",
+      2,
+      { kind: "automatic" },
+      { reference: new Date("2026-03-28T14:00:00.000Z") },
+    );
+    assert.equal(pastTime.reason, "INVALID_TIME");
+  });
+});
+
+describe("integracion permanente del plano y servicios", () => {
+  it("evalúa exactamente 1320 comprobaciones con ocupaciones controladas", () => {
+    const tomorrow = addCalendarDays(today, 1);
+    const referenceDate = new Date("2026-03-28T10:00:00.000Z");
+    const occupancyConfigs: readonly (readonly number[])[] = [
+      [],
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+    ];
+    let checked = 0;
+
+    for (const occupiedTableIds of occupancyConfigs) {
+      const reservations: MockReservation[] =
+        occupiedTableIds.length === 0
+          ? []
+          : [{
+              date: tomorrow,
+              startTime: "12:00",
+              guestCount: 2,
+              tableIds: [...occupiedTableIds],
+            }];
+
+      for (let guestCount = 1; guestCount <= 22; guestCount += 1) {
+        const tables = getAvailableTables(
+          tomorrow,
+          "12:00",
+          guestCount,
+          { reference: referenceDate, reservations },
+        );
+        for (let tableId = 1; tableId <= 20; tableId += 1) {
+          checked += 1;
+          const table = tables.find((item) => item.id === tableId);
+          assert.ok(table);
+          const assignment = getTableAssignment(
+            tomorrow,
+            "12:00",
+            guestCount,
+            { kind: "specific", tableId },
+            { reference: referenceDate, reservations },
+          );
+          assert.equal(assignment !== null, table.available);
+          if (assignment) {
+            assert.ok(assignment.tableIds.includes(tableId));
+            assert.equal(
+              assignment.zone,
+              table.zone,
+            );
+          }
+        }
+      }
+    }
+    assert.equal(checked, 1320);
+  });
+});
+
+describe("simulaciones exhaustivas de asignacion", () => {
+  const terraceMasks = [0, 1, 2, 3, 7, 43, 173, 256, 512, 768, 1022, 1023];
+  const interiorCounts = [0, 1, 2, 3, 4, 6, 8, 10];
+
+  function physicalCapacity(tableCount: number): number {
+    return tableCount === 1 ? 3 : tableCount * 2 + 2;
+  }
+
+  function terraceRequired(guestCount: number): number {
+    if (guestCount <= 3) return 1;
+    if (guestCount <= 6) return 2;
+    return Math.ceil((guestCount - 2) / 2);
+  }
+
+  function terraceExists(
+    terraceIds: readonly number[],
+    guestCount: number,
+  ): boolean {
+    const required = terraceRequired(guestCount);
+    return (
+      terraceIds.length >= required &&
+      guestCount <= physicalCapacity(required)
+    );
+  }
+
+  function referenceSolutionExists(
+    terraceIds: readonly number[],
+    interiorIds: readonly number[],
+    guestCount: number,
+    preference: TablePreference,
+    exceptionAllowed: boolean,
+  ): boolean {
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 22) {
+      return false;
+    }
+    if (preference.kind === "specific") {
+      if (!Number.isInteger(preference.tableId) || preference.tableId < 1) return false;
+      if (preference.tableId === 21) return false;
+      if (
+        preference.tableId >= 1 &&
+        preference.tableId <= 10
+      ) {
+        if (!terraceIds.includes(preference.tableId)) return false;
+        return terraceExists(terraceIds, guestCount);
+      }
+      if (preference.tableId >= 11 && preference.tableId <= 20) {
+        if (!interiorIds.includes(preference.tableId)) return false;
+        const conventional = Math.ceil(guestCount / 2);
+        if (
+          interiorIds.length >= conventional &&
+          guestCount <= physicalCapacity(conventional)
+        ) {
+          return true;
+        }
+        if (terraceExists(terraceIds, guestCount)) return false;
+        if (!exceptionAllowed) return false;
+        for (let tableCount = 1; tableCount < conventional; tableCount += 1) {
+          const headSeats = guestCount - tableCount * 2;
+          const headLimit = tableCount === 1 ? 1 : 2;
+          if (
+            interiorIds.length >= tableCount &&
+            headSeats >= 1 &&
+            headSeats <= headLimit &&
+            guestCount <= physicalCapacity(tableCount)
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }
+      return false;
+    }
+
+    if (terraceExists(terraceIds, guestCount)) return true;
+    const conventional = Math.ceil(guestCount / 2);
+    if (
+      interiorIds.length >= conventional &&
+      guestCount <= physicalCapacity(conventional)
+    ) {
+      return true;
+    }
+    if (!exceptionAllowed) return false;
+    for (let tableCount = 1; tableCount < conventional; tableCount += 1) {
+      const headSeats = guestCount - tableCount * 2;
+      const headLimit = tableCount === 1 ? 1 : 2;
+      if (
+        interiorIds.length >= tableCount &&
+        headSeats >= 1 &&
+        headSeats <= headLimit &&
+        guestCount <= physicalCapacity(tableCount)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  it("evalúa exactamente 92928 combinaciones independientes", () => {
+    let combinationsEvaluated = 0;
+    const start = process.hrtime.bigint();
+    let violations = 0;
+
+    for (const terraceMask of terraceMasks) {
+      const terraceIds = Array.from({ length: 10 }, (_, index) =>
+        index + 1,
+      ).filter((tableId) => (terraceMask & (1 << (tableId - 1))) !== 0);
+
+      for (const interiorCount of interiorCounts) {
+        const interiorIds = Array.from(
+          { length: interiorCount },
+          (_, index) => index + 11,
+        );
+        const freeTableIds = [...terraceIds, ...interiorIds];
+
+        for (let guestCount = 1; guestCount <= 22; guestCount += 1) {
+          const preferences: TablePreference[] = [
+            { kind: "automatic" },
+            ...Array.from({ length: 20 }, (_, index) => ({
+              kind: "specific" as const,
+              tableId: index + 1,
+            })),
+            { kind: "specific", tableId: 21 },
+          ];
+
+          for (const preference of preferences) {
+            for (const exceptionAllowed of [false, true]) {
+              combinationsEvaluated += 1;
+              const result = getTableAssignmentResult({
+                tables: RESTAURANT_TABLES,
+                freeTableIds,
+                guestCount,
+                preference,
+                allowIndoorHeadSeatsAsLastResort: exceptionAllowed,
+              });
+              const shouldExist = referenceSolutionExists(
+                terraceIds,
+                interiorIds,
+                guestCount,
+                preference,
+                exceptionAllowed,
+              );
+
+              if ((result.assignment !== null) !== shouldExist) {
+                violations += 1;
+                assert.fail(
+                  `combinación inconsistente: terrace=${terraceMask}, interior=${interiorCount}, guests=${guestCount}, preference=${JSON.stringify(preference)}, exceptions=${exceptionAllowed}, reason=${result.reason}`,
+                );
+              }
+
+              if (result.assignment) {
+                assert.equal(
+                  new Set(result.assignment.tableIds).size,
+                  result.assignment.tableIds.length,
+                );
+                assert.ok(
+                  guestCount <=
+                    physicalCapacity(result.assignment.requiredTables),
+                );
+                assert.ok(
+                  result.assignment.headSeatsUsed <=
+                    (result.assignment.requiredTables === 1 ? 1 : 2),
+                );
+                if (preference.kind === "specific") {
+                  assert.ok(
+                    result.assignment.tableIds.includes(preference.tableId),
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const elapsedMs = Number(process.hrtime.bigint() - start) / 1_000_000;
+    console.log(
+      `92.928 simulaciones: ${combinationsEvaluated} comprobadas en ${elapsedMs.toFixed(2)} ms, ${violations} incumplimientos`,
+    );
+    assert.equal(combinationsEvaluated, 92_928);
+    assert.equal(violations, 0);
+  });
+});
 
 describe("escenarios JSON y invariantes", () => {
   const scenarios = JSON.parse(

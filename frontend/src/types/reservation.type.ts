@@ -45,6 +45,7 @@ export type TableAssignment = {
 };
 
 export type TableAssignmentReason =
+  | "INVALID_DATE"
   | "NO_AVAILABLE_TABLES"
   | "INSUFFICIENT_CHAIRS"
   | "SLOT_FULL"

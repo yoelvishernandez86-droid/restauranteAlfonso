@@ -23,6 +23,7 @@ import {
   addCalendarDays,
   getCanaryDateKey,
   isDateBeforeToday,
+  isValidReservationDateKey,
 } from "../../utils/reservationDate";
 import {
   INITIAL_RESERVATION_STATE,
@@ -187,7 +188,10 @@ export default function Reservas() {
   }
 
   function handleSelectDate(date: string) {
-    if (isDateBeforeToday(date, today)) return;
+    if (
+      !isValidReservationDateKey(date) ||
+      isDateBeforeToday(date, today)
+    ) return;
     updateSelection({ ...draft, date });
   }
 
