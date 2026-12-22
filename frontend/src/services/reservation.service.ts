@@ -222,6 +222,30 @@ function isGloballyAvailable(
   return true;
 }
 
+function getGlobalAvailabilityReason(
+  start: number,
+  guestCount: number,
+  context: AvailabilityContext,
+): "SLOT_FULL" | "INSUFFICIENT_CHAIRS" | null {
+  const slotStart =
+    Math.floor(start / RESERVATION_CONFIG.slotMinutes) *
+    RESERVATION_CONFIG.slotMinutes;
+  const slotEnd = slotStart + RESERVATION_CONFIG.slotMinutes;
+  const arrivalsInSlot = context.reservations.filter(
+    ({ start: reservationStart }) =>
+      reservationStart >= slotStart && reservationStart < slotEnd,
+  ).length;
+
+  if (arrivalsInSlot >= RESERVATION_CONFIG.maxReservationsPerSlot) {
+    return "SLOT_FULL";
+  }
+
+  if (!isGloballyAvailable(start, guestCount, context)) {
+    return "INSUFFICIENT_CHAIRS";
+  }
+  return null;
+}
+
 function getAvailabilitySnapshot(
   time: string,
   guestCount: number,
@@ -338,6 +362,13 @@ export function getReservationAvailability(
 
   return {
     tables,
+    assignmentReason: getTableAssignmentResult(
+      date,
+      time,
+      guestCount,
+      preference,
+      options,
+    ).reason,
     automaticAssignment: getTableAssignmentFromSnapshot(
       snapshot,
       guestCount,
@@ -376,6 +407,13 @@ export function getTableAssignmentResult(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ): TableAssignmentResult {
+  if (
+    !Number.isInteger(guestCount) ||
+    guestCount < 1 ||
+    guestCount > RESERVATION_CONFIG.maxGuests
+  ) {
+    return { assignment: null, reason: "INVALID_GUEST_COUNT" };
+  }
   if (!isValidReservationTime(time)) {
     return { assignment: null, reason: "INVALID_TIME" };
   }
@@ -386,6 +424,11 @@ export function getTableAssignmentResult(
     getBookings(date, options),
     reference,
   );
+  const start = toMinutes(time);
+  const globalReason = getGlobalAvailabilityReason(start, guestCount, context);
+  if (globalReason) {
+    return { assignment: null, reason: globalReason };
+  }
   const snapshot = getAvailabilitySnapshot(time, guestCount, context);
   const freeTableIds = [
     ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),

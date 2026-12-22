@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import {
   getAvailableTimeSlots,
   getTableAssignment,
+  getTableAssignmentResult as getServiceTableAssignmentResult,
   getTableCapacity,
   isValidReservationTime,
   reconcileReservationDraft,
@@ -15,6 +17,8 @@ import {
 import {
   getTableAssignmentResult,
   getTerraceRequiredTables,
+  getPhysicalTableCapacity,
+  getHeadSeatsLimit,
 } from "../src/services/tableAssignmentEngine.ts";
 import type {
   MockReservation,
@@ -513,5 +517,148 @@ describe("motor inteligente de asignación", () => {
     cases.forEach(([guests, tables]) => {
       assert.equal(getTerraceRequiredTables(guests), tables);
     });
+  });
+
+  it("rechaza el límite de cabeceras y permite excepciones físicas válidas", () => {
+    const cases = [
+      [5, 2, 1, true],
+      [6, 2, 2, true],
+      [7, 3, 1, true],
+      [8, 3, 2, true],
+      [9, 3, 0, false],
+      [9, 4, 1, true],
+      [10, 4, 2, true],
+      [11, 4, 0, false],
+    ] as const;
+
+    for (const [guests, tableCount, headSeats, allowed] of cases) {
+      const free = [
+        ...Array.from({ length: tableCount }, (_, index) => index + 11),
+      ];
+      const result = engine(
+        guests,
+        { kind: "specific", tableId: 11 },
+        free,
+      );
+      if (allowed) {
+        assert.ok(result.assignment, `${guests} personas, ${tableCount} mesas`);
+        assert.equal(result.assignment.headSeatsUsed, headSeats);
+        assert.ok(result.assignment.headSeatsUsed <= getHeadSeatsLimit(tableCount));
+      } else {
+        assert.equal(result.assignment, null, `${guests} personas, ${tableCount} mesas`);
+      }
+    }
+  });
+
+  it("devuelve SLOT_FULL antes que una combinación inexistente", () => {
+    const existing = [
+      reservation("19:00", 2, [1]),
+      reservation("19:00", 2, [2]),
+    ];
+    const result = getServiceTableAssignmentResult(
+      today,
+      "19:00",
+      2,
+      { kind: "automatic" },
+      { reference, reservations: existing },
+    );
+    assert.equal(result.reason, "SLOT_FULL");
+  });
+});
+
+type AssignmentScenario = {
+  name: string;
+  input: {
+    guestCount: number;
+    preference: TablePreference;
+    freeTableIds: number[];
+    occupiedChairs: number;
+  };
+  expected: {
+    zone: "terraza" | "interior";
+    tableIds: number[];
+    requiredTables: number;
+    headSeatsUsed: number;
+    isExceptional: boolean;
+  };
+};
+
+describe("escenarios JSON y invariantes", () => {
+  const scenarios = JSON.parse(
+    readFileSync(new URL("./assignmentScenarios.json", import.meta.url), "utf8"),
+  ) as AssignmentScenario[];
+
+  it("ejecuta escenarios reutilizables con Django", () => {
+    for (const scenario of scenarios) {
+      const result = getTableAssignmentResult({
+        tables: RESTAURANT_TABLES,
+        ...scenario.input,
+      });
+      assert.ok(result.assignment, scenario.name);
+      assert.equal(result.assignment.zone, scenario.expected.zone, scenario.name);
+      assert.deepEqual(
+        result.assignment.tableIds,
+        scenario.expected.tableIds,
+        scenario.name,
+      );
+      assert.equal(
+        result.assignment.requiredTables,
+        scenario.expected.requiredTables,
+        scenario.name,
+      );
+      assert.equal(
+        result.assignment.headSeatsUsed,
+        scenario.expected.headSeatsUsed,
+        scenario.name,
+      );
+      assert.equal(
+        result.assignment.isExceptional,
+        scenario.expected.isExceptional,
+        scenario.name,
+      );
+    }
+  });
+
+  it("valida la capacidad física y el número de cabeceras", () => {
+    assert.equal(getPhysicalTableCapacity(1), 3);
+    assert.equal(getPhysicalTableCapacity(2), 6);
+    assert.equal(getPhysicalTableCapacity(3), 8);
+    assert.equal(getPhysicalTableCapacity(9), 20);
+    assert.equal(getPhysicalTableCapacity(10), 22);
+    assert.equal(getHeadSeatsLimit(1), 1);
+    assert.equal(getHeadSeatsLimit(3), 2);
+
+    for (let guests = 1; guests <= 22; guests += 1) {
+      for (const freeTableIds of [
+        RESTAURANT_TABLES.map((table) => table.id),
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+        [11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+      ]) {
+        const result = getTableAssignmentResult({
+          tables: RESTAURANT_TABLES,
+          freeTableIds,
+          guestCount: guests,
+          preference: { kind: "automatic" },
+        });
+        if (!result.assignment) continue;
+        const assignment = result.assignment;
+        assert.equal(
+          assignment.tableIds.length,
+          assignment.requiredTables,
+        );
+        assert.equal(new Set(assignment.tableIds).size, assignment.tableIds.length);
+        assert.ok(
+          guests <= getPhysicalTableCapacity(assignment.requiredTables),
+        );
+        assert.ok(
+          assignment.headSeatsUsed <= getHeadSeatsLimit(assignment.requiredTables),
+        );
+        if (assignment.zone === "interior") {
+          if (!assignment.isExceptional) {
+            assert.equal(assignment.headSeatsUsed, 0);
+          }
+        }
+      }
+    }
   });
 });

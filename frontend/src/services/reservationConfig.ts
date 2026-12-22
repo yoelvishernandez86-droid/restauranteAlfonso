@@ -21,6 +21,8 @@ export const RESERVATION_CONFIG = {
 } as const;
 
 export const TABLE_ASSIGNMENT_CONFIG = {
+  terraceSmallTablePriority: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const,
+  terraceThreePersonPriority: [9, 10, 1, 2, 3, 4, 5, 6, 7, 8] as const,
   terraceWallTables: [1, 3, 5, 7] as const,
   terraceCenterTables: [2, 4, 6, 8] as const,
   terracePairTables: [
@@ -46,6 +48,20 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     10: [10, 9, 6],
   } as Readonly<Record<number, readonly number[]>>,
 } as const;
+
+export function getPhysicalTableCapacity(tableCount: number): number {
+  if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > 10) {
+    throw new RangeError("El número de mesas debe estar entre 1 y 10.");
+  }
+  return tableCount === 1 ? 3 : tableCount * 2 + 2;
+}
+
+export function getHeadSeatsLimit(tableCount: number): number {
+  if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > 10) {
+    throw new RangeError("El número de mesas debe estar entre 1 y 10.");
+  }
+  return tableCount === 1 ? 1 : 2;
+}
 
 const TERRACE_TABLE_POSITIONS = [
   [824, 520],
