@@ -16,6 +16,12 @@
   gap: var(--space-3);
 }
 
+.demoNotice {
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+
 .title {
   display: flex;
   align-items: center;
@@ -94,12 +100,6 @@
   opacity: 0.6;
 }
 
-.dateHint {
-  color: var(--color-text-secondary);
-  font-size: var(--fs-sm);
-  text-align: center;
-}
-
 .confirmation {
   display: grid;
   gap: var(--space-2);
@@ -169,6 +169,17 @@
 
   .stepHeader {
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 480px) {
+  .title h1 {
+    font-size: clamp(1.5rem, 7.2vw, 2rem);
+    white-space: nowrap;
+  }
+
+  .flourish {
+    flex-basis: clamp(24px, 10vw, 40px);
   }
 }
 

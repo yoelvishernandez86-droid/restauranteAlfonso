@@ -1,4 +1,5 @@
 import type { TimeSlotAvailability } from "../../types/reservation.type";
+import Button from "../Button/Button";
 import styles from "./ReservationSteps.module.css";
 
 type ReservationTimeStepProps = {
@@ -6,12 +7,7 @@ type ReservationTimeStepProps = {
   selectedTime: string | null;
   disabled: boolean;
   onSelect: (time: string) => void;
-};
-
-const STATUS_LABELS: Record<TimeSlotAvailability["status"], string> = {
-  available: "Disponible",
-  limited: "Pocas mesas",
-  unavailable: "No disponible",
+  onChangeDate: () => void;
 };
 
 export default function ReservationTimeStep({
@@ -19,13 +15,27 @@ export default function ReservationTimeStep({
   selectedTime,
   disabled,
   onSelect,
+  onChangeDate,
 }: ReservationTimeStepProps) {
+  const hasAvailableSlots = slots.some(
+    ({ status }) => status === "available",
+  );
+
+  if (!hasAvailableSlots) {
+    return (
+      <div className={styles.stepContent}>
+        <p className={styles.statusMessage} role="status">
+          No hay horas disponibles para esta fecha.
+        </p>
+        <Button type="button" disabled={disabled} onClick={onChangeDate}>
+          Cambiar fecha
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.stepContent}>
-      <p className={styles.description}>
-        Elige una hora disponible. Las reservas duran 90 minutos.
-      </p>
-
       <div
         className={styles.choiceGrid}
         role="group"
@@ -38,11 +48,12 @@ export default function ReservationTimeStep({
             type="button"
             disabled={disabled || status === "unavailable"}
             aria-pressed={selectedTime === time}
-            aria-label={`${time}, ${STATUS_LABELS[status]}`}
+            aria-label={`${time}, ${
+              status === "available" ? "disponible" : "no disponible"
+            }`}
             onClick={() => onSelect(time)}
           >
-            <span>{time}</span>
-            <span className={styles.slotStatus}>{STATUS_LABELS[status]}</span>
+            {time}
           </button>
         ))}
       </div>

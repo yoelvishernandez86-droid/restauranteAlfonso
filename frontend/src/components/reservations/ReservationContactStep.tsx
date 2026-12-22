@@ -11,6 +11,7 @@ import styles from "./ReservationSteps.module.css";
 type ReservationContactStepProps = {
   draft: ReservationDraft;
   errors: ReservationFormErrors;
+  disabled: boolean;
   isSubmitting: boolean;
   tableSummary: string;
   onChange: (field: "name" | "phone" | "observations", value: string) => void;
@@ -21,6 +22,7 @@ type ReservationContactStepProps = {
 export default function ReservationContactStep({
   draft,
   errors,
+  disabled,
   isSubmitting,
   tableSummary,
   onChange,
@@ -64,6 +66,7 @@ export default function ReservationContactStep({
             autoComplete="name"
             maxLength={80}
             required
+            disabled={disabled || isSubmitting}
             value={draft.name}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "reservation-name-error" : undefined}
@@ -89,6 +92,7 @@ export default function ReservationContactStep({
             maxLength={24}
             placeholder="+34 600 000 000"
             required
+            disabled={disabled || isSubmitting}
             value={draft.phone}
             aria-invalid={Boolean(errors.phone)}
             aria-describedby={
@@ -112,6 +116,7 @@ export default function ReservationContactStep({
             name="observations"
             maxLength={500}
             rows={3}
+            disabled={disabled || isSubmitting}
             value={draft.observations}
             aria-invalid={Boolean(errors.observations)}
             aria-describedby={
@@ -138,6 +143,7 @@ export default function ReservationContactStep({
             <button
               className={styles.choiceButton}
               type="button"
+              disabled={disabled || isSubmitting}
               onClick={onReviewAvailability}
             >
               Revisar disponibilidad
@@ -148,7 +154,7 @@ export default function ReservationContactStep({
         <Button
           className={styles.confirmButton}
           type="submit"
-          disabled={isSubmitting}
+          disabled={disabled || isSubmitting}
         >
           {isSubmitting ? "Procesando…" : "Confirmar reserva"}
         </Button>

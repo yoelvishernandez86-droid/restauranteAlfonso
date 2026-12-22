@@ -9,6 +9,7 @@ import type {
   ReservationConfirmation,
   ReservationDraft,
   ReservationZone,
+  RestaurantTable,
   TableAvailability,
   TablePreference,
   TimeSlotAvailability,
@@ -23,6 +24,27 @@ type TableAssignment = {
   zone: ReservationZone;
   tableIds: number[];
 };
+
+type ReservationInterval = {
+  reservation: MockReservation;
+  start: number;
+  end: number;
+};
+
+type AvailabilityContext = {
+  date: string;
+  reference: Date;
+  reservations: ReservationInterval[];
+  reservationsByTable: Map<number, ReservationInterval[]>;
+};
+
+type AvailabilitySnapshot = {
+  tables: TableAvailability[];
+  freeTablesByZone: Map<ReservationZone, RestaurantTable[]>;
+  requiredTables: number;
+};
+
+const RESERVATION_ZONES: readonly ReservationZone[] = ["interior", "terraza"];
 
 function toMinutes(time: string): number {
   const [hours, minutes] = time.split(":").map(Number);
@@ -79,6 +101,39 @@ function getBookings(
   return reservations ?? getMockReservations(date, reference);
 }
 
+function createAvailabilityContext(
+  date: string,
+  reservations: readonly MockReservation[],
+  reference: Date,
+): AvailabilityContext {
+  const reservationsByTable = new Map(
+    RESTAURANT_TABLES.map((table) => [table.id, [] as ReservationInterval[]]),
+  );
+  const relevantReservations = reservations
+    .filter((reservation) => reservation.date === date)
+    .map((reservation) => {
+      const start = toMinutes(reservation.startTime);
+      return {
+        reservation,
+        start,
+        end: start + RESERVATION_CONFIG.durationMinutes,
+      };
+    });
+
+  for (const interval of relevantReservations) {
+    for (const tableId of interval.reservation.tableIds) {
+      reservationsByTable.get(tableId)?.push(interval);
+    }
+  }
+
+  return {
+    date,
+    reference,
+    reservations: relevantReservations,
+    reservationsByTable,
+  };
+}
+
 function hasTimePassed(date: string, time: string, reference: Date): boolean {
   const today = getCanaryDateKey(reference);
   return (
@@ -96,103 +151,140 @@ function overlaps(
   return firstStart < secondEnd && secondStart < firstEnd;
 }
 
-function getReservationInterval(reservation: MockReservation) {
-  const start = toMinutes(reservation.startTime);
-  return { start, end: start + RESERVATION_CONFIG.durationMinutes };
-}
-
 function isGloballyAvailable(
-  date: string,
-  time: string,
+  start: number,
   guestCount: number,
-  reservations: readonly MockReservation[],
+  context: AvailabilityContext,
 ): boolean {
-  const candidateStart = toMinutes(time);
-  const candidateEnd = candidateStart + RESERVATION_CONFIG.durationMinutes;
+  const slotStart =
+    Math.floor(start / RESERVATION_CONFIG.slotMinutes) *
+    RESERVATION_CONFIG.slotMinutes;
+  const slotEnd = slotStart + RESERVATION_CONFIG.slotMinutes;
+  const arrivalsInSlot = context.reservations.filter(
+    ({ start: reservationStart }) =>
+      reservationStart >= slotStart && reservationStart < slotEnd,
+  ).length;
 
-  for (
-    let slotStart = candidateStart;
-    slotStart < candidateEnd;
-    slotStart += RESERVATION_CONFIG.slotMinutes
-  ) {
-    const slotEnd = slotStart + RESERVATION_CONFIG.slotMinutes;
-    const activeReservations = reservations.filter((reservation) => {
-      if (reservation.date !== date) return false;
-      const interval = getReservationInterval(reservation);
-      return overlaps(slotStart, slotEnd, interval.start, interval.end);
-    });
+  if (arrivalsInSlot >= RESERVATION_CONFIG.maxReservationsPerSlot) {
+    return false;
+  }
 
-    if (
-      activeReservations.length >=
-        RESERVATION_CONFIG.maxReservationsPerSlot ||
-      activeReservations.reduce(
-        (total, reservation) => total + reservation.guestCount,
-        guestCount,
-      ) > RESERVATION_CONFIG.totalChairs
+  const candidateEnd = start + RESERVATION_CONFIG.durationMinutes;
+  const chairEvents = [
+    { minute: start, change: guestCount },
+    { minute: candidateEnd, change: -guestCount },
+  ];
+
+  for (const interval of context.reservations) {
+    if (!overlaps(start, candidateEnd, interval.start, interval.end)) continue;
+
+    chairEvents.push(
+      {
+        minute: Math.max(start, interval.start),
+        change: interval.reservation.guestCount,
+      },
+      {
+        minute: Math.min(candidateEnd, interval.end),
+        change: -interval.reservation.guestCount,
+      },
+    );
+  }
+
+  chairEvents.sort((first, second) => first.minute - second.minute);
+  let occupiedChairs = 0;
+
+  for (let index = 0; index < chairEvents.length; ) {
+    const minute = chairEvents[index].minute;
+    let change = 0;
+
+    while (
+      index < chairEvents.length &&
+      chairEvents[index].minute === minute
     ) {
-      return false;
+      change += chairEvents[index].change;
+      index += 1;
     }
+
+    occupiedChairs += change;
+    if (occupiedChairs > RESERVATION_CONFIG.totalChairs) return false;
   }
 
   return true;
 }
 
-function getAvailableTableAssignment(
-  date: string,
+function getAvailabilitySnapshot(
   time: string,
   guestCount: number,
-  preference: TablePreference,
-  reservations: readonly MockReservation[],
-  reference: Date,
-): TableAssignment | null {
-  if (hasTimePassed(date, time, reference)) return null;
-  if (!isGloballyAvailable(date, time, guestCount, reservations)) return null;
-
+  context: AvailabilityContext,
+): AvailabilitySnapshot {
   const requiredTables = getRequiredTableCount(guestCount);
   const start = toMinutes(time);
   const end = start + RESERVATION_CONFIG.durationMinutes;
+  const freeTablesByZone = new Map<ReservationZone, RestaurantTable[]>(
+    RESERVATION_ZONES.map((zone) => [zone, []]),
+  );
 
-  const isTableFree = (tableId: number) =>
-    reservations.every((reservation) => {
-      if (!reservation.date || reservation.date !== date) return true;
-      if (!reservation.tableIds.includes(tableId)) return true;
+  if (
+    !hasTimePassed(context.date, time, context.reference) &&
+    isGloballyAvailable(start, guestCount, context)
+  ) {
+    for (const table of RESTAURANT_TABLES) {
+      const tableIntervals = context.reservationsByTable.get(table.id) ?? [];
+      const isFree = tableIntervals.every(
+        (interval) => !overlaps(start, end, interval.start, interval.end),
+      );
 
-      const interval = getReservationInterval(reservation);
-      return !overlaps(start, end, interval.start, interval.end);
-    });
+      if (isFree) freeTablesByZone.get(table.zone)?.push(table);
+    }
+  }
 
-  const candidateZones: ReservationZone[] =
+  return {
+    tables: RESTAURANT_TABLES.map((table) => ({
+      ...table,
+      available:
+        (freeTablesByZone.get(table.zone)?.length ?? 0) >= requiredTables &&
+        freeTablesByZone.get(table.zone)?.some(({ id }) => id === table.id) ===
+          true,
+    })),
+    freeTablesByZone,
+    requiredTables,
+  };
+}
+
+function getTableAssignmentFromSnapshot(
+  snapshot: AvailabilitySnapshot,
+  guestCount: number,
+  preference: TablePreference,
+): TableAssignment | null {
+  const selectedTable =
     preference.kind === "specific"
-      ? [
-          RESTAURANT_TABLES.find((table) => table.id === preference.tableId)
-            ?.zone ?? "interior",
-        ]
-      : ["interior", "terraza"];
+      ? RESTAURANT_TABLES.find(({ id }) => id === preference.tableId)
+      : undefined;
+  if (preference.kind === "specific" && !selectedTable) return null;
+
+  const candidateZones = selectedTable
+    ? [selectedTable.zone]
+    : RESERVATION_ZONES;
 
   for (const zone of candidateZones) {
-    const freeTables = RESTAURANT_TABLES.filter(
-      (table) => table.zone === zone && isTableFree(table.id),
-    );
-
-    if (preference.kind === "specific") {
-      const selectedTable = freeTables.find(
-        (table) => table.id === preference.tableId,
-      );
-      if (!selectedTable) continue;
-
-      freeTables.sort((first, second) =>
-        first.id === selectedTable.id
-          ? -1
-          : second.id === selectedTable.id
-            ? 1
-            : first.id - second.id,
-      );
+    const freeTables = snapshot.freeTablesByZone.get(zone) ?? [];
+    if (freeTables.length < snapshot.requiredTables) continue;
+    if (
+      selectedTable &&
+      !freeTables.some(({ id }) => id === selectedTable.id)
+    ) {
+      continue;
     }
 
-    if (freeTables.length < requiredTables) continue;
-    const tableIds = freeTables
-      .slice(0, requiredTables)
-      .map((table) => table.id);
+    const orderedTables = selectedTable
+      ? [
+          selectedTable,
+          ...freeTables.filter(({ id }) => id !== selectedTable.id),
+        ]
+      : freeTables;
+    const tableIds = orderedTables
+      .slice(0, snapshot.requiredTables)
+      .map(({ id }) => id);
 
     if (guestCount <= getTableCapacity(tableIds.length)) {
       return { zone, tableIds };
@@ -209,20 +301,43 @@ export function getAvailableTables(
   options: AvailabilityOptions = {},
 ): TableAvailability[] {
   const reference = options.reference ?? new Date();
-  const reservations = getBookings(date, options);
+  const context = createAvailabilityContext(
+    date,
+    getBookings(date, options),
+    reference,
+  );
 
-  return RESTAURANT_TABLES.map((table) => ({
-    ...table,
-    available:
-      getAvailableTableAssignment(
-        date,
-        time,
-        guestCount,
-        { kind: "specific", tableId: table.id },
-        reservations,
-        reference,
-      ) !== null,
-  }));
+  return getAvailabilitySnapshot(time, guestCount, context).tables;
+}
+
+export function getReservationAvailability(
+  date: string,
+  time: string,
+  guestCount: number,
+  preference: TablePreference,
+  options: AvailabilityOptions = {},
+) {
+  const reference = options.reference ?? new Date();
+  const context = createAvailabilityContext(
+    date,
+    getBookings(date, options),
+    reference,
+  );
+  const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+
+  return {
+    tables: snapshot.tables,
+    automaticAssignment: getTableAssignmentFromSnapshot(
+      snapshot,
+      guestCount,
+      { kind: "automatic" },
+    ),
+    requestedAssignment: getTableAssignmentFromSnapshot(
+      snapshot,
+      guestCount,
+      preference,
+    ),
+  };
 }
 
 export function getTableAssignment(
@@ -233,15 +348,14 @@ export function getTableAssignment(
   options: AvailabilityOptions = {},
 ): TableAssignment | null {
   const reference = options.reference ?? new Date();
-
-  return getAvailableTableAssignment(
+  const context = createAvailabilityContext(
     date,
-    time,
-    guestCount,
-    preference,
     getBookings(date, options),
     reference,
   );
+  const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+
+  return getTableAssignmentFromSnapshot(snapshot, guestCount, preference);
 }
 
 export function getAvailableTimeSlots(
@@ -250,7 +364,11 @@ export function getAvailableTimeSlots(
   options: AvailabilityOptions = {},
 ): TimeSlotAvailability[] {
   const reference = options.reference ?? new Date();
-  const reservations = getBookings(date, options);
+  const context = createAvailabilityContext(
+    date,
+    getBookings(date, options),
+    reference,
+  );
   const firstSlot = toMinutes(RESERVATION_CONFIG.openingTime);
   const lastSlot = Math.min(
     toMinutes(RESERVATION_CONFIG.latestStartTime),
@@ -269,40 +387,14 @@ export function getAvailableTimeSlots(
       const time = formatTime(
         firstSlot + index * RESERVATION_CONFIG.slotMinutes,
       );
-      const availableTables = getAvailableTables(date, time, guestCount, {
-        ...options,
-        reference,
-      }).filter((table) => table.available).length;
-      const possible = getAvailableTableAssignment(
-        date,
-        time,
+      const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+      const assignment = getTableAssignmentFromSnapshot(
+        snapshot,
         guestCount,
         { kind: "automatic" },
-        reservations,
-        reference,
       );
 
-      if (!possible) return { time, status: "unavailable" };
-
-      const start = toMinutes(time);
-      const activeReservations = reservations.filter((reservation) => {
-        if (reservation.date !== date) return false;
-        const interval = getReservationInterval(reservation);
-        return overlaps(
-          start,
-          start + RESERVATION_CONFIG.slotMinutes,
-          interval.start,
-          interval.end,
-        );
-      }).length;
-
-      return {
-        time,
-        status:
-          activeReservations > 0 || availableTables <= 4
-            ? "limited"
-            : "available",
-      };
+      return { time, status: assignment ? "available" : "unavailable" };
     },
   );
 }

@@ -11,6 +11,7 @@ type ReservationTableStepProps = {
   automaticAvailable: boolean;
   disabled: boolean;
   onSelect: (preference: TablePreference) => void;
+  onChangeTime: () => void;
 };
 
 export default function ReservationTableStep({
@@ -19,16 +20,13 @@ export default function ReservationTableStep({
   automaticAvailable,
   disabled,
   onSelect,
+  onChangeTime,
 }: ReservationTableStepProps) {
   const selectedTableId =
     preference?.kind === "specific" ? preference.tableId : null;
 
   return (
-    <div className={styles.stepContent}>
-      <p className={styles.description}>
-        Puedes dejar que el restaurante asigne una mesa o elegir una disponible.
-      </p>
-
+    <div className={`${styles.stepContent} ${styles.tableStepContent}`}>
       <button
         className={`${styles.choiceButton} ${styles.automaticChoice}`}
         type="button"
@@ -39,11 +37,20 @@ export default function ReservationTableStep({
         Cualquier mesa disponible
       </button>
 
-      {!automaticAvailable && (
-        <p className={styles.statusMessage} role="status">
-          No hay una asignación automática disponible para esta hora y este
-          grupo.
-        </p>
+      {!automaticAvailable && tables.every(({ available }) => !available) && (
+        <div className={styles.availabilityError} role="status">
+          <p className={styles.statusMessage}>
+            No quedan mesas disponibles para esta hora.
+          </p>
+          <button
+            className={styles.choiceButton}
+            type="button"
+            disabled={disabled}
+            onClick={onChangeTime}
+          >
+            Cambiar hora
+          </button>
+        </div>
       )}
 
       <ReservationTablePlan

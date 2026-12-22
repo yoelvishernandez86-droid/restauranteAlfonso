@@ -24,49 +24,77 @@ export default function ReservationTablePlan({
 }: ReservationTablePlanProps) {
   return (
     <div className={styles.plan}>
-      <p className={styles.notice}>
-        Distribución provisional. La posición no representa el plano físico ni
-        la proximidad real entre mesas.
-      </p>
+      <p className={styles.notice}>Plano orientativo, sujeto a cambios.</p>
 
-      {ZONES.map(({ id, label }) => (
-        <section key={id} className={styles.zone} aria-labelledby={`zone-${id}`}>
-          <h3 id={`zone-${id}`}>{label}</h3>
-          <div className={styles.tableGrid}>
-            {tables
-              .filter((table) => table.zone === id)
-              .map((table) => {
-                const selected = table.id === selectedTableId;
-                const state = selected
-                  ? "seleccionada"
-                  : table.available
-                    ? "disponible"
-                    : "no disponible";
+      <div className={styles.legend} aria-label="Estados de las mesas">
+        <span>
+          <i className={styles.availableKey} aria-hidden="true" />
+          Disponible
+        </span>
+        <span>
+          <i className={styles.selectedKey} aria-hidden="true">
+            ✓
+          </i>
+          Seleccionada
+        </span>
+        <span>
+          <i className={styles.unavailableKey} aria-hidden="true">
+            ×
+          </i>
+          Ocupada
+        </span>
+      </div>
 
-                return (
-                  <button
-                    key={table.id}
-                    className={[
-                      styles.table,
-                      table.available ? styles.available : styles.unavailable,
-                      selected ? styles.selected : "",
-                    ]
-                      .filter(Boolean)
-                      .join(" ")}
-                    type="button"
-                    disabled={disabled || !table.available}
-                    aria-pressed={selected}
-                    aria-label={`Mesa ${table.id}, ${state}`}
-                    onClick={() => onSelect(table.id)}
-                  >
-                    <span>Mesa {table.id}</span>
-                    <small>{state}</small>
-                  </button>
-                );
-              })}
-          </div>
-        </section>
-      ))}
+      <div className={styles.zones}>
+        {ZONES.map(({ id, label }) => (
+          <section
+            key={id}
+            className={styles.zone}
+            aria-labelledby={`zone-${id}`}
+          >
+            <h3 id={`zone-${id}`}>{label}</h3>
+            <div className={styles.tableGrid}>
+              {tables
+                .filter((table) => table.zone === id)
+                .map((table) => {
+                  const selected = table.id === selectedTableId;
+                  const state = selected
+                    ? "seleccionada"
+                    : table.available
+                      ? "disponible"
+                      : "no disponible";
+
+                  return (
+                    <button
+                      key={table.id}
+                      className={[
+                        styles.table,
+                        table.available
+                          ? styles.available
+                          : styles.unavailable,
+                        selected ? styles.selected : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      type="button"
+                      disabled={disabled || !table.available}
+                      aria-pressed={selected}
+                      aria-label={`Mesa ${table.id}, ${state}`}
+                      onClick={() => onSelect(table.id)}
+                    >
+                      <span>{table.id}</span>
+                      {(!table.available || selected) && (
+                        <span className={styles.tableMarker} aria-hidden="true">
+                          {selected ? "✓" : "×"}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

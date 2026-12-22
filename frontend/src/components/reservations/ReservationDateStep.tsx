@@ -7,6 +7,8 @@ import styles from "./ReservationSteps.module.css";
 type ReservationDateStepProps = {
   today: string;
   selectedDate: string | null;
+  todayAvailable: boolean;
+  tomorrowAvailable: boolean;
   disabled: boolean;
   onSelect: (date: string) => void;
 };
@@ -14,6 +16,8 @@ type ReservationDateStepProps = {
 export default function ReservationDateStep({
   today,
   selectedDate,
+  todayAvailable,
+  tomorrowAvailable,
   disabled,
   onSelect,
 }: ReservationDateStepProps) {
@@ -24,19 +28,16 @@ export default function ReservationDateStep({
 
   return (
     <div className={styles.stepContent}>
-      <p className={styles.description}>
-        Elige una de las opciones para continuar.
-      </p>
-
       <div
-        className={styles.choiceGrid}
+        className={`${styles.choiceGrid} ${styles.dateChoiceGrid}`}
         role="group"
         aria-label="Fecha de la reserva"
       >
         <button
           className={styles.choiceButton}
           type="button"
-          disabled={disabled}
+          disabled={disabled || !todayAvailable}
+          aria-label={`Hoy${todayAvailable ? "" : ", no hay horas disponibles"}`}
           aria-pressed={selectedDate === today}
           onClick={() => onSelect(today)}
         >
@@ -45,7 +46,8 @@ export default function ReservationDateStep({
         <button
           className={styles.choiceButton}
           type="button"
-          disabled={disabled}
+          disabled={disabled || !tomorrowAvailable}
+          aria-label={`Mañana${tomorrowAvailable ? "" : ", no hay horas disponibles"}`}
           aria-pressed={selectedDate === tomorrow}
           onClick={() => onSelect(tomorrow)}
         >
@@ -56,18 +58,27 @@ export default function ReservationDateStep({
           type="button"
           disabled={disabled}
           aria-expanded={showCalendar}
-          aria-controls="reservation-calendar"
+          aria-controls={showCalendar ? "reservation-calendar" : undefined}
           onClick={() => setShowCalendar((visible) => !visible)}
         >
           Otra fecha
         </button>
       </div>
 
+      {(!todayAvailable || !tomorrowAvailable) && (
+        <p className={styles.statusMessage} role="status">
+          {!todayAvailable && !tomorrowAvailable
+            ? "No hay horas disponibles hoy ni mañana."
+            : `No hay horas disponibles ${todayAvailable ? "mañana" : "hoy"}.`}
+        </p>
+      )}
+
       {showCalendar && (
         <div id="reservation-calendar">
           <ReservationCalendar
             today={today}
             selectedDate={selectedDate}
+            disabled={disabled}
             onSelect={onSelect}
           />
         </div>

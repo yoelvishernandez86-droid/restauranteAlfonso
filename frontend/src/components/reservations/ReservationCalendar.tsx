@@ -10,6 +10,7 @@ import styles from "./ReservationCalendar.module.css";
 type ReservationCalendarProps = {
   today: string;
   selectedDate: string | null;
+  disabled: boolean;
   onSelect: (date: string) => void;
 };
 
@@ -23,6 +24,7 @@ function getInitialMonth(dateKey: string) {
 export default function ReservationCalendar({
   today,
   selectedDate,
+  disabled,
   onSelect,
 }: ReservationCalendarProps) {
   const [month, setMonth] = useState(() =>
@@ -59,7 +61,7 @@ export default function ReservationCalendar({
           className={styles.monthButton}
           type="button"
           onClick={() => changeMonth(-1)}
-          disabled={displayedMonth <= todayMonth}
+          disabled={disabled || displayedMonth <= todayMonth}
           aria-label="Mes anterior"
         >
           <span aria-hidden="true">‹</span>
@@ -69,6 +71,7 @@ export default function ReservationCalendar({
           className={styles.monthButton}
           type="button"
           onClick={() => changeMonth(1)}
+          disabled={disabled}
           aria-label="Mes siguiente"
         >
           <span aria-hidden="true">›</span>
@@ -94,7 +97,7 @@ export default function ReservationCalendar({
           }
 
           const date = formatDateKey(month.year, month.month + 1, day);
-          const isDisabled = date < today;
+          const isDisabled = disabled || date < today;
           const isSelected = date === selectedDate;
           const isToday = date === today;
           const dateLabel = formatReservationDate(date);

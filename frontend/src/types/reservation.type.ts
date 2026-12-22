@@ -32,7 +32,7 @@ export type TableAvailability = RestaurantTable & {
 
 export type TimeSlotAvailability = {
   time: string;
-  status: "available" | "limited" | "unavailable";
+  status: "available" | "unavailable";
 };
 
 export type ReservationConfirmation = {

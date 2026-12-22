@@ -32,6 +32,7 @@ export type ReservationWizardAction =
     }
   | { type: "set-errors"; errors: ReservationFormErrors }
   | { type: "begin-submit" }
+  | { type: "submit-failure"; errors: ReservationFormErrors }
   | { type: "submit-success"; confirmationCode: string }
   | { type: "reset" };
 
@@ -94,6 +95,8 @@ export function reservationWizardReducer(
       return { ...state, errors: action.errors };
     case "begin-submit":
       return { ...state, isSubmitting: true, errors: {} };
+    case "submit-failure":
+      return { ...state, isSubmitting: false, errors: action.errors };
     case "submit-success":
       return {
         ...state,

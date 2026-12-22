@@ -18,10 +18,6 @@ export default function ReservationPeopleStep({
 
   return (
     <div className={styles.stepContent}>
-      <p className={styles.description}>
-        Selecciona el número de comensales para continuar.
-      </p>
-
       <div
         className={styles.choiceGrid}
         role="group"

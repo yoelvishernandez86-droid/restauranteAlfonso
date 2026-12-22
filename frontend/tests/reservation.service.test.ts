@@ -5,8 +5,13 @@ import {
   getAvailableTimeSlots,
   getTableAssignment,
   getTableCapacity,
+  reconcileReservationDraft,
 } from "../src/services/reservation.service.ts";
-import type { MockReservation } from "../src/types/reservation.type";
+import type {
+  MockReservation,
+  ReservationDraft,
+  TablePreference,
+} from "../src/types/reservation.type";
 import {
   addCalendarDays,
   getCanaryDateKey,
@@ -23,21 +28,56 @@ function reservation(
   startTime: string,
   guestCount: number,
   tableIds: number[],
+  date = today,
 ): MockReservation {
-  return { date: today, startTime, guestCount, tableIds };
+  return { date, startTime, guestCount, tableIds };
+}
+
+function assign(
+  time: string,
+  guestCount = 2,
+  reservations: readonly MockReservation[] = [],
+  preference: TablePreference = { kind: "automatic" },
+  date = today,
+) {
+  return getTableAssignment(date, time, guestCount, preference, {
+    reference,
+    reservations,
+  });
 }
 
 describe("reglas de reservas", () => {
-  it("calcula la capacidad de agrupaciones de mesas", () => {
-    assert.equal(getTableCapacity(1), 3);
-    assert.equal(getTableCapacity(2), 6);
-    assert.equal(getTableCapacity(3), 8);
-    assert.equal(getTableCapacity(4), 10);
-    assert.equal(getTableCapacity(10), 22);
+  it("calcula las capacidades correctas de una a diez mesas", () => {
+    const capacities = [3, 6, 8, 10, 12, 14, 16, 18, 20, 22];
+
+    capacities.forEach((capacity, index) => {
+      assert.equal(getTableCapacity(index + 1), capacity);
+    });
     assert.throws(() => getTableCapacity(0), RangeError);
+    assert.throws(() => getTableCapacity(11), RangeError);
   });
 
-  it("usa bloques de 30 minutos y limita el inicio a las 20:30", () => {
+  it("asigna el mínimo de mesas necesario para cada cantidad de personas", () => {
+    const cases = [
+      [3, 1],
+      [4, 2],
+      [6, 2],
+      [8, 3],
+      [9, 4],
+      [12, 5],
+      [14, 6],
+      [16, 7],
+      [18, 8],
+      [20, 9],
+      [22, 10],
+    ] as const;
+
+    for (const [guestCount, tableCount] of cases) {
+      assert.equal(assign("19:00", guestCount)?.tableIds.length, tableCount);
+    }
+  });
+
+  it("usa intervalos de 30 minutos y limita el inicio a las 20:30", () => {
     const slots = getAvailableTimeSlots(today, 2, { reference });
 
     assert.equal(slots.length, 18);
@@ -46,102 +86,152 @@ describe("reglas de reservas", () => {
     assert.ok(
       slots.every(
         ({ time }, index) =>
-          index === 0 ||
-          Number(time.slice(-2)) % 30 === 0,
+          index === 0 || Number(time.slice(-2)) % 30 === 0,
       ),
     );
   });
 
-  it("bloquea un tercer turno en una franja ya ocupada por dos reservas", () => {
+  it("permite dos llegadas a las 19:00 y rechaza la tercera", () => {
     const existing = [
-      reservation("12:00", 2, [1]),
-      reservation("12:30", 2, [2]),
+      reservation("19:00", 2, [1]),
+      reservation("19:00", 2, [2]),
     ];
 
-    assert.equal(
-      getTableAssignment(
-        today,
-        "13:00",
-        2,
-        { kind: "automatic" },
-        { reference, reservations: existing },
-      ),
+    assert.equal(assign("19:00", 2, existing), null);
+    assert.notEqual(assign("19:00", 2, existing.slice(0, 1)), null);
+  });
+
+  it("cuenta una reserva con varios comensales y mesas como una llegada", () => {
+    const existing = [reservation("19:00", 12, [1, 2, 3, 4, 5])];
+
+    assert.notEqual(assign("19:00", 2, existing), null);
+  });
+
+  it("permite llegadas nuevas en franjas posteriores mientras haya recursos", () => {
+    const atNineteen = [
+      reservation("19:00", 2, [1]),
+      reservation("19:00", 2, [2]),
+    ];
+    const firstAtNineteenThirty = reservation("19:30", 2, [3]);
+    const secondAtNineteenThirty = reservation("19:30", 2, [4]);
+
+    assert.notEqual(assign("19:30", 2, atNineteen), null);
+    assert.notEqual(
+      assign("19:30", 2, [...atNineteen, firstAtNineteenThirty]),
+      null,
+    );
+    assert.notEqual(
+      assign("20:00", 2, [
+        ...atNineteen,
+        firstAtNineteenThirty,
+        secondAtNineteenThirty,
+      ]),
+      null,
+    );
+    assert.notEqual(
+      assign("20:00", 2, [
+        ...atNineteen,
+        firstAtNineteenThirty,
+        secondAtNineteenThirty,
+        reservation("20:00", 2, [5]),
+      ]),
       null,
     );
   });
 
-  it("respeta las 40 sillas disponibles durante el intervalo completo", () => {
-    const existing = [reservation("12:00", 19, [1, 2, 3, 4, 5, 6, 7, 8, 9])];
+  it("no cuenta llegadas de otra fecha en el límite de la franja", () => {
+    const yesterday = addCalendarDays(today, -1);
 
     assert.notEqual(
-      getTableAssignment(
-        today,
-        "12:00",
-        22,
-        { kind: "automatic" },
-        { reference, reservations: [] },
-      ),
-      null,
-    );
-    assert.equal(
-      getTableAssignment(
-        today,
-        "12:00",
-        22,
-        { kind: "automatic" },
-        { reference, reservations: existing },
-      ),
+      assign("19:00", 2, [
+        reservation("19:00", 2, [1], yesterday),
+        reservation("19:00", 2, [2], yesterday),
+      ]),
       null,
     );
   });
 
-  it("agrupa mesas solo dentro de su zona e incluye la mesa solicitada", () => {
-    const existing = [reservation("12:00", 8, [1, 2, 3, 4, 5, 6, 7, 8])];
-    const selectedTable = getTableAssignment(
-      today,
-      "12:30",
-      4,
-      { kind: "specific", tableId: 9 },
-      { reference, reservations: existing },
-    );
-    const unavailableCrossZoneGroup = getTableAssignment(
-      today,
-      "12:30",
-      7,
-      { kind: "specific", tableId: 9 },
-      { reference, reservations: existing },
-    );
+  it("permite exactamente 40 sillas y comparte sillas entre zonas", () => {
+    const existing = [reservation("18:30", 20, [1, 2, 3, 4, 5, 6, 7, 8, 9])];
+    const assignment = assign("19:00", 20, existing);
+
+    assert.ok(assignment);
+    assert.ok(assignment.tableIds.every((tableId) => tableId > 10));
+  });
+
+  it("rechaza superar las 40 sillas simultáneas", () => {
+    const existing = [
+      reservation("18:30", 21, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
+    ];
+
+    assert.equal(assign("19:30", 20, existing), null);
+  });
+
+  it("no suma reservas que se solapan con partes distintas del intervalo", () => {
+    const existing = [
+      reservation("18:00", 20, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+      reservation("19:30", 20, [11, 12, 13, 14, 15, 16, 17, 18, 19]),
+    ];
+
+    assert.ok(assign("19:00", 1, existing));
+  });
+
+  it("agrupa mesas solo dentro de una zona e incluye la mesa seleccionada", () => {
+    const selectedTable = assign("12:30", 4, [], {
+      kind: "specific",
+      tableId: 9,
+    });
+    const blockedInterior = [
+      reservation("12:00", 20, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
+    ];
 
     assert.ok(selectedTable?.tableIds.includes(9));
-    assert.equal(unavailableCrossZoneGroup, null);
+    assert.equal(
+      assign("12:30", 7, blockedInterior, {
+        kind: "specific",
+        tableId: 10,
+      }),
+      null,
+    );
   });
 
-  it("libera la misma mesa al terminar el bloqueo de 90 minutos", () => {
+  it("permite volver a reservar una mesa justo al terminar sus 90 minutos", () => {
+    const existing = [reservation("19:00", 2, [8])];
+    const preference = { kind: "specific", tableId: 8 } as const;
+
+    assert.equal(assign("18:00", 2, existing, preference), null);
+    assert.equal(assign("18:30", 2, existing, preference), null);
+    assert.equal(assign("19:30", 2, existing, preference), null);
+    assert.equal(assign("20:00", 2, existing, preference), null);
+    assert.notEqual(assign("20:30", 2, existing, preference), null);
+  });
+
+  it("comprueba bloqueos anteriores y posteriores a la reserva solicitada", () => {
+    const preference = { kind: "specific", tableId: 8 } as const;
+
     assert.equal(
-      getTableAssignment(today, "18:30", 2, {
-        kind: "specific",
-        tableId: 8,
-      }, { reference }),
+      assign("19:00", 2, [reservation("18:30", 2, [8])], preference),
       null,
     );
     assert.equal(
-      getTableAssignment(today, "20:00", 2, {
-        kind: "specific",
-        tableId: 8,
-      }, { reference }),
+      assign("19:00", 2, [reservation("20:00", 2, [8])], preference),
       null,
     );
-    assert.notEqual(
-      getTableAssignment(today, "20:30", 2, {
+  });
+
+  it("no deja que reservas de fechas diferentes bloqueen mesas", () => {
+    const yesterday = addCalendarDays(today, -1);
+
+    assert.ok(
+      assign("19:00", 2, [reservation("19:00", 2, [8], yesterday)], {
         kind: "specific",
         tableId: 8,
-      }, { reference }),
-      null,
+      }),
     );
   });
 
   it("deshabilita las horas pasadas según la hora local de Canarias", () => {
-    const afterNoon = new Date("2026-03-28T12:15:00.000Z");
+    const afterNoon = new Date("2026-03-28T12:45:00.000Z");
     const slots = getAvailableTimeSlots(today, 2, { reference: afterNoon });
 
     assert.equal(
@@ -152,13 +242,44 @@ describe("reglas de reservas", () => {
       slots.find(({ time }) => time === "12:30")?.status,
       "unavailable",
     );
+    assert.equal(
+      slots.find(({ time }) => time === "13:00")?.status,
+      "available",
+    );
   });
 
-  it("calcula los días de calendario en Atlantic/Canary al cruzar medianoche", () => {
+  it("calcula los días en Atlantic/Canary al cruzar la medianoche", () => {
     const afterCanaryMidnight = new Date("2026-03-29T23:30:00.000Z");
 
     assert.equal(getCanaryDateKey(afterCanaryMidnight), "2026-03-30");
     assert.equal(addCalendarDays("2026-03-28", 1), "2026-03-29");
+  });
+
+  it("conserva preferencias compatibles y elimina las que dejan de estarlo", () => {
+    const compatibleDraft: ReservationDraft = {
+      guestCount: 2,
+      date: today,
+      time: "14:00",
+      tablePreference: { kind: "specific", tableId: 5 },
+      name: "",
+      phone: "",
+      observations: "",
+    };
+    const incompatibleDraft = {
+      ...compatibleDraft,
+      time: "17:00",
+      tablePreference: { kind: "specific", tableId: 4 } as const,
+    };
+
+    assert.equal(
+      reconcileReservationDraft(compatibleDraft, reference).tablePreference
+        ?.kind,
+      "specific",
+    );
+    assert.equal(
+      reconcileReservationDraft(incompatibleDraft, reference).tablePreference,
+      null,
+    );
   });
 
   it("permite avanzar y retroceder manteniendo las selecciones", () => {
@@ -202,5 +323,18 @@ describe("reglas de reservas", () => {
     });
 
     assert.strictEqual(duplicate, transitioning);
+  });
+
+  it("libera el estado de envío cuando falla la simulación", () => {
+    const submitting = reservationWizardReducer(INITIAL_RESERVATION_STATE, {
+      type: "begin-submit",
+    });
+    const failed = reservationWizardReducer(submitting, {
+      type: "submit-failure",
+      errors: { reservation: "Error de prueba." },
+    });
+
+    assert.equal(failed.isSubmitting, false);
+    assert.equal(failed.errors.reservation, "Error de prueba.");
   });
 });
