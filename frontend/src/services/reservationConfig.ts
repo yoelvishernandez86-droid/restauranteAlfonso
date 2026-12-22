@@ -51,6 +51,10 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [2, 1, 4, 3],
     [2, 1, 4, 3, 6],
     [2, 1, 4, 3, 6, 5],
+    [2, 1, 4, 3, 6, 5, 8],
+    [2, 1, 4, 3, 6, 5, 8, 7],
+    [2, 1, 4, 3, 6, 5, 8, 7, 9],
+    [2, 1, 4, 3, 6, 5, 8, 7, 9, 10],
   ] as readonly (readonly number[])[],
   terraceThreeTableAlternatives: [4, 6, 8] as const,
   allowIndoorHeadSeatsAsLastResort:

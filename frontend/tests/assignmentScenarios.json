@@ -146,5 +146,63 @@
       "headSeatsUsed": 2,
       "isExceptional": false
     }
+  },
+  {
+    "name": "automatic_eight_guests_tables_4_and_6_busy",
+    "input": {
+      "guestCount": 8,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [1, 2, 3, 5, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [1, 2, 8],
+      "requiredTables": 3,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
+  },
+  {
+    "name": "specific_table_1_eight_guests_tables_4_and_6_busy",
+    "input": {
+      "guestCount": 8,
+      "preference": { "kind": "specific", "tableId": 1 },
+      "freeTableIds": [1, 2, 3, 5, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [1, 2, 8],
+      "requiredTables": 3,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
+  },
+  {
+    "name": "specific_table_2_eight_guests_tables_4_and_6_busy",
+    "input": {
+      "guestCount": 8,
+      "preference": { "kind": "specific", "tableId": 2 },
+      "freeTableIds": [1, 2, 3, 5, 7, 8, 9, 10],
+      "occupiedChairs": 0
+    },
+    "expected": {
+      "zone": "terraza",
+      "tableIds": [2, 1, 8],
+      "requiredTables": 3,
+      "headSeatsUsed": 2,
+      "isExceptional": false
+    }
+  },
+  {
+    "name": "automatic_no_free_tables",
+    "input": {
+      "guestCount": 2,
+      "preference": { "kind": "automatic" },
+      "freeTableIds": [],
+      "occupiedChairs": 0
+    },
+    "reason": "NO_AVAILABLE_TABLES"
   }
 ]

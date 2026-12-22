@@ -152,6 +152,11 @@ function terraceCandidates(
 
   const ranked = [...candidates.values()];
   ranked.sort((first, second) => {
+    const rankDifference =
+      candidateRank(first, origin, requiredTables, guestCount) -
+      candidateRank(second, origin, requiredTables, guestCount);
+    if (rankDifference !== 0) return rankDifference;
+
     if (guestCount === 3) {
       const priority = TABLE_ASSIGNMENT_CONFIG.terraceThreePersonPriority;
       const firstPriority = priority.indexOf(first[0] as 9);
@@ -170,16 +175,6 @@ function terraceCandidates(
       const firstExact = first.every((id, index) => id === firstPreferred[index]);
       const secondExact = second.every((id, index) => id === secondPreferred?.[index]);
       if (firstExact !== secondExact) return firstExact ? -1 : 1;
-    }
-
-    if (requiredTables === 3 && (origin === null || origin === 1 || origin === 2)) {
-      const preferredThree =
-        origin === 2
-          ? [2, 1, 6]
-          : [1, 2, 6];
-      const firstSix = first.join(",") === preferredThree.join(",");
-      const secondSix = second.join(",") === preferredThree.join(",");
-      if (firstSix !== secondSix) return firstSix ? -1 : 1;
     }
 
     const firstPairCount = TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
@@ -218,6 +213,48 @@ function compareTableIds(first: readonly number[], second: readonly number[]): n
     if (first[index] !== second[index]) return first[index] - second[index];
   }
   return first.length - second.length;
+}
+
+function candidateRank(
+  candidate: readonly number[],
+  origin: number | null,
+  requiredTables: number,
+  guestCount: number,
+): number {
+  if (guestCount === 3) {
+    const priorityIndex =
+      TABLE_ASSIGNMENT_CONFIG.terraceThreePersonPriority.indexOf(
+        candidate[0] as (typeof TABLE_ASSIGNMENT_CONFIG.terraceThreePersonPriority)[number],
+      );
+    return priorityIndex >= 0 ? priorityIndex : 100;
+  }
+  if (guestCount <= 2) {
+    const priorityIndex =
+      TABLE_ASSIGNMENT_CONFIG.terraceSmallTablePriority.indexOf(
+        candidate[0] as (typeof TABLE_ASSIGNMENT_CONFIG.terraceSmallTablePriority)[number],
+      );
+    return priorityIndex >= 0 ? priorityIndex : 100;
+  }
+
+  const preferred = preferredTerraceSequence(origin, requiredTables);
+  if (preferred && preferred.length === candidate.length) {
+    if (candidate.every((tableId, index) => tableId === preferred[index])) {
+      return 0;
+    }
+  }
+
+  if (requiredTables === 3) {
+    const alternatives =
+      origin === 2
+        ? [[2, 1, 4], [2, 1, 6], [2, 1, 8]]
+        : [[1, 2, 4], [1, 2, 6], [1, 2, 8]];
+    const alternativeIndex = alternatives.findIndex((sequence) =>
+      sequence.every((tableId, index) => tableId === candidate[index]),
+    );
+    if (alternativeIndex >= 0) return alternativeIndex + 1;
+  }
+
+  return 100;
 }
 
 function interiorCandidates(
@@ -347,6 +384,14 @@ export function getTableAssignmentResult(
   const free = new Set(freeTableIds);
   const origin =
     preference.kind === "specific" ? preference.tableId : null;
+
+  if (free.size === 0) {
+    return failure(
+      preference.kind === "specific"
+        ? "REQUESTED_TABLE_UNAVAILABLE"
+        : "NO_AVAILABLE_TABLES",
+    );
+  }
 
   if (origin !== null) {
     const selected = tables.find((table) => table.id === origin);

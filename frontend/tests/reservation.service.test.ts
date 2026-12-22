@@ -565,6 +565,15 @@ describe("motor inteligente de asignación", () => {
     assert.equal(result.reason, "SLOT_FULL");
   });
 
+  it("diferencia los motivos de rechazo principales", () => {
+    assert.equal(engine(23).reason, "INVALID_GUEST_COUNT");
+    assert.equal(engine(2, { kind: "automatic" }, []).reason, "NO_AVAILABLE_TABLES");
+    assert.equal(
+      engine(6, { kind: "specific", tableId: 99 }).reason,
+      "REQUESTED_TABLE_UNAVAILABLE",
+    );
+  });
+
   it("nunca sustituye una mesa específica por otra zona", () => {
     const terraceOnly = engine(
       6,
@@ -602,6 +611,20 @@ describe("motor inteligente de asignación", () => {
         .assignment?.tableIds,
       [2, 1, 6],
     );
+    const fourAndSixBusy = [1, 2, 3, 5, 7, 8, 9, 10];
+    assert.deepEqual(
+      engine(8, { kind: "automatic" }, fourAndSixBusy).assignment?.tableIds,
+      [1, 2, 8],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 1 }, fourAndSixBusy).assignment?.tableIds,
+      [1, 2, 8],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 2 }, [1, 2, 3, 5, 7, 8, 9, 10])
+        .assignment?.tableIds,
+      [2, 1, 8],
+    );
   });
 });
 
@@ -620,7 +643,10 @@ type AssignmentScenario = {
     headSeatsUsed: number;
     isExceptional: boolean;
   };
-  reason?: "REQUESTED_TABLE_UNAVAILABLE" | "INDOOR_EXCEPTION_NOT_ALLOWED";
+  reason?:
+    | "NO_AVAILABLE_TABLES"
+    | "REQUESTED_TABLE_UNAVAILABLE"
+    | "INDOOR_EXCEPTION_NOT_ALLOWED";
 };
 
 describe("escenarios JSON y invariantes", () => {
@@ -628,8 +654,8 @@ describe("escenarios JSON y invariantes", () => {
     readFileSync(new URL("./assignmentScenarios.json", import.meta.url), "utf8"),
   ) as AssignmentScenario[];
 
-  it("ejecuta escenarios reutilizables con Django", () => {
-    for (const scenario of scenarios) {
+  for (const scenario of scenarios) {
+    it(`escenario JSON: ${scenario.name}`, () => {
       const result = getTableAssignmentResult({
         tables: RESTAURANT_TABLES,
         ...scenario.input,
@@ -664,8 +690,8 @@ describe("escenarios JSON y invariantes", () => {
         scenario.expected.isExceptional,
         scenario.name,
       );
-    }
-  });
+    });
+  }
 
   it("valida la capacidad física y el número de cabeceras", () => {
     assert.equal(getPhysicalTableCapacity(1), 3);
@@ -708,5 +734,71 @@ describe("escenarios JSON y invariantes", () => {
         }
       }
     }
+  });
+
+  it("evalúa ocupaciones parciales y alteraciones deterministas", () => {
+    const configurations = [
+      [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+      [9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20],
+      [1, 2, 5, 6, 11, 12, 13, 14],
+      [3, 4, 7, 8, 9, 10, 15, 16, 17, 18, 19, 20],
+      [9, 10],
+      [],
+    ];
+    let combinationsEvaluated = 0;
+
+    for (const freeTableIds of configurations) {
+      const shuffled = [...freeTableIds].reverse();
+      for (let guests = 1; guests <= 22; guests += 1) {
+        for (const preference of [
+          { kind: "automatic" } as const,
+          ...freeTableIds.map((tableId) => ({
+            kind: "specific" as const,
+            tableId,
+          })),
+        ]) {
+          combinationsEvaluated += 1;
+          const original = [...freeTableIds];
+          const result = getTableAssignmentResult({
+            tables: RESTAURANT_TABLES,
+            freeTableIds,
+            guestCount: guests,
+            preference,
+          });
+          const shuffledResult = getTableAssignmentResult({
+            tables: RESTAURANT_TABLES,
+            freeTableIds: shuffled,
+            guestCount: guests,
+            preference,
+          });
+          assert.deepEqual(freeTableIds, original);
+          assert.equal(
+            result.assignment
+              ? [...result.assignment.tableIds].sort((a, b) => a - b).join(",")
+              : null,
+            shuffledResult.assignment
+              ? [...shuffledResult.assignment.tableIds].sort((a, b) => a - b).join(",")
+              : null,
+          );
+          if (!result.assignment) continue;
+          assert.equal(
+            new Set(result.assignment.tableIds).size,
+            result.assignment.tableIds.length,
+          );
+          assert.ok(
+            result.assignment.tableIds.every((tableId) =>
+              freeTableIds.includes(tableId),
+            ),
+          );
+          assert.ok(
+            guests <= getPhysicalTableCapacity(result.assignment.requiredTables),
+          );
+          if (preference.kind === "specific") {
+            assert.ok(result.assignment.tableIds.includes(preference.tableId));
+          }
+        }
+      }
+    }
+    assert.ok(combinationsEvaluated >= 1000);
   });
 });
