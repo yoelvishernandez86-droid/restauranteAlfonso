@@ -34,6 +34,29 @@ export type TableAvailability = RestaurantTable & {
   available: boolean;
 };
 
+export type TableAssignment = {
+  zone: ReservationZone;
+  tableIds: number[];
+  guestCount: number;
+  requiredTables: number;
+  headSeatsUsed: number;
+  isExceptional: boolean;
+  assignmentMode: "automatic" | "specific";
+};
+
+export type TableAssignmentReason =
+  | "NO_AVAILABLE_TABLES"
+  | "INSUFFICIENT_CHAIRS"
+  | "SLOT_FULL"
+  | "REQUESTED_TABLE_UNAVAILABLE"
+  | "NO_VALID_COMBINATION"
+  | "INVALID_GUEST_COUNT"
+  | "INVALID_TIME";
+
+export type TableAssignmentResult =
+  | { assignment: TableAssignment; reason: null }
+  | { assignment: null; reason: TableAssignmentReason };
+
 export type TimeSlotAvailability = {
   time: string;
   status: "available" | "unavailable";

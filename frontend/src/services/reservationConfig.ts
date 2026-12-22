@@ -17,6 +17,34 @@ export const RESERVATION_CONFIG = {
   tablesPerZone: 10,
   totalChairs: 42,
   maxSingleTableGuests: 3,
+  allowIndoorHeadSeatsAsLastResort: true,
+} as const;
+
+export const TABLE_ASSIGNMENT_CONFIG = {
+  terraceWallTables: [1, 3, 5, 7] as const,
+  terraceCenterTables: [2, 4, 6, 8] as const,
+  terracePairTables: [
+    [1, 2],
+    [3, 4],
+    [5, 6],
+    [7, 8],
+    [9, 10],
+  ] as const,
+  allowIndoorHeadSeatsAsLastResort:
+    RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
+  // These are provisional distribution preferences, not physical constraints.
+  terraceEightPersonPreferences: {
+    1: [1, 2, 4],
+    2: [2, 1, 4],
+    3: [3, 4, 2],
+    4: [4, 3, 2],
+    5: [5, 6, 4],
+    6: [6, 5, 4],
+    7: [7, 8, 6],
+    8: [8, 7, 6],
+    9: [9, 10, 8],
+    10: [10, 9, 6],
+  } as Readonly<Record<number, readonly number[]>>,
 } as const;
 
 const TERRACE_TABLE_POSITIONS = [

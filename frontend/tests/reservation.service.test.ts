@@ -12,6 +12,10 @@ import {
   RESERVATION_CONFIG,
   RESTAURANT_TABLES,
 } from "../src/services/reservationConfig.ts";
+import {
+  getTableAssignmentResult,
+  getTerraceRequiredTables,
+} from "../src/services/tableAssignmentEngine.ts";
 import type {
   MockReservation,
   ReservationDraft,
@@ -360,5 +364,154 @@ describe("reglas de reservas", () => {
 
     assert.equal(failed.isSubmitting, false);
     assert.equal(failed.errors.reservation, "Error de prueba.");
+  });
+});
+
+describe("motor inteligente de asignación", () => {
+  const allTableIds = RESTAURANT_TABLES.map((table) => table.id);
+
+  function engine(
+    guestCount: number,
+    preference: TablePreference = { kind: "automatic" },
+    freeTableIds = allTableIds,
+    allowIndoorHeadSeatsAsLastResort = true,
+  ) {
+    return getTableAssignmentResult({
+      tables: RESTAURANT_TABLES,
+      freeTableIds,
+      guestCount,
+      preference,
+      allowIndoorHeadSeatsAsLastResort,
+    });
+  }
+
+  it("prioriza terraza y conserva mesas pequeñas de tres personas", () => {
+    const automatic = engine(2);
+    assert.equal(automatic.assignment?.zone, "terraza");
+    assert.ok(automatic.assignment?.tableIds[0] !== 9);
+    assert.ok(automatic.assignment?.tableIds[0] !== 10);
+
+    assert.deepEqual(
+      engine(3, { kind: "specific", tableId: 9 }).assignment?.tableIds,
+      [9],
+    );
+    assert.deepEqual(
+      engine(3, { kind: "automatic"}, [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])
+        .assignment?.tableIds,
+      [10],
+    );
+  });
+
+  it("aplica las agrupaciones confirmadas de la mesa 1", () => {
+    assert.deepEqual(
+      engine(4, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2],
+    );
+    assert.deepEqual(
+      engine(6, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2, 4],
+    );
+    assert.deepEqual(
+      engine(10, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2, 4, 3],
+    );
+    assert.deepEqual(
+      engine(12, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2, 4, 3, 6],
+    );
+    assert.deepEqual(
+      engine(14, { kind: "specific", tableId: 1 }).assignment?.tableIds,
+      [1, 2, 4, 3, 6, 5],
+    );
+  });
+
+  it("usa una alternativa determinista cuando la mesa 4 está ocupada", () => {
+    const free = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 1 }, free).assignment?.tableIds,
+      [1, 2, 6],
+    );
+  });
+
+  it("aplica la preferencia de la mesa 2 para ocho personas", () => {
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 2 }).assignment?.tableIds,
+      [2, 1, 4],
+    );
+  });
+
+  it("agrupa consecutivamente mesas interiores", () => {
+    assert.deepEqual(
+      engine(4, { kind: "specific", tableId: 11 }).assignment?.tableIds,
+      [11, 12],
+    );
+    assert.deepEqual(
+      engine(6, { kind: "specific", tableId: 11 }).assignment?.tableIds,
+      [11, 12, 13],
+    );
+    assert.deepEqual(
+      engine(8, { kind: "specific", tableId: 11 }).assignment?.tableIds,
+      [11, 12, 13, 14],
+    );
+    assert.deepEqual(
+      engine(6, { kind: "specific", tableId: 20 }).assignment?.tableIds,
+      [20, 19, 18],
+    );
+  });
+
+  it("solo utiliza cabeceras interiores cuando la solución convencional no existe", () => {
+    const onlyTwoInterior = [11, 12];
+    const five = engine(
+      5,
+      { kind: "specific", tableId: 11 },
+      onlyTwoInterior,
+    );
+    assert.equal(five.assignment?.isExceptional, true);
+    assert.equal(five.assignment?.headSeatsUsed, 1);
+    assert.deepEqual(five.assignment?.tableIds, [11, 12]);
+
+    const six = engine(
+      6,
+      { kind: "specific", tableId: 11 },
+      onlyTwoInterior,
+    );
+    assert.equal(six.assignment?.isExceptional, true);
+    assert.equal(six.assignment?.headSeatsUsed, 2);
+
+    const disabled = engine(
+      6,
+      { kind: "specific", tableId: 11 },
+      onlyTwoInterior,
+      false,
+    );
+    assert.equal(disabled.assignment, null);
+  });
+
+  it("rechaza mezclar zonas y calcular 23 comensales", () => {
+    assert.equal(engine(23).assignment, null);
+    assert.deepEqual(
+      engine(22, { kind: "automatic" }).assignment?.tableIds,
+      [1, 2, 4, 3, 6, 5, 8, 7, 9, 10],
+    );
+    for (const tableId of engine(8).assignment?.tableIds ?? []) {
+      assert.ok(tableId <= 10);
+    }
+  });
+
+  it("calcula correctamente el mínimo de mesas de terraza", () => {
+    const cases = [
+      [1, 1], [3, 1], [4, 2], [6, 2], [7, 3],
+      [8, 3], [9, 4], [10, 4], [11, 5], [12, 5],
+      [13, 6], [14, 6], [15, 7], [16, 7],
+      [17, 8], [18, 8], [19, 9], [20, 9],
+      [21, 10], [22, 10],
+    ] as const;
+    cases.forEach(([guests, tables]) => {
+      assert.equal(getTerraceRequiredTables(guests), tables);
+    });
   });
 });

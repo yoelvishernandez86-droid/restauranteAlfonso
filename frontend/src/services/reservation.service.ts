@@ -10,20 +10,18 @@ import type {
   ReservationDraft,
   ReservationZone,
   RestaurantTable,
+  TableAssignment,
+  TableAssignmentResult,
   TableAvailability,
   TablePreference,
   TimeSlotAvailability,
 } from "../types/reservation.type";
+import { getTableAssignmentResult as calculateTableAssignment } from "./tableAssignmentEngine.ts";
 import {
   getCanaryDateKey,
   getCanaryMinuteOfDay,
   isDateBeforeToday,
 } from "../utils/reservationDate.ts";
-
-type TableAssignment = {
-  zone: ReservationZone;
-  tableIds: number[];
-};
 
 type ReservationInterval = {
   reservation: MockReservation;
@@ -44,7 +42,7 @@ type AvailabilitySnapshot = {
   requiredTables: number;
 };
 
-const RESERVATION_ZONES: readonly ReservationZone[] = ["interior", "terraza"];
+const RESERVATION_ZONES: readonly ReservationZone[] = ["terraza", "interior"];
 
 export function isValidReservationTime(time: string): boolean {
   const start = toMinutes(time);
@@ -269,42 +267,16 @@ function getTableAssignmentFromSnapshot(
   guestCount: number,
   preference: TablePreference,
 ): TableAssignment | null {
-  const selectedTable =
-    preference.kind === "specific"
-      ? RESTAURANT_TABLES.find(({ id }) => id === preference.tableId)
-      : undefined;
-  if (preference.kind === "specific" && !selectedTable) return null;
-
-  const candidateZones = selectedTable
-    ? [selectedTable.zone]
-    : RESERVATION_ZONES;
-
-  for (const zone of candidateZones) {
-    const freeTables = snapshot.freeTablesByZone.get(zone) ?? [];
-    if (freeTables.length < snapshot.requiredTables) continue;
-    if (
-      selectedTable &&
-      !freeTables.some(({ id }) => id === selectedTable.id)
-    ) {
-      continue;
-    }
-
-    const orderedTables = selectedTable
-      ? [
-          selectedTable,
-          ...freeTables.filter(({ id }) => id !== selectedTable.id),
-        ]
-      : freeTables;
-    const tableIds = orderedTables
-      .slice(0, snapshot.requiredTables)
-      .map(({ id }) => id);
-
-    if (guestCount <= getTableCapacity(tableIds.length)) {
-      return { zone, tableIds };
-    }
-  }
-
-  return null;
+  const freeTableIds = [
+    ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
+    ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
+  ];
+  return calculateTableAssignment({
+    tables: RESTAURANT_TABLES,
+    freeTableIds,
+    guestCount,
+    preference,
+  }).assignment;
 }
 
 export function getAvailableTables(
@@ -319,8 +291,21 @@ export function getAvailableTables(
     getBookings(date, options),
     reference,
   );
+  const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+  const freeTableIds = [
+    ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
+    ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
+  ];
 
-  return getAvailabilitySnapshot(time, guestCount, context).tables;
+  return RESTAURANT_TABLES.map((table) => {
+    const result = calculateTableAssignment({
+      tables: RESTAURANT_TABLES,
+      freeTableIds,
+      guestCount,
+      preference: { kind: "specific", tableId: table.id },
+    });
+    return { ...table, available: result.assignment !== null };
+  });
 }
 
 export function getReservationAvailability(
@@ -337,9 +322,22 @@ export function getReservationAvailability(
     reference,
   );
   const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+  const freeTableIds = [
+    ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
+    ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
+  ];
+  const tables = RESTAURANT_TABLES.map((table) => {
+    const result = calculateTableAssignment({
+      tables: RESTAURANT_TABLES,
+      freeTableIds,
+      guestCount,
+      preference: { kind: "specific", tableId: table.id },
+    });
+    return { ...table, available: result.assignment !== null };
+  });
 
   return {
-    tables: snapshot.tables,
+    tables,
     automaticAssignment: getTableAssignmentFromSnapshot(
       snapshot,
       guestCount,
@@ -369,6 +367,37 @@ export function getTableAssignment(
   const snapshot = getAvailabilitySnapshot(time, guestCount, context);
 
   return getTableAssignmentFromSnapshot(snapshot, guestCount, preference);
+}
+
+export function getTableAssignmentResult(
+  date: string,
+  time: string,
+  guestCount: number,
+  preference: TablePreference,
+  options: AvailabilityOptions = {},
+): TableAssignmentResult {
+  if (!isValidReservationTime(time)) {
+    return { assignment: null, reason: "INVALID_TIME" };
+  }
+
+  const reference = options.reference ?? new Date();
+  const context = createAvailabilityContext(
+    date,
+    getBookings(date, options),
+    reference,
+  );
+  const snapshot = getAvailabilitySnapshot(time, guestCount, context);
+  const freeTableIds = [
+    ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
+    ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
+  ];
+
+  return calculateTableAssignment({
+    tables: RESTAURANT_TABLES,
+    freeTableIds,
+    guestCount,
+    preference,
+  });
 }
 
 export function getAvailableTimeSlots(
