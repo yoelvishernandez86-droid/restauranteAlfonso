@@ -74,6 +74,65 @@ export const TABLE_ASSIGNMENT_CONFIG = {
   } as Readonly<Record<number, readonly number[]>>,
 } as const;
 
+export type RestaurantConfiguration = {
+  reservation: {
+    timeZone: string;
+    openingTime: string;
+    closingTime: string;
+    latestStartTime: string;
+    slotMinutes: number;
+    durationMinutes: number;
+    maxReservationsPerSlot: number;
+    maxGuests: number;
+    totalChairs: number;
+    allowIndoorHeadSeatsAsLastResort: boolean;
+  };
+  assignment: {
+    terraceThreeTableAlternatives: readonly number[];
+    terraceThreePersonPriority: readonly number[];
+    terraceSmallTablePriority: readonly number[];
+    terracePreferredSequences: readonly (readonly number[])[];
+    terraceOriginTwoSequences: readonly (readonly number[])[];
+  };
+};
+
+export function createRestaurantConfiguration(
+  overrides: Partial<{
+    reservation: Partial<RestaurantConfiguration["reservation"]>;
+    assignment: Partial<RestaurantConfiguration["assignment"]>;
+  }> = {},
+): RestaurantConfiguration {
+  return {
+    reservation: {
+      timeZone: RESERVATION_CONFIG.timeZone,
+      openingTime: RESERVATION_CONFIG.openingTime,
+      closingTime: RESERVATION_CONFIG.closingTime,
+      latestStartTime: RESERVATION_CONFIG.latestStartTime,
+      slotMinutes: RESERVATION_CONFIG.slotMinutes,
+      durationMinutes: RESERVATION_CONFIG.durationMinutes,
+      maxReservationsPerSlot: RESERVATION_CONFIG.maxReservationsPerSlot,
+      maxGuests: RESERVATION_CONFIG.maxGuests,
+      totalChairs: RESERVATION_CONFIG.totalChairs,
+      allowIndoorHeadSeatsAsLastResort:
+        RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
+      ...overrides.reservation,
+    },
+    assignment: {
+      terraceThreeTableAlternatives:
+        TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives,
+      terraceThreePersonPriority:
+        TABLE_ASSIGNMENT_CONFIG.terraceThreePersonPriority,
+      terraceSmallTablePriority:
+        TABLE_ASSIGNMENT_CONFIG.terraceSmallTablePriority,
+      terracePreferredSequences:
+        TABLE_ASSIGNMENT_CONFIG.terracePreferredSequences,
+      terraceOriginTwoSequences:
+        TABLE_ASSIGNMENT_CONFIG.terraceOriginTwoSequences,
+      ...overrides.assignment,
+    },
+  };
+}
+
 export function getPhysicalTableCapacity(tableCount: number): number {
   if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > 10) {
     throw new RangeError("El número de mesas debe estar entre 1 y 10.");
@@ -231,6 +290,52 @@ export function validateRestaurantConfiguration(): string[] {
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
       errors.push("reservationTimeFormat");
     }
+  }
+  const timeToMinutes = (value: string): number | null => {
+    if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+    const [hour, minute] = value.split(":").map(Number);
+    return hour * 60 + minute;
+  };
+  const opening = timeToMinutes(RESERVATION_CONFIG.openingTime);
+  const latest = timeToMinutes(RESERVATION_CONFIG.latestStartTime);
+  const closing = timeToMinutes(RESERVATION_CONFIG.closingTime);
+  if (opening === null || closing === null || opening >= closing) {
+    errors.push("openingClosing");
+  }
+  if (
+    latest === null ||
+    closing === null ||
+    latest > closing
+  ) {
+    errors.push("latestStartClosing");
+  }
+  if (
+    opening !== null &&
+    closing !== null &&
+    RESERVATION_CONFIG.durationMinutes > closing - opening
+  ) {
+    errors.push("durationOutsideOpeningHours");
+  }
+  if (new Set(TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives).size !==
+      TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives.length) {
+    errors.push("terraceThreeTableAlternativesDuplicate");
+  }
+  for (const alternative of TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives) {
+    if (
+      !RESTAURANT_TABLES.some(
+        (table) => table.id === alternative && table.zone === "terraza",
+      )
+    ) {
+      errors.push("terraceThreeTableAlternativesReference");
+    }
+  }
+  if (RESERVATION_CONFIG.maxReservationsPerSlot <= 0 ||
+      !Number.isInteger(RESERVATION_CONFIG.maxReservationsPerSlot)) {
+    errors.push("maxReservationsPerSlot");
+  }
+  if (RESERVATION_CONFIG.maxGuests <= 0 ||
+      !Number.isInteger(RESERVATION_CONFIG.maxGuests)) {
+    errors.push("maxGuests");
   }
   return errors;
 }

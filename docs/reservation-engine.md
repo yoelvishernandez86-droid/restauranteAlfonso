@@ -137,3 +137,15 @@ persistencia real, autenticación ni paneles de gestión.
 
 Django REST Framework deberá validar nuevamente la entrada y controlar la
 concurrencia de reservas mediante transacciones y bloqueos de base de datos.
+
+## Configuración inyectable
+
+`createRestaurantConfiguration()` crea una configuración aislada con los valores
+predeterminados del restaurante. Las pruebas pueden sobrescribir temporalmente
+la sección `reservation` o `assignment` sin modificar la configuración global.
+
+`createReservationService(configuration)` crea una fachada funcional con la
+misma API pública del servicio actual, ligada a una configuración aislada.
+
+La última hora efectiva se calcula como el mínimo entre la última hora configurada
+y `closingTime - durationMinutes`, ajustado hacia abajo a una franja válida.

@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import {
   getAvailableTables,
   getAvailableTimeSlots,
+  createReservationService,
   getTableAssignment,
   getTableAssignmentResult as getServiceTableAssignmentResult,
   getTableCapacity,
@@ -15,6 +16,7 @@ import {
   RESERVATION_CONFIG,
   RESTAURANT_TABLES,
   validateRestaurantConfiguration,
+  createRestaurantConfiguration,
 } from "../src/services/reservationConfig.ts";
 import {
   getTableAssignmentResult,
@@ -35,6 +37,7 @@ import {
   isValidReservationDateKey,
   isValidReservationTimeValue,
   parseReservationTime,
+  getEffectiveLatestStartTime,
 } from "../src/utils/reservationValidation.ts";
 import {
   INITIAL_RESERVATION_STATE,
@@ -715,6 +718,141 @@ describe("validación estricta y configuracion", () => {
       { reference: new Date("2026-03-28T14:00:00.000Z") },
     );
     assert.equal(pastTime.reason, "INVALID_TIME");
+  });
+
+  it("calcula la última hora efectiva desde cierre y duración", () => {
+    const atTwentyTwo = createRestaurantConfiguration({
+      reservation: {
+        closingTime: "22:00",
+        durationMinutes: 90,
+        openingTime: "12:00",
+        latestStartTime: "20:30",
+        slotMinutes: 30,
+      },
+    }).reservation;
+    assert.equal(getEffectiveLatestStartTime(atTwentyTwo), "20:30");
+
+    const atTwentyOne = createRestaurantConfiguration({
+      reservation: {
+        closingTime: "21:00",
+        durationMinutes: 90,
+        openingTime: "12:00",
+        latestStartTime: "20:30",
+        slotMinutes: 30,
+      },
+    }).reservation;
+    assert.equal(getEffectiveLatestStartTime(atTwentyOne), "19:30");
+    assert.equal(isValidReservationTimeValue("20:30", atTwentyOne), false);
+    assert.equal(isValidReservationTimeValue("19:30", atTwentyOne), true);
+
+    const closing2115 = createRestaurantConfiguration({
+      reservation: {
+        closingTime: "21:15",
+        durationMinutes: 90,
+        openingTime: "12:00",
+        latestStartTime: "20:30",
+        slotMinutes: 30,
+      },
+    }).reservation;
+    assert.equal(getEffectiveLatestStartTime(closing2115), "19:30");
+  });
+
+  it("aplica alternativas dinámicas y aisladas", () => {
+    const fourSixEight = createRestaurantConfiguration({
+      assignment: {
+        terraceThreeTableAlternatives: [4, 6, 8],
+      },
+    });
+    const result468 = getTableAssignmentResult({
+      tables: RESTAURANT_TABLES,
+      freeTableIds: [1, 2, 3, 5, 7, 8, 9, 10],
+      guestCount: 8,
+      preference: { kind: "automatic" },
+      configuration: fourSixEight,
+    });
+    assert.deepEqual(result468.assignment?.tableIds, [1, 2, 8]);
+
+    const fourEightSix = createRestaurantConfiguration({
+      assignment: {
+        terraceThreeTableAlternatives: [4, 8, 6],
+      },
+    });
+    const result486 = getTableAssignmentResult({
+      tables: RESTAURANT_TABLES,
+      freeTableIds: [1, 2, 3, 5, 7, 8, 9, 10],
+      guestCount: 8,
+      preference: { kind: "specific", tableId: 1 },
+      configuration: fourEightSix,
+    });
+    assert.deepEqual(result486.assignment?.tableIds, [1, 2, 8]);
+
+    const defaultResult = getTableAssignmentResult({
+      tables: RESTAURANT_TABLES,
+      freeTableIds: [1, 2, 3, 5, 7, 8, 9, 10],
+      guestCount: 8,
+      preference: { kind: "automatic" },
+    });
+    assert.deepEqual(defaultResult.assignment?.tableIds, [1, 2, 8]);
+  });
+
+  it("genera horarios desde la configuración inyectada", () => {
+    const configuration = createRestaurantConfiguration({
+      reservation: {
+        closingTime: "21:00",
+        durationMinutes: 90,
+        openingTime: "12:00",
+        latestStartTime: "20:30",
+        slotMinutes: 30,
+      },
+    });
+    const slots = getAvailableTimeSlots(
+      today,
+      2,
+      { reference, configuration },
+    );
+    assert.equal(slots.at(-1)?.time, "19:30");
+    assert.equal(
+      slots.some(({ time }) => time === "20:30"),
+      false,
+    );
+  });
+
+  it("crea servicios aislados con configuraciones independientes", () => {
+    const service21 = createReservationService(
+      createRestaurantConfiguration({
+        reservation: { closingTime: "21:00", durationMinutes: 90 },
+      }),
+    );
+    const slots = service21.getAvailableTimeSlots(today, 2, { reference });
+    assert.equal(slots.at(-1)?.time, "19:30");
+    assert.equal(
+      service21.getTableAssignmentResult(
+        today,
+        "20:30",
+        2,
+        { kind: "automatic" },
+        { reference },
+      ).reason,
+      "INVALID_TIME",
+    );
+  });
+
+  it("mide escenarios representativos de asignación", () => {
+    const iterations = 200;
+    const durations: number[] = [];
+    for (const guests of [1, 2, 3, 4, 6, 8, 12, 16, 20, 22]) {
+      const start = process.hrtime.bigint();
+      for (let index = 0; index < iterations; index += 1) {
+        getTableAssignmentResult({
+          tables: RESTAURANT_TABLES,
+          freeTableIds: RESTAURANT_TABLES.map((table) => table.id),
+          guestCount: guests,
+          preference: { kind: "automatic" },
+        });
+      }
+      durations.push(Number(process.hrtime.bigint() - start) / 1_000_000);
+    }
+    assert.equal(durations.length, 10);
   });
 });
 

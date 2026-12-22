@@ -71,6 +71,7 @@ export type ReservationConfirmation = {
 export type AvailabilityOptions = {
   reference?: Date;
   reservations?: readonly MockReservation[];
+  configuration?: import("../services/reservationConfig").RestaurantConfiguration;
 };
 
 export type ReservationFormErrors = Partial<

@@ -1,4 +1,5 @@
 import { RESERVATION_CONFIG } from "../services/reservationConfig.ts";
+import type { RestaurantConfiguration } from "../services/reservationConfig.ts";
 
 export type ParsedReservationTime =
   | { valid: true; minuteOfDay: number }
@@ -37,19 +38,86 @@ export function isValidGuestCount(value: unknown): value is number {
   );
 }
 
-export function isValidReservationTimeValue(value: unknown): boolean {
+export function getEffectiveLatestStart(
+  configuration: RestaurantConfiguration["reservation"] =
+    {
+      timeZone: RESERVATION_CONFIG.timeZone,
+      openingTime: RESERVATION_CONFIG.openingTime,
+      closingTime: RESERVATION_CONFIG.closingTime,
+      latestStartTime: RESERVATION_CONFIG.latestStartTime,
+      slotMinutes: RESERVATION_CONFIG.slotMinutes,
+      durationMinutes: RESERVATION_CONFIG.durationMinutes,
+      maxReservationsPerSlot: RESERVATION_CONFIG.maxReservationsPerSlot,
+      maxGuests: RESERVATION_CONFIG.maxGuests,
+      totalChairs: RESERVATION_CONFIG.totalChairs,
+      allowIndoorHeadSeatsAsLastResort:
+        RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
+    },
+): number | null {
+  const opening = parseReservationTime(configuration.openingTime);
+  const configuredLatest = parseReservationTime(configuration.latestStartTime);
+  const closing = parseReservationTime(configuration.closingTime);
+  if (
+    !opening.valid ||
+    !configuredLatest.valid ||
+    !closing.valid ||
+    !Number.isInteger(configuration.slotMinutes) ||
+    configuration.slotMinutes <= 0 ||
+    !Number.isInteger(configuration.durationMinutes) ||
+    configuration.durationMinutes <= 0
+  ) {
+    return null;
+  }
+
+  const physicalLimit = closing.minuteOfDay - configuration.durationMinutes;
+  let effective = Math.min(configuredLatest.minuteOfDay, physicalLimit);
+  if (effective < opening.minuteOfDay) return null;
+  effective -=
+    (effective - opening.minuteOfDay) % configuration.slotMinutes;
+  return effective;
+}
+
+export function getEffectiveLatestStartTime(
+  configuration?: RestaurantConfiguration["reservation"],
+): string | null {
+  const minuteOfDay = getEffectiveLatestStart(configuration);
+  if (minuteOfDay === null) return null;
+  return `${String(Math.floor(minuteOfDay / 60)).padStart(2, "0")}:${String(
+    minuteOfDay % 60,
+  ).padStart(2, "0")}`;
+}
+
+export function isValidReservationTimeValue(
+  value: unknown,
+  reservationConfiguration?: RestaurantConfiguration["reservation"],
+): boolean {
   const parsed = parseReservationTime(value);
   if (!parsed.valid) return false;
 
-  const opening = parseReservationTime(RESERVATION_CONFIG.openingTime);
-  const latest = parseReservationTime(RESERVATION_CONFIG.latestStartTime);
-  if (!opening.valid || !latest.valid) return false;
+  const configuration =
+    reservationConfiguration ??
+    {
+      timeZone: RESERVATION_CONFIG.timeZone,
+      openingTime: RESERVATION_CONFIG.openingTime,
+      closingTime: RESERVATION_CONFIG.closingTime,
+      latestStartTime: RESERVATION_CONFIG.latestStartTime,
+      slotMinutes: RESERVATION_CONFIG.slotMinutes,
+      durationMinutes: RESERVATION_CONFIG.durationMinutes,
+      maxReservationsPerSlot: RESERVATION_CONFIG.maxReservationsPerSlot,
+      maxGuests: RESERVATION_CONFIG.maxGuests,
+      totalChairs: RESERVATION_CONFIG.totalChairs,
+      allowIndoorHeadSeatsAsLastResort:
+        RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
+    };
+  const opening = parseReservationTime(configuration.openingTime);
+  const latest = getEffectiveLatestStart(configuration);
+  if (!opening.valid || latest === null) return false;
 
   return (
     parsed.minuteOfDay >= opening.minuteOfDay &&
-    parsed.minuteOfDay <= latest.minuteOfDay &&
+    parsed.minuteOfDay <= latest &&
     (parsed.minuteOfDay - opening.minuteOfDay) %
-      RESERVATION_CONFIG.slotMinutes ===
+      configuration.slotMinutes ===
       0
   );
 }
