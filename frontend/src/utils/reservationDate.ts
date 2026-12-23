@@ -66,24 +66,41 @@ export function getZonedDateTimeTimestamp(
   }
   const [year, month, day] = dateKey.split("-").map(Number);
   const [hour, minute] = time.split(":").map(Number);
-  let timestamp = Date.UTC(year, month - 1, day, hour, minute);
+  const requestedAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+  const offsets = new Set<number>();
 
-  for (let iteration = 0; iteration < 3; iteration += 1) {
-    const actual = getDateTimeParts(new Date(timestamp), timeZone);
-    const actualAsUtc = Date.UTC(
-      actual.year,
-      actual.month - 1,
-      actual.day,
-      actual.hour,
-      actual.minute,
-    );
-    const requestedAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-    const correction = requestedAsUtc - actualAsUtc;
-    if (correction === 0) return timestamp;
-    timestamp += correction;
+  try {
+    for (const hoursFromRequested of [-36, -12, 0, 12, 36]) {
+      const sample = requestedAsUtc + hoursFromRequested * 60 * 60_000;
+      const parts = getDateTimeParts(new Date(sample), timeZone);
+      const localAsUtc = Date.UTC(
+        parts.year,
+        parts.month - 1,
+        parts.day,
+        parts.hour,
+        parts.minute,
+      );
+      offsets.add((localAsUtc - sample) / 60_000);
+    }
+  } catch {
+    return null;
   }
 
-  return null;
+  const matchingInstants = [...offsets]
+    .map((offset) => requestedAsUtc - offset * 60_000)
+    .filter((timestamp) => {
+      const actual = getDateTimeParts(new Date(timestamp), timeZone);
+      return (
+        actual.year === year &&
+        actual.month === month &&
+        actual.day === day &&
+        actual.hour === hour &&
+        actual.minute === minute
+      );
+    });
+
+  // A local time must map to exactly one instant; gaps and folds are unavailable.
+  return matchingInstants.length === 1 ? matchingInstants[0] : null;
 }
 
 export function formatDateKey(year: number, month: number, day: number): string {

@@ -2,7 +2,15 @@
   "extends": "./tsconfig.app.json",
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.tests.tsbuildinfo",
-    "types": ["node"]
+    "types": ["node"],
+    "composite": true
   },
-  "include": ["tests/**/*.ts"]
+  "include": [
+    "src/mocks/**/*.ts",
+    "src/pages/reservations/reservationWizard.ts",
+    "src/services/**/*.ts",
+    "src/types/**/*.ts",
+    "src/utils/**/*.ts",
+    "tests/**/*.ts"
+  ]
 }
