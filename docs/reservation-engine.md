@@ -2,7 +2,8 @@
 
 ## Arquitectura
 
-- `reservationConfig.ts`: capacidades, zonas, posiciones, parejas y prioridades provisionales.
+- `reservationConfig.ts`: configuración inicial y contrato completo del restaurante
+  (horarios, límites, sillas, mesas y reglas de asignación).
 - `tableAssignmentEngine.ts`: funciones puras de asignación y validación.
 - `reservation.service.ts`: disponibilidad temporal, reservas simuladas y adaptación al formulario.
 - `reservation.type.ts`: contratos TypeScript serializables.
@@ -11,11 +12,14 @@
 
 ## Capacidad física
 
-Una mesa individual admite tres comensales. Dos o más mesas tienen una capacidad de
-`tableCount * 2 + 2`. Las agrupaciones disponen de dos cabeceras como máximo.
+La capacidad por mesa, los asientos por mesa y las cabeceras disponibles proceden
+de `RestaurantConfiguration.assignment`. Con los valores iniciales, una mesa
+individual admite tres comensales y dos o más mesas tienen una capacidad de
+`tableCount * 2 + 2`.
 
-El interior utiliza convencionalmente dos comensales por mesa. Las cabeceras interiores
-solo se permiten como último recurso y mediante `allowIndoorHeadSeatsAsLastResort`.
+El interior utiliza convencionalmente el valor configurado de asientos por mesa.
+Las cabeceras interiores solo se permiten como último recurso y mediante
+`reservation.allowIndoorHeadSeatsAsLastResort`.
 
 ## Prioridades
 
@@ -28,8 +32,9 @@ solo se permiten como último recurso y mediante `allowIndoorHeadSeatsAsLastReso
 7. Parejas habituales y reducción de movimiento.
 8. Desempate numérico determinista.
 
-Las agrupaciones de las mesas 9 y 10, así como las preferencias de alternativas
-provisionales, pueden modificarse desde `TABLE_ASSIGNMENT_CONFIG`.
+Las capacidades de mesa, límites de cabeceras, prioridades y distribuciones de
+mesas se inyectan dentro de `RestaurantConfiguration.assignment`. Los recursos
+físicos se inyectan mediante `RestaurantConfiguration.tables`.
 
 ## Motivos de rechazo
 
@@ -115,10 +120,13 @@ Respuesta exitosa:
 
 Las fechas se aceptan exclusivamente en formato `YYYY-MM-DD` y deben representar
 una fecha real. Las horas se aceptan exclusivamente en formato `HH:mm`, dentro
-del horario configurado y de un intervalo válido de 30 minutos.
+del horario configurado y de un intervalo válido de `reservation.slotMinutes`
+(30 minutos en la configuración inicial).
 
 Las entradas inválidas producen `INVALID_DATE`, `INVALID_TIME` o
 `INVALID_GUEST_COUNT`; no se normalizan automáticamente ni producen excepciones.
+La antelación mínima se configura en `reservation.minimumAdvanceMinutes`; su
+valor inicial es `0`, que conserva el comportamiento anterior.
 
 ## Cobertura verificable
 
@@ -132,17 +140,21 @@ La suite permanente incluye:
 
 ## Limitaciones de esta fase
 
-No se implementan antelación mínima, primera reserva a las 13:00, backend,
-persistencia real, autenticación ni paneles de gestión.
+No se implementan primera reserva a las 13:00 por una regla fija, backend,
+persistencia real, autenticación ni paneles de gestión. La primera hora y la
+antelación mínima se derivan de la configuración recibida.
 
 Django REST Framework deberá validar nuevamente la entrada y controlar la
 concurrencia de reservas mediante transacciones y bloqueos de base de datos.
 
 ## Configuración inyectable
 
-`createRestaurantConfiguration()` crea una configuración aislada con los valores
-predeterminados del restaurante. Las pruebas pueden sobrescribir temporalmente
-la sección `reservation` o `assignment` sin modificar la configuración global.
+`createRestaurantConfiguration()` crea una configuración aislada a partir de los
+valores iniciales del restaurante. Las pruebas pueden sobrescribir `reservation`,
+`tables` o `assignment` sin modificar la configuración global. Los servicios
+resuelven disponibilidad, reconciliación y confirmación usando el mismo objeto de
+configuración; `createReservationService(configuration)` mantiene esa configuración
+ligada a todas sus operaciones.
 
 `createReservationService(configuration)` crea una fachada funcional con la
 misma API pública del servicio actual, ligada a una configuración aislada.

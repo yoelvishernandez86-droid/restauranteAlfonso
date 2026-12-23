@@ -9,6 +9,7 @@ import styles from "./ReservationCalendar.module.css";
 
 type ReservationCalendarProps = {
   today: string;
+  timeZone: string;
   selectedDate: string | null;
   disabled: boolean;
   onSelect: (date: string) => void;
@@ -23,6 +24,7 @@ function getInitialMonth(dateKey: string) {
 
 export default function ReservationCalendar({
   today,
+  timeZone,
   selectedDate,
   disabled,
   onSelect,
@@ -100,7 +102,7 @@ export default function ReservationCalendar({
           const isDisabled = disabled || date < today;
           const isSelected = date === selectedDate;
           const isToday = date === today;
-          const dateLabel = formatReservationDate(date);
+          const dateLabel = formatReservationDate(date, timeZone);
 
           return (
             <button

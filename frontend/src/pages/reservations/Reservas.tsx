@@ -8,12 +8,12 @@ import ReservationTableStep from "../../components/reservations/ReservationTable
 import ReservationTimeStep from "../../components/reservations/ReservationTimeStep";
 import StepProgress from "../../components/reservations/StepProgress";
 import {
-  getAvailableTimeSlots,
-  getReservationAvailability,
-  getTableAssignment,
-  reconcileReservationDraft,
-  submitMockReservation,
+  createReservationService,
 } from "../../services/reservation.service";
+import {
+  DEFAULT_RESTAURANT_CONFIGURATION,
+} from "../../services/reservationConfig";
+import type { RestaurantConfiguration } from "../../services/reservationConfig";
 import type {
   ReservationDraft,
   ReservationFormErrors,
@@ -64,7 +64,15 @@ function validateContact(draft: ReservationDraft): ReservationFormErrors {
   return errors;
 }
 
-export default function Reservas() {
+export default function Reservas({
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION,
+}: {
+  configuration?: RestaurantConfiguration;
+}) {
+  const reservationService = useMemo(
+    () => createReservationService(configuration),
+    [configuration],
+  );
   const [state, dispatch] = useReducer(
     reservationWizardReducer,
     INITIAL_RESERVATION_STATE,
@@ -73,7 +81,7 @@ export default function Reservas() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const transitionLock = useRef(false);
   const submissionLock = useRef(false);
-  const today = getCanaryDateKey(reference);
+  const today = getCanaryDateKey(reference, configuration.reservation.timeZone);
   const tomorrow = addCalendarDays(today, 1);
   const { draft } = state;
   const interactionsDisabled = state.phase !== "ready";
@@ -128,9 +136,9 @@ export default function Reservas() {
   const timeSlots = useMemo(
     () =>
       draft.date && draft.guestCount
-        ? getAvailableTimeSlots(draft.date, draft.guestCount, { reference })
+        ? reservationService.getAvailableTimeSlots(draft.date, draft.guestCount, { reference })
         : [],
-    [draft.date, draft.guestCount, reference],
+    [draft.date, draft.guestCount, reference, reservationService],
   );
 
   const dateOptionsAvailability = useMemo(() => {
@@ -138,7 +146,7 @@ export default function Reservas() {
     if (guestCount === null) return { today: false, tomorrow: false };
 
     const hasAvailability = (date: string) =>
-      getAvailableTimeSlots(date, guestCount, { reference }).some(
+      reservationService.getAvailableTimeSlots(date, guestCount, { reference }).some(
         ({ status }) => status === "available",
       );
 
@@ -146,12 +154,12 @@ export default function Reservas() {
       today: hasAvailability(today),
       tomorrow: hasAvailability(tomorrow),
     };
-  }, [draft.guestCount, reference, today, tomorrow]);
+  }, [draft.guestCount, reference, reservationService, today, tomorrow]);
 
   const availability = useMemo(
     () =>
       draft.date && draft.time && draft.guestCount
-        ? getReservationAvailability(
+        ? reservationService.getReservationAvailability(
             draft.date,
             draft.time,
             draft.guestCount,
@@ -165,6 +173,7 @@ export default function Reservas() {
       draft.guestCount,
       draft.tablePreference,
       reference,
+      reservationService,
     ],
   );
 
@@ -182,7 +191,10 @@ export default function Reservas() {
   }
 
   function updateSelection(nextDraft: ReservationDraft) {
-    const reconciledDraft = reconcileReservationDraft(nextDraft, reference);
+    const reconciledDraft = reservationService.reconcileReservationDraft(
+      nextDraft,
+      reference,
+    );
     const nextStep = Math.min(state.step + 1, 5) as ReservationStep;
     beginTransition(nextStep, reconciledDraft);
   }
@@ -210,7 +222,7 @@ export default function Reservas() {
   function handleSelectTable(preference: TablePreference) {
     if (!draft.date || !draft.time || !draft.guestCount) return;
     if (
-      !getTableAssignment(
+      !reservationService.getTableAssignment(
         draft.date,
         draft.time,
         draft.guestCount,
@@ -246,7 +258,7 @@ export default function Reservas() {
       !draft.time ||
       !draft.guestCount ||
       !draft.tablePreference ||
-      !getTableAssignment(
+      !reservationService.getTableAssignment(
         draft.date,
         draft.time,
         draft.guestCount,
@@ -268,7 +280,7 @@ export default function Reservas() {
     dispatch({ type: "begin-submit" });
 
     try {
-      const result = await submitMockReservation(draft, new Date());
+      const result = await reservationService.submitMockReservation(draft, new Date());
       dispatch({
         type: "submit-success",
         confirmationCode: result.confirmationCode,
@@ -390,6 +402,7 @@ export default function Reservas() {
                 {state.step === 1 && (
                   <ReservationPeopleStep
                     selectedCount={draft.guestCount}
+                    maxGuests={configuration.reservation.maxGuests}
                     disabled={interactionsDisabled}
                     onSelect={(guestCount) =>
                       updateSelection({ ...draft, guestCount })
@@ -399,6 +412,7 @@ export default function Reservas() {
                 {state.step === 2 && (
                   <ReservationDateStep
                     today={today}
+                    timeZone={configuration.reservation.timeZone}
                     selectedDate={draft.date}
                     todayAvailable={dateOptionsAvailability.today}
                     tomorrowAvailable={dateOptionsAvailability.tomorrow}
@@ -428,6 +442,7 @@ export default function Reservas() {
                 {state.step === 5 && (
                   <ReservationContactStep
                     draft={draft}
+                    timeZone={configuration.reservation.timeZone}
                     errors={state.errors}
                     disabled={interactionsDisabled}
                     isSubmitting={state.isSubmitting}

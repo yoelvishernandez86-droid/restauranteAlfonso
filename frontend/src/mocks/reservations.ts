@@ -24,8 +24,9 @@ export const MOCK_RESERVATIONS: RelativeMockReservation[] = [
 export function getMockReservations(
   date: string,
   reference = new Date(),
+  timeZone?: string,
 ): MockReservation[] {
-  const today = getCanaryDateKey(reference);
+  const today = getCanaryDateKey(reference, timeZone);
   const dayOffset = getDateDifferenceInDays(today, date);
 
   return MOCK_RESERVATIONS.filter(

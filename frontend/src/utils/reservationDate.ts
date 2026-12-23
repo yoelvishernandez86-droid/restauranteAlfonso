@@ -1,4 +1,4 @@
-import { RESERVATION_CONFIG } from "../services/reservationConfig.ts";
+import { DEFAULT_RESTAURANT_CONFIGURATION } from "../services/reservationConfig.ts";
 import { isValidReservationDateKey } from "./reservationValidation.ts";
 
 export { isValidReservationDateKey };
@@ -11,9 +11,12 @@ type DateTimeParts = {
   minute: number;
 };
 
-function getDateTimeParts(date: Date): DateTimeParts {
+function getDateTimeParts(
+  date: Date,
+  timeZone: string,
+): DateTimeParts {
   const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: RESERVATION_CONFIG.timeZone,
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -34,14 +37,53 @@ function getDateTimeParts(date: Date): DateTimeParts {
   };
 }
 
-export function getCanaryDateKey(reference = new Date()): string {
-  const { year, month, day } = getDateTimeParts(reference);
+export function getCanaryDateKey(
+  reference = new Date(),
+  timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,
+): string {
+  const { year, month, day } = getDateTimeParts(reference, timeZone);
   return formatDateKey(year, month, day);
 }
 
-export function getCanaryMinuteOfDay(reference = new Date()): number {
-  const { hour, minute } = getDateTimeParts(reference);
+export function getCanaryMinuteOfDay(
+  reference = new Date(),
+  timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,
+): number {
+  const { hour, minute } = getDateTimeParts(reference, timeZone);
   return hour * 60 + minute;
+}
+
+export function getZonedDateTimeTimestamp(
+  dateKey: string,
+  time: string,
+  timeZone: string,
+): number | null {
+  if (
+    !isValidReservationDateKey(dateKey) ||
+    !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
+  ) {
+    return null;
+  }
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  let timestamp = Date.UTC(year, month - 1, day, hour, minute);
+
+  for (let iteration = 0; iteration < 3; iteration += 1) {
+    const actual = getDateTimeParts(new Date(timestamp), timeZone);
+    const actualAsUtc = Date.UTC(
+      actual.year,
+      actual.month - 1,
+      actual.day,
+      actual.hour,
+      actual.minute,
+    );
+    const requestedAsUtc = Date.UTC(year, month - 1, day, hour, minute);
+    const correction = requestedAsUtc - actualAsUtc;
+    if (correction === 0) return timestamp;
+    timestamp += correction;
+  }
+
+  return null;
 }
 
 export function formatDateKey(year: number, month: number, day: number): string {
@@ -91,12 +133,15 @@ export function getDateDifferenceInDays(start: string, end: string): number {
   return Math.round((endTime - startTime) / 86_400_000);
 }
 
-export function formatReservationDate(dateKey: string): string {
+export function formatReservationDate(
+  dateKey: string,
+  timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,
+): string {
   const [year, month, day] = dateKey.split("-").map(Number);
   const date = new Date(Date.UTC(year, month - 1, day, 12));
 
   return new Intl.DateTimeFormat("es-ES", {
-    timeZone: RESERVATION_CONFIG.timeZone,
+    timeZone,
     weekday: "long",
     day: "numeric",
     month: "long",

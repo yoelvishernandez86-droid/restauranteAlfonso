@@ -6,6 +6,7 @@ import styles from "./ReservationSteps.module.css";
 
 type ReservationDateStepProps = {
   today: string;
+  timeZone: string;
   selectedDate: string | null;
   todayAvailable: boolean;
   tomorrowAvailable: boolean;
@@ -15,6 +16,7 @@ type ReservationDateStepProps = {
 
 export default function ReservationDateStep({
   today,
+  timeZone,
   selectedDate,
   todayAvailable,
   tomorrowAvailable,
@@ -77,6 +79,7 @@ export default function ReservationDateStep({
         <div id="reservation-calendar">
           <ReservationCalendar
             today={today}
+            timeZone={timeZone}
             selectedDate={selectedDate}
             disabled={disabled}
             onSelect={onSelect}

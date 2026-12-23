@@ -1,7 +1,7 @@
 import { getMockReservations } from "../mocks/reservations.ts";
 import {
-  RESERVATION_CONFIG,
-  RESTAURANT_TABLES,
+  DEFAULT_RESTAURANT_CONFIGURATION,
+  getPhysicalTableCapacity,
 } from "./reservationConfig.ts";
 import type { RestaurantConfiguration } from "./reservationConfig.ts";
 import type {
@@ -21,6 +21,7 @@ import { getTableAssignmentResult as calculateTableAssignment } from "./tableAss
 import {
   getCanaryDateKey,
   getCanaryMinuteOfDay,
+  getZonedDateTimeTimestamp,
   isDateBeforeToday,
 } from "../utils/reservationDate.ts";
 import {
@@ -83,6 +84,16 @@ export function createReservationService(
       ...options,
       configuration,
     }),
+    getReservationAvailability: (
+      date: string,
+      time: string,
+      guestCount: number,
+      preference: TablePreference,
+      options: AvailabilityOptions = {},
+    ) => getReservationAvailability(date, time, guestCount, preference, {
+      ...options,
+      configuration,
+    }),
     getTableAssignmentResult: (
       date: string,
       time: string,
@@ -93,6 +104,14 @@ export function createReservationService(
       ...options,
       configuration,
     }),
+    reconcileReservationDraft: (
+      draft: ReservationDraft,
+      reference = new Date(),
+    ) => reconcileReservationDraft(draft, reference, configuration),
+    submitMockReservation: (
+      draft: ReservationDraft,
+      reference = new Date(),
+    ) => submitMockReservation(draft, reference, configuration),
   };
 }
 
@@ -102,7 +121,7 @@ export function isValidReservationTime(
 ): boolean {
   return isValidReservationTimeValue(
     time,
-    configuration?.reservation,
+    configuration?.reservation ?? DEFAULT_RESTAURANT_CONFIGURATION.reservation,
   );
 }
 
@@ -120,47 +139,63 @@ function formatTime(minutes: number): string {
   ).padStart(2, "0")}`;
 }
 
-function getRequiredTableCount(guestCount: number): number {
+function getRequiredTableCount(
+  guestCount: number,
+  configuration: RestaurantConfiguration,
+): number {
   if (
     !Number.isInteger(guestCount) ||
     guestCount < 1 ||
-    guestCount > RESERVATION_CONFIG.maxGuests
+    guestCount > configuration.reservation.maxGuests
   ) {
     throw new RangeError("El número de comensales está fuera del rango permitido.");
   }
 
-  if (guestCount <= RESERVATION_CONFIG.maxSingleTableGuests) return 1;
-  return Math.max(2, Math.ceil((guestCount - 2) / 2));
+  if (guestCount <= configuration.assignment.singleTableCapacity) return 1;
+  return Math.max(
+    2,
+    Math.ceil(
+      (guestCount - configuration.assignment.groupHeadSeats) /
+        configuration.assignment.seatsPerTable,
+    ),
+  );
 }
 
-export function getTableCapacity(tableCount: number): number {
+export function getTableCapacity(
+  tableCount: number,
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION,
+): number {
   if (
     !Number.isInteger(tableCount) ||
     tableCount < 1 ||
-    tableCount > RESERVATION_CONFIG.tablesPerZone
+    tableCount > Math.max(
+      configuration.tables.filter((table) => table.zone === "terraza").length,
+      configuration.tables.filter((table) => table.zone === "interior").length,
+    )
   ) {
-    throw new RangeError("El número de mesas debe estar entre 1 y 10.");
+    throw new RangeError("El número de mesas está fuera del rango disponible.");
   }
 
-  return tableCount === 1 ? 3 : 2 * tableCount + 2;
+  return getPhysicalTableCapacity(tableCount, configuration.assignment);
 }
 
 function getBookings(
   date: string,
   { reference = new Date(), reservations }: AvailabilityOptions,
+  configuration: RestaurantConfiguration,
 ): readonly MockReservation[] {
-  return reservations ?? getMockReservations(date, reference);
+  return reservations ??
+    getMockReservations(date, reference, configuration.reservation.timeZone);
 }
 
 function createAvailabilityContext(
   date: string,
   reservations: readonly MockReservation[],
   reference: Date,
-  reservationConfiguration: RestaurantConfiguration["reservation"] =
-    RESERVATION_CONFIG,
+  configuration: RestaurantConfiguration,
 ): AvailabilityContext {
   const reservationsByTable = new Map(
-    RESTAURANT_TABLES.map((table) => [table.id, [] as ReservationInterval[]]),
+    configuration.tables.map((table) => [table.id, [] as ReservationInterval[]]),
   );
   const relevantReservations = reservations
     .filter((reservation) => reservation.date === date)
@@ -169,7 +204,7 @@ function createAvailabilityContext(
       return {
         reservation,
         start,
-        end: start + reservationConfiguration.durationMinutes,
+        end: start + configuration.reservation.durationMinutes,
       };
     });
 
@@ -187,12 +222,26 @@ function createAvailabilityContext(
   };
 }
 
-function hasTimePassed(date: string, time: string, reference: Date): boolean {
-  const today = getCanaryDateKey(reference);
-  return (
+function hasTimePassed(
+  date: string,
+  time: string,
+  reference: Date,
+  configuration: RestaurantConfiguration["reservation"],
+): boolean {
+  const today = getCanaryDateKey(reference, configuration.timeZone);
+  const passed =
     isDateBeforeToday(date, today) ||
-    (date === today && toMinutes(time) <= getCanaryMinuteOfDay(reference))
+    (date === today && toMinutes(time) <=
+      getCanaryMinuteOfDay(reference, configuration.timeZone));
+  if (passed) return true;
+  const reservationTimestamp = getZonedDateTimeTimestamp(
+    date,
+    time,
+    configuration.timeZone,
   );
+  return reservationTimestamp === null ||
+    reservationTimestamp - reference.getTime() <
+      configuration.minimumAdvanceMinutes * 60_000;
 }
 
 function overlaps(
@@ -208,8 +257,7 @@ function isGloballyAvailable(
   start: number,
   guestCount: number,
   context: AvailabilityContext,
-  reservationConfiguration: RestaurantConfiguration["reservation"] =
-    RESERVATION_CONFIG,
+  reservationConfiguration: RestaurantConfiguration["reservation"],
 ): boolean {
   const slotMinutes = reservationConfiguration.slotMinutes;
   const durationMinutes = reservationConfiguration.durationMinutes;
@@ -262,7 +310,7 @@ function isGloballyAvailable(
     }
 
     occupiedChairs += change;
-    if (occupiedChairs > RESERVATION_CONFIG.totalChairs) return false;
+    if (occupiedChairs > reservationConfiguration.totalChairs) return false;
   }
 
   return true;
@@ -272,8 +320,7 @@ function getGlobalAvailabilityReason(
   start: number,
   guestCount: number,
   context: AvailabilityContext,
-  reservationConfiguration: RestaurantConfiguration["reservation"] =
-    RESERVATION_CONFIG,
+  reservationConfiguration: RestaurantConfiguration["reservation"],
 ): "SLOT_FULL" | "INSUFFICIENT_CHAIRS" | null {
   const slotMinutes = reservationConfiguration.slotMinutes;
   const slotStart =
@@ -298,10 +345,10 @@ function getAvailabilitySnapshot(
   time: string,
   guestCount: number,
   context: AvailabilityContext,
-  reservationConfiguration: RestaurantConfiguration["reservation"] =
-    RESERVATION_CONFIG,
+  configuration: RestaurantConfiguration,
 ): AvailabilitySnapshot {
-  const requiredTables = getRequiredTableCount(guestCount);
+  const { reservation: reservationConfiguration, tables } = configuration;
+  const requiredTables = getRequiredTableCount(guestCount, configuration);
   const start = toMinutes(time);
   const end = start + reservationConfiguration.durationMinutes;
   const freeTablesByZone = new Map<ReservationZone, RestaurantTable[]>(
@@ -310,10 +357,15 @@ function getAvailabilitySnapshot(
 
   if (
     isValidReservationTimeValue(time, reservationConfiguration) &&
-    !hasTimePassed(context.date, time, context.reference) &&
+    !hasTimePassed(
+      context.date,
+      time,
+      context.reference,
+      reservationConfiguration,
+    ) &&
     isGloballyAvailable(start, guestCount, context, reservationConfiguration)
   ) {
-    for (const table of RESTAURANT_TABLES) {
+    for (const table of tables) {
       const tableIntervals = context.reservationsByTable.get(table.id) ?? [];
       const isFree = tableIntervals.every(
         (interval) => !overlaps(start, end, interval.start, interval.end),
@@ -324,7 +376,7 @@ function getAvailabilitySnapshot(
   }
 
   return {
-    tables: RESTAURANT_TABLES.map((table) => ({
+    tables: tables.map((table) => ({
       ...table,
       available:
         (freeTablesByZone.get(table.zone)?.length ?? 0) >= requiredTables &&
@@ -340,14 +392,14 @@ function getTableAssignmentFromSnapshot(
   snapshot: AvailabilitySnapshot,
   guestCount: number,
   preference: TablePreference,
-  configuration?: import("./reservationConfig").RestaurantConfiguration,
+  configuration: RestaurantConfiguration,
 ): TableAssignment | null {
   const freeTableIds = [
     ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
     ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
   ];
   return calculateTableAssignment({
-    tables: RESTAURANT_TABLES,
+    tables: configuration.tables,
     freeTableIds,
     guestCount,
     preference,
@@ -361,38 +413,40 @@ export function getAvailableTables(
   guestCount: number,
   options: AvailabilityOptions = {},
 ): TableAvailability[] {
-  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+  const configuration =
+    options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  if (
+    !isValidReservationDateKey(date) ||
+    !isValidGuestCount(guestCount, configuration.reservation)
+  ) {
     return [];
   }
-  if (!isValidReservationTimeValue(
-    time,
-    options.configuration?.reservation,
-  )) return [];
+  if (!isValidReservationTimeValue(time, configuration.reservation)) return [];
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options),
+    getBookings(date, options, configuration),
     reference,
-    options.configuration?.reservation,
+    configuration,
   );
   const snapshot = getAvailabilitySnapshot(
     time,
     guestCount,
     context,
-    options.configuration?.reservation,
+    configuration,
   );
   const freeTableIds = [
     ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
     ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
   ];
 
-  return RESTAURANT_TABLES.map((table) => {
+  return configuration.tables.map((table) => {
     const result = calculateTableAssignment({
-      tables: RESTAURANT_TABLES,
+      tables: configuration.tables,
       freeTableIds,
       guestCount,
       preference: { kind: "specific", tableId: table.id },
-      configuration: options.configuration,
+      configuration,
     });
     return { ...table, available: result.assignment !== null };
   });
@@ -405,22 +459,27 @@ export function getReservationAvailability(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ) {
-  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+  const configuration =
+    options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  if (
+    !isValidReservationDateKey(date) ||
+    !isValidGuestCount(guestCount, configuration.reservation)
+  ) {
     return {
-      tables: RESTAURANT_TABLES.map((table) => ({ ...table, available: false })),
-      assignmentReason: !isValidGuestCount(guestCount)
+      tables: configuration.tables.map((table) => ({ ...table, available: false })),
+      assignmentReason: !isValidGuestCount(
+        guestCount,
+        configuration.reservation,
+      )
         ? "INVALID_GUEST_COUNT"
         : "INVALID_DATE",
       automaticAssignment: null,
       requestedAssignment: null,
     };
   }
-  if (!isValidReservationTimeValue(
-    time,
-    options.configuration?.reservation,
-  )) {
+  if (!isValidReservationTimeValue(time, configuration.reservation)) {
     return {
-      tables: RESTAURANT_TABLES.map((table) => ({ ...table, available: false })),
+      tables: configuration.tables.map((table) => ({ ...table, available: false })),
       assignmentReason: "INVALID_TIME",
       automaticAssignment: null,
       requestedAssignment: null,
@@ -429,27 +488,27 @@ export function getReservationAvailability(
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options),
+    getBookings(date, options, configuration),
     reference,
-    options.configuration?.reservation,
+    configuration,
   );
   const snapshot = getAvailabilitySnapshot(
     time,
     guestCount,
     context,
-    options.configuration?.reservation,
+    configuration,
   );
   const freeTableIds = [
     ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
     ...(snapshot.freeTablesByZone.get("interior") ?? []).map(({ id }) => id),
   ];
-  const tables = RESTAURANT_TABLES.map((table) => {
+  const tables = configuration.tables.map((table) => {
     const result = calculateTableAssignment({
-      tables: RESTAURANT_TABLES,
+      tables: configuration.tables,
       freeTableIds,
       guestCount,
       preference: { kind: "specific", tableId: table.id },
-      configuration: options.configuration,
+      configuration,
     });
     return { ...table, available: result.assignment !== null };
   });
@@ -461,19 +520,19 @@ export function getReservationAvailability(
       time,
       guestCount,
       preference,
-      options,
+      { ...options, configuration },
     ).reason,
     automaticAssignment: getTableAssignmentFromSnapshot(
       snapshot,
       guestCount,
       { kind: "automatic" },
-      options.configuration,
+      configuration,
     ),
     requestedAssignment: getTableAssignmentFromSnapshot(
       snapshot,
       guestCount,
       preference,
-      options.configuration,
+      configuration,
     ),
   };
 }
@@ -485,32 +544,34 @@ export function getTableAssignment(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ): TableAssignment | null {
-  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+  const configuration =
+    options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  if (
+    !isValidReservationDateKey(date) ||
+    !isValidGuestCount(guestCount, configuration.reservation)
+  ) {
     return null;
   }
-  if (!isValidReservationTimeValue(
-    time,
-    options.configuration?.reservation,
-  )) return null;
+  if (!isValidReservationTimeValue(time, configuration.reservation)) return null;
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options),
+    getBookings(date, options, configuration),
     reference,
-    options.configuration?.reservation,
+    configuration,
   );
   const snapshot = getAvailabilitySnapshot(
     time,
     guestCount,
     context,
-    options.configuration?.reservation,
+    configuration,
   );
 
   return getTableAssignmentFromSnapshot(
     snapshot,
     guestCount,
     preference,
-    options.configuration,
+    configuration,
   );
 }
 
@@ -521,27 +582,26 @@ export function getTableAssignmentResult(
   preference: TablePreference,
   options: AvailabilityOptions = {},
 ): TableAssignmentResult {
-  if (!isValidGuestCount(guestCount)) {
+  const configuration =
+    options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  if (!isValidGuestCount(guestCount, configuration.reservation)) {
     return { assignment: null, reason: "INVALID_GUEST_COUNT" };
   }
   if (!isValidReservationDateKey(date)) {
     return { assignment: null, reason: "INVALID_DATE" };
   }
-  if (!isValidReservationTimeValue(
-    time,
-    options.configuration?.reservation,
-  )) {
+  if (!isValidReservationTimeValue(time, configuration.reservation)) {
     return { assignment: null, reason: "INVALID_TIME" };
   }
 
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options),
+    getBookings(date, options, configuration),
     reference,
-    options.configuration?.reservation,
+    configuration,
   );
-  if (hasTimePassed(date, time, reference)) {
+  if (hasTimePassed(date, time, reference, configuration.reservation)) {
     return { assignment: null, reason: "INVALID_TIME" };
   }
   const start = toMinutes(time);
@@ -549,7 +609,7 @@ export function getTableAssignmentResult(
     start,
     guestCount,
     context,
-    options.configuration?.reservation,
+    configuration.reservation,
   );
   if (globalReason) {
     return { assignment: null, reason: globalReason };
@@ -558,7 +618,7 @@ export function getTableAssignmentResult(
     time,
     guestCount,
     context,
-    options.configuration?.reservation,
+    configuration,
   );
   const freeTableIds = [
     ...(snapshot.freeTablesByZone.get("terraza") ?? []).map(({ id }) => id),
@@ -566,11 +626,11 @@ export function getTableAssignmentResult(
   ];
 
   return calculateTableAssignment({
-    tables: RESTAURANT_TABLES,
+    tables: configuration.tables,
     freeTableIds,
     guestCount,
     preference,
-    configuration: options.configuration,
+    configuration,
   });
 }
 
@@ -579,25 +639,28 @@ export function getAvailableTimeSlots(
   guestCount: number,
   options: AvailabilityOptions = {},
 ): TimeSlotAvailability[] {
-  if (!isValidReservationDateKey(date) || !isValidGuestCount(guestCount)) {
+  const configuration =
+    options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  if (
+    !isValidReservationDateKey(date) ||
+    !isValidGuestCount(guestCount, configuration.reservation)
+  ) {
     return [];
   }
   const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options),
+    getBookings(date, options, configuration),
     reference,
-    options.configuration?.reservation,
+    configuration,
   );
-  const reservationConfiguration =
-    options.configuration?.reservation ?? RESERVATION_CONFIG;
+  const reservationConfiguration = configuration.reservation;
   const firstSlot = toMinutes(reservationConfiguration.openingTime);
   const latestSlot = getEffectiveLatestStart(
     reservationConfiguration,
   );
-  const lastSlot =
-    latestSlot ??
-    toMinutes(RESERVATION_CONFIG.openingTime);
+  if (latestSlot === null) return [];
+  const lastSlot = latestSlot;
 
   return Array.from(
     {
@@ -614,13 +677,13 @@ export function getAvailableTimeSlots(
         time,
         guestCount,
         context,
-        reservationConfiguration,
+        configuration,
       );
       const assignment = getTableAssignmentFromSnapshot(
         snapshot,
         guestCount,
         { kind: "automatic" },
-        options.configuration,
+        configuration,
       );
 
       return { time, status: assignment ? "available" : "unavailable" };
@@ -631,6 +694,7 @@ export function getAvailableTimeSlots(
 export function reconcileReservationDraft(
   draft: ReservationDraft,
   reference = new Date(),
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION,
 ): ReservationDraft {
   if (!draft.date || !draft.guestCount) {
     return { ...draft, time: null, tablePreference: null };
@@ -638,7 +702,10 @@ export function reconcileReservationDraft(
 
   const timeStillAvailable =
     draft.time !== null &&
-    getAvailableTimeSlots(draft.date, draft.guestCount, { reference }).some(
+    getAvailableTimeSlots(draft.date, draft.guestCount, {
+      reference,
+      configuration,
+    }).some(
       (slot) => slot.time === draft.time && slot.status !== "unavailable",
     );
 
@@ -655,7 +722,7 @@ export function reconcileReservationDraft(
     draft.time,
     draft.guestCount,
     draft.tablePreference,
-    { reference },
+    { reference, configuration },
   );
 
   return assignment.assignment
@@ -666,6 +733,7 @@ export function reconcileReservationDraft(
 export async function submitMockReservation(
   draft: ReservationDraft,
   reference = new Date(),
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION,
 ): Promise<ReservationConfirmation> {
   if (
     !draft.guestCount ||
@@ -676,13 +744,13 @@ export async function submitMockReservation(
     throw new Error("La reserva está incompleta.");
   }
 
-  if (!isValidReservationTime(draft.time)) {
+  if (!isValidReservationTime(draft.time, configuration)) {
     throw new Error("La hora seleccionada no está dentro del horario disponible.");
   }
   if (!isValidReservationDateKey(draft.date)) {
     throw new Error("La fecha seleccionada no es válida.");
   }
-  if (!isValidGuestCount(draft.guestCount)) {
+  if (!isValidGuestCount(draft.guestCount, configuration.reservation)) {
     throw new Error("El número de comensales no es válido.");
   }
 
@@ -691,7 +759,7 @@ export async function submitMockReservation(
     draft.time,
     draft.guestCount,
     draft.tablePreference,
-    { reference },
+    { reference, configuration },
   );
   if (!assignmentResult.assignment) {
     throw new Error("La disponibilidad ha cambiado. Elige otra hora o mesa.");

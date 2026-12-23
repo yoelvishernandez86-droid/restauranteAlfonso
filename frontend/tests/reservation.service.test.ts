@@ -11,8 +11,10 @@ import {
   getTableCapacity,
   isValidReservationTime,
   reconcileReservationDraft,
+  submitMockReservation,
 } from "../src/services/reservation.service.ts";
 import {
+  DEFAULT_RESTAURANT_CONFIGURATION,
   RESERVATION_CONFIG,
   RESTAURANT_TABLES,
   validateRestaurantConfiguration,
@@ -46,6 +48,9 @@ import {
 
 const reference = new Date("2026-03-28T10:00:00.000Z");
 const today = getCanaryDateKey(reference);
+const noIndoorHeadSeats = createRestaurantConfiguration({
+  reservation: { allowIndoorHeadSeatsAsLastResort: false },
+});
 
 function reservation(
   startTime: string,
@@ -294,6 +299,7 @@ describe("reglas de reservas", () => {
     const afterCanaryMidnight = new Date("2026-03-29T23:30:00.000Z");
 
     assert.equal(getCanaryDateKey(afterCanaryMidnight), "2026-03-30");
+    assert.equal(getCanaryDateKey(afterCanaryMidnight, "UTC"), "2026-03-29");
     assert.equal(addCalendarDays("2026-03-28", 1), "2026-03-29");
   });
 
@@ -395,7 +401,9 @@ describe("motor inteligente de asignación", () => {
       freeTableIds,
       guestCount,
       preference,
-      allowIndoorHeadSeatsAsLastResort,
+      configuration: allowIndoorHeadSeatsAsLastResort
+        ? DEFAULT_RESTAURANT_CONFIGURATION
+        : noIndoorHeadSeats,
     });
   }
 
@@ -837,6 +845,191 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
+  it("mantiene configuración combinada en franjas, aforo y asignación", () => {
+    const configuration = createRestaurantConfiguration({
+      reservation: {
+        openingTime: "13:00",
+        closingTime: "21:00",
+        latestStartTime: "20:30",
+        durationMinutes: 120,
+        minimumAdvanceMinutes: 180,
+        maxReservationsPerSlot: 1,
+        totalChairs: 6,
+      },
+      assignment: {
+        singleTableCapacity: 2,
+      },
+    });
+    const service = createReservationService(configuration);
+    const referenceAtEleven = new Date("2026-03-28T11:00:00.000Z");
+    assert.deepEqual(validateRestaurantConfiguration(configuration), []);
+    const slots = service.getAvailableTimeSlots(today, 2, {
+      reference: referenceAtEleven,
+      reservations: [],
+    });
+
+    assert.equal(slots[0].time, "13:00");
+    assert.equal(slots[0].status, "unavailable");
+    assert.equal(slots.find(({ time }) => time === "14:00")?.status, "available");
+    assert.equal(slots.at(-1)?.time, "19:00");
+    assert.equal(
+      service.getTableAssignmentResult(
+        today,
+        "14:00",
+        2,
+        { kind: "automatic" },
+        {
+          reference: referenceAtEleven,
+          reservations: [reservation("14:00", 2, [1])],
+        },
+      ).reason,
+      "SLOT_FULL",
+    );
+    assert.equal(
+      service.getTableAssignmentResult(
+        today,
+        "14:00",
+        3,
+        { kind: "automatic" },
+        {
+          reference: referenceAtEleven,
+          reservations: [reservation("13:00", 4, [1])],
+        },
+      ).reason,
+      "INSUFFICIENT_CHAIRS",
+    );
+    assert.equal(
+      service.getTableAssignmentResult(
+        today,
+        "14:00",
+        3,
+        { kind: "automatic" },
+        { reference: referenceAtEleven, reservations: [] },
+      ).assignment?.requiredTables,
+      2,
+    );
+
+    const blockedByLongerDuration = service.getTableAssignmentResult(
+      today,
+      "18:30",
+      2,
+      { kind: "specific", tableId: 1 },
+      {
+        reference: referenceAtEleven,
+        reservations: [reservation("17:00", 2, [1])],
+      },
+    );
+    const freeAtDurationBoundary = service.getTableAssignmentResult(
+      today,
+      "19:00",
+      2,
+      { kind: "specific", tableId: 1 },
+      {
+        reference: referenceAtEleven,
+        reservations: [reservation("17:00", 2, [1])],
+      },
+    );
+    assert.equal(blockedByLongerDuration.assignment, null);
+    assert.ok(freeAtDurationBoundary.assignment);
+  });
+
+  it("reconcilia y confirma usando la misma configuración inyectada", async () => {
+    const configuration = createRestaurantConfiguration({
+      reservation: {
+        openingTime: "13:00",
+        minimumAdvanceMinutes: 60,
+      },
+    });
+    const service = createReservationService(configuration);
+    const tomorrow = addCalendarDays(today, 1);
+    const incompleteDraft: ReservationDraft = {
+      guestCount: 2,
+      date: tomorrow,
+      time: "12:30",
+      tablePreference: { kind: "specific", tableId: 1 },
+      name: "",
+      phone: "",
+      observations: "",
+    };
+    const reconciled = service.reconcileReservationDraft(
+      incompleteDraft,
+      reference,
+    );
+
+    assert.equal(reconciled.time, null);
+    assert.equal(reconciled.tablePreference, null);
+    await assert.rejects(
+      service.submitMockReservation(incompleteDraft, reference),
+      /hora seleccionada/,
+    );
+
+    const validDraft = {
+      ...incompleteDraft,
+      time: "13:00",
+    };
+    const confirmation = await service.submitMockReservation(
+      validDraft,
+      reference,
+    );
+    assert.match(confirmation.confirmationCode, /^ALF-SIM-/);
+    await assert.rejects(
+      submitMockReservation(incompleteDraft, reference, configuration),
+      /hora seleccionada/,
+    );
+  });
+
+  it("aplica capacidades de mesa personalizadas al motor de asignación", () => {
+    const configuration = createRestaurantConfiguration({
+      assignment: {
+        seatsPerTable: 3,
+        singleTableCapacity: 4,
+      },
+    });
+    const service = createReservationService(configuration);
+    const result = service.getTableAssignmentResult(
+      addCalendarDays(today, 1),
+      "14:00",
+      4,
+      { kind: "specific", tableId: 1 },
+      { reference, reservations: [] },
+    );
+
+    assert.equal(result.assignment?.requiredTables, 1);
+    assert.equal(result.assignment?.tableIds[0], 1);
+  });
+
+  it("respeta límites personalizados de comensales e intervalo horario", () => {
+    const configuration = createRestaurantConfiguration({
+      reservation: {
+        openingTime: "13:00",
+        closingTime: "21:00",
+        slotMinutes: 60,
+        maxGuests: 3,
+      },
+    });
+    const service = createReservationService(configuration);
+    const slots = service.getAvailableTimeSlots(
+      addCalendarDays(today, 1),
+      3,
+      { reference, reservations: [] },
+    );
+
+    assert.deepEqual(
+      slots.map(({ time }) => time),
+      ["13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"],
+    );
+    assert.equal(
+      service.getTableAssignmentResult(
+        addCalendarDays(today, 1),
+        "14:00",
+        4,
+        { kind: "automatic" },
+        { reference, reservations: [] },
+      ).reason,
+      "INVALID_GUEST_COUNT",
+    );
+  });
+
   it("mide escenarios representativos de asignación", () => {
     const iterations = 200;
     const durations: number[] = [];
@@ -1043,7 +1236,9 @@ describe("simulaciones exhaustivas de asignacion", () => {
                 freeTableIds,
                 guestCount,
                 preference,
-                allowIndoorHeadSeatsAsLastResort: exceptionAllowed,
+                configuration: exceptionAllowed
+                  ? DEFAULT_RESTAURANT_CONFIGURATION
+                  : noIndoorHeadSeats,
               });
               const shouldExist = referenceSolutionExists(
                 terraceIds,

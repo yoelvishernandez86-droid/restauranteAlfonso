@@ -1,4 +1,4 @@
-import { RESERVATION_CONFIG } from "../services/reservationConfig.ts";
+import { DEFAULT_RESTAURANT_CONFIGURATION } from "../services/reservationConfig.ts";
 import type { RestaurantConfiguration } from "../services/reservationConfig.ts";
 
 export type ParsedReservationTime =
@@ -29,30 +29,20 @@ export function isValidReservationDateKey(value: unknown): value is string {
   return day <= daysInMonth;
 }
 
-export function isValidGuestCount(value: unknown): value is number {
+export function isValidGuestCount(
+  value: unknown,
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
+): value is number {
   return (
     typeof value === "number" &&
     Number.isInteger(value) &&
     value >= 1 &&
-    value <= RESERVATION_CONFIG.maxGuests
+    value <= configuration.maxGuests
   );
 }
 
 export function getEffectiveLatestStart(
-  configuration: RestaurantConfiguration["reservation"] =
-    {
-      timeZone: RESERVATION_CONFIG.timeZone,
-      openingTime: RESERVATION_CONFIG.openingTime,
-      closingTime: RESERVATION_CONFIG.closingTime,
-      latestStartTime: RESERVATION_CONFIG.latestStartTime,
-      slotMinutes: RESERVATION_CONFIG.slotMinutes,
-      durationMinutes: RESERVATION_CONFIG.durationMinutes,
-      maxReservationsPerSlot: RESERVATION_CONFIG.maxReservationsPerSlot,
-      maxGuests: RESERVATION_CONFIG.maxGuests,
-      totalChairs: RESERVATION_CONFIG.totalChairs,
-      allowIndoorHeadSeatsAsLastResort:
-        RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
-    },
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
 ): number | null {
   const opening = parseReservationTime(configuration.openingTime);
   const configuredLatest = parseReservationTime(configuration.latestStartTime);
@@ -89,26 +79,12 @@ export function getEffectiveLatestStartTime(
 
 export function isValidReservationTimeValue(
   value: unknown,
-  reservationConfiguration?: RestaurantConfiguration["reservation"],
+  reservationConfiguration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
 ): boolean {
   const parsed = parseReservationTime(value);
   if (!parsed.valid) return false;
 
-  const configuration =
-    reservationConfiguration ??
-    {
-      timeZone: RESERVATION_CONFIG.timeZone,
-      openingTime: RESERVATION_CONFIG.openingTime,
-      closingTime: RESERVATION_CONFIG.closingTime,
-      latestStartTime: RESERVATION_CONFIG.latestStartTime,
-      slotMinutes: RESERVATION_CONFIG.slotMinutes,
-      durationMinutes: RESERVATION_CONFIG.durationMinutes,
-      maxReservationsPerSlot: RESERVATION_CONFIG.maxReservationsPerSlot,
-      maxGuests: RESERVATION_CONFIG.maxGuests,
-      totalChairs: RESERVATION_CONFIG.totalChairs,
-      allowIndoorHeadSeatsAsLastResort:
-        RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
-    };
+  const configuration = reservationConfiguration;
   const opening = parseReservationTime(configuration.openingTime);
   const latest = getEffectiveLatestStart(configuration);
   if (!opening.valid || latest === null) return false;

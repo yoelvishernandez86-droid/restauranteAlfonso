@@ -13,18 +13,14 @@ export const RESERVATION_CONFIG = {
   durationMinutes: 90,
   maxReservationsPerSlot: 2,
   maxGuests: 22,
-  tableCount: 20,
-  tablesPerZone: 10,
   totalChairs: 42,
-  maxSingleTableGuests: 3,
   allowIndoorHeadSeatsAsLastResort: true,
+  minimumAdvanceMinutes: 0,
 } as const;
 
 export const TABLE_ASSIGNMENT_CONFIG = {
   terraceSmallTablePriority: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const,
   terraceThreePersonPriority: [9, 10, 1, 2, 3, 4, 5, 6, 7, 8] as const,
-  terraceWallTables: [1, 3, 5, 7] as const,
-  terraceCenterTables: [2, 4, 6, 8] as const,
   terracePairTables: [
     [1, 2],
     [3, 4],
@@ -57,9 +53,8 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [2, 1, 4, 3, 6, 5, 8, 7, 9, 10],
   ] as readonly (readonly number[])[],
   terraceThreeTableAlternatives: [4, 6, 8] as const,
-  allowIndoorHeadSeatsAsLastResort:
-    RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
-  // These are provisional distribution preferences, not physical constraints.
+  interiorTableOrder: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const,
+  interiorReverseOrderOrigins: [16, 17, 18, 19, 20] as const,
   terraceEightPersonPreferences: {
     1: [1, 2, 4],
     2: [2, 1, 4],
@@ -72,6 +67,10 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     9: [9, 10, 8],
     10: [10, 9, 6],
   } as Readonly<Record<number, readonly number[]>>,
+  seatsPerTable: 2,
+  singleTableCapacity: 3,
+  singleTableHeadSeats: 1,
+  groupHeadSeats: 2,
 } as const;
 
 export type RestaurantConfiguration = {
@@ -86,19 +85,30 @@ export type RestaurantConfiguration = {
     maxGuests: number;
     totalChairs: number;
     allowIndoorHeadSeatsAsLastResort: boolean;
+    minimumAdvanceMinutes: number;
   };
+  tables: readonly RestaurantTable[];
   assignment: {
     terraceThreeTableAlternatives: readonly number[];
     terraceThreePersonPriority: readonly number[];
     terraceSmallTablePriority: readonly number[];
     terracePreferredSequences: readonly (readonly number[])[];
     terraceOriginTwoSequences: readonly (readonly number[])[];
+    interiorTableOrder: readonly number[];
+    interiorReverseOrderOrigins: readonly number[];
+    terracePairTables: readonly (readonly number[])[];
+    terraceEightPersonPreferences: Readonly<Record<number, readonly number[]>>;
+    seatsPerTable: number;
+    singleTableCapacity: number;
+    singleTableHeadSeats: number;
+    groupHeadSeats: number;
   };
 };
 
 export function createRestaurantConfiguration(
   overrides: Partial<{
     reservation: Partial<RestaurantConfiguration["reservation"]>;
+    tables: readonly RestaurantTable[];
     assignment: Partial<RestaurantConfiguration["assignment"]>;
   }> = {},
 ): RestaurantConfiguration {
@@ -115,8 +125,10 @@ export function createRestaurantConfiguration(
       totalChairs: RESERVATION_CONFIG.totalChairs,
       allowIndoorHeadSeatsAsLastResort:
         RESERVATION_CONFIG.allowIndoorHeadSeatsAsLastResort,
+      minimumAdvanceMinutes: RESERVATION_CONFIG.minimumAdvanceMinutes,
       ...overrides.reservation,
     },
+    tables: overrides.tables ?? RESTAURANT_TABLES,
     assignment: {
       terraceThreeTableAlternatives:
         TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives,
@@ -128,23 +140,43 @@ export function createRestaurantConfiguration(
         TABLE_ASSIGNMENT_CONFIG.terracePreferredSequences,
       terraceOriginTwoSequences:
         TABLE_ASSIGNMENT_CONFIG.terraceOriginTwoSequences,
+      interiorTableOrder: TABLE_ASSIGNMENT_CONFIG.interiorTableOrder,
+      interiorReverseOrderOrigins:
+        TABLE_ASSIGNMENT_CONFIG.interiorReverseOrderOrigins,
+      terracePairTables: TABLE_ASSIGNMENT_CONFIG.terracePairTables,
+      terraceEightPersonPreferences:
+        TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences,
+      seatsPerTable: TABLE_ASSIGNMENT_CONFIG.seatsPerTable,
+      singleTableCapacity: TABLE_ASSIGNMENT_CONFIG.singleTableCapacity,
+      singleTableHeadSeats: TABLE_ASSIGNMENT_CONFIG.singleTableHeadSeats,
+      groupHeadSeats: TABLE_ASSIGNMENT_CONFIG.groupHeadSeats,
       ...overrides.assignment,
     },
   };
 }
 
-export function getPhysicalTableCapacity(tableCount: number): number {
-  if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > 10) {
-    throw new RangeError("El número de mesas debe estar entre 1 y 10.");
+export function getPhysicalTableCapacity(
+  tableCount: number,
+  assignment = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
+): number {
+  if (!Number.isInteger(tableCount) || tableCount < 1) {
+    throw new RangeError("El número de mesas debe ser mayor que cero.");
   }
-  return tableCount === 1 ? 3 : tableCount * 2 + 2;
+  return tableCount === 1
+    ? assignment.singleTableCapacity
+    : tableCount * assignment.seatsPerTable + assignment.groupHeadSeats;
 }
 
-export function getHeadSeatsLimit(tableCount: number): number {
-  if (!Number.isInteger(tableCount) || tableCount < 1 || tableCount > 10) {
-    throw new RangeError("El número de mesas debe estar entre 1 y 10.");
+export function getHeadSeatsLimit(
+  tableCount: number,
+  assignment = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
+): number {
+  if (!Number.isInteger(tableCount) || tableCount < 1) {
+    throw new RangeError("El número de mesas debe ser mayor que cero.");
   }
-  return tableCount === 1 ? 1 : 2;
+  return tableCount === 1
+    ? assignment.singleTableHeadSeats
+    : assignment.groupHeadSeats;
 }
 
 const TERRACE_TABLE_POSITIONS = [
@@ -192,74 +224,83 @@ export const RESTAURANT_TABLES: RestaurantTable[] = [
   })),
 ];
 
-export function validateRestaurantConfiguration(): string[] {
+export const DEFAULT_RESTAURANT_CONFIGURATION =
+  createRestaurantConfiguration();
+
+export function validateRestaurantConfiguration(
+  configuration = DEFAULT_RESTAURANT_CONFIGURATION,
+): string[] {
+  const { reservation, tables, assignment } = configuration;
   const errors: string[] = [];
-  if (RESTAURANT_TABLES.length !== RESERVATION_CONFIG.tableCount) {
-    errors.push("tableCount");
-  }
-  if (new Set(RESTAURANT_TABLES.map((table) => table.id)).size !== RESTAURANT_TABLES.length) {
+  if (new Set(tables.map((table) => table.id)).size !== tables.length) {
     errors.push("uniqueTableIds");
   }
-  if (
-    RESTAURANT_TABLES.filter((table) => table.zone === "terraza").length !==
-      RESERVATION_CONFIG.tablesPerZone
-  ) {
-    errors.push("terrazaTableCount");
-  }
-  if (
-    RESTAURANT_TABLES.filter((table) => table.zone === "interior").length !==
-      RESERVATION_CONFIG.tablesPerZone
-  ) {
-    errors.push("interiorTableCount");
-  }
-  if (
-    RESTAURANT_TABLES.reduce(
-      (total, table) => total + table.normalChairCount,
-      0,
-    ) !== RESERVATION_CONFIG.totalChairs
-  ) {
+  const physicalChairCount = tables.reduce(
+    (total, table) => total + table.normalChairCount,
+    0,
+  );
+  if (physicalChairCount < reservation.totalChairs) {
     errors.push("totalChairs");
   }
-  for (const table of RESTAURANT_TABLES) {
-    if (
-      table.id >= 9 &&
-      table.id <= 10 &&
-      table.normalChairCount !== 3
-    ) {
-      errors.push(`table${table.id}ChairCount`);
-    }
-    if (
-      (table.id < 9 || table.id > 10) &&
-      table.normalChairCount !== 2
-    ) {
+  for (const table of tables) {
+    if (!Number.isInteger(table.normalChairCount) || table.normalChairCount < 1) {
       errors.push(`table${table.id}ChairCount`);
     }
   }
-  for (const pair of TABLE_ASSIGNMENT_CONFIG.terracePairTables) {
+  for (const pair of assignment.terracePairTables) {
     if (
       pair.some(
         (tableId) =>
-          !RESTAURANT_TABLES.some((table) => table.id === tableId),
+          !tables.some((table) => table.id === tableId && table.zone === "terraza"),
       )
     ) {
       errors.push("terracePairReference");
     }
   }
+  const interiorIds = tables
+    .filter((table) => table.zone === "interior")
+    .map((table) => table.id);
   if (
-    RESERVATION_CONFIG.slotMinutes <= 0 ||
-    RESERVATION_CONFIG.durationMinutes <= 0
+    new Set(assignment.interiorTableOrder).size !==
+      assignment.interiorTableOrder.length ||
+    interiorIds.length !== assignment.interiorTableOrder.length ||
+    assignment.interiorTableOrder.some((tableId) => !interiorIds.includes(tableId))
+  ) {
+    errors.push("interiorTableOrder");
+  }
+  if (
+    new Set(assignment.interiorReverseOrderOrigins).size !==
+      assignment.interiorReverseOrderOrigins.length ||
+    assignment.interiorReverseOrderOrigins.some(
+      (tableId) => !interiorIds.includes(tableId),
+    )
+  ) {
+    errors.push("interiorReverseOrderOrigins");
+  }
+  if (
+    !Number.isInteger(reservation.slotMinutes) ||
+    reservation.slotMinutes <= 0 ||
+    !Number.isInteger(reservation.durationMinutes) ||
+    reservation.durationMinutes <= 0 ||
+    reservation.minimumAdvanceMinutes < 0 ||
+    !Number.isInteger(reservation.minimumAdvanceMinutes)
   ) {
     errors.push("reservationIntervals");
   }
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: reservation.timeZone });
+  } catch {
+    errors.push("timeZone");
+  }
   for (const sequence of [
-    ...TABLE_ASSIGNMENT_CONFIG.terracePreferredSequences,
-    ...TABLE_ASSIGNMENT_CONFIG.terraceOriginTwoSequences,
+    ...assignment.terracePreferredSequences,
+    ...assignment.terraceOriginTwoSequences,
   ]) {
     if (
       new Set(sequence).size !== sequence.length ||
       sequence.some(
         (tableId) =>
-          !RESTAURANT_TABLES.some(
+          !tables.some(
             (table) => table.id === tableId && table.zone === "terraza",
           ),
       )
@@ -268,13 +309,13 @@ export function validateRestaurantConfiguration(): string[] {
     }
   }
   for (const sequence of Object.values(
-    TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences,
+    assignment.terraceEightPersonPreferences,
   )) {
     if (
       new Set(sequence).size !== sequence.length ||
       sequence.some(
         (tableId) =>
-          !RESTAURANT_TABLES.some(
+          !tables.some(
             (table) => table.id === tableId && table.zone === "terraza",
           ),
       )
@@ -283,9 +324,9 @@ export function validateRestaurantConfiguration(): string[] {
     }
   }
   for (const time of [
-    RESERVATION_CONFIG.openingTime,
-    RESERVATION_CONFIG.latestStartTime,
-    RESERVATION_CONFIG.closingTime,
+    reservation.openingTime,
+    reservation.latestStartTime,
+    reservation.closingTime,
   ]) {
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)) {
       errors.push("reservationTimeFormat");
@@ -296,9 +337,9 @@ export function validateRestaurantConfiguration(): string[] {
     const [hour, minute] = value.split(":").map(Number);
     return hour * 60 + minute;
   };
-  const opening = timeToMinutes(RESERVATION_CONFIG.openingTime);
-  const latest = timeToMinutes(RESERVATION_CONFIG.latestStartTime);
-  const closing = timeToMinutes(RESERVATION_CONFIG.closingTime);
+  const opening = timeToMinutes(reservation.openingTime);
+  const latest = timeToMinutes(reservation.latestStartTime);
+  const closing = timeToMinutes(reservation.closingTime);
   if (opening === null || closing === null || opening >= closing) {
     errors.push("openingClosing");
   }
@@ -309,33 +350,80 @@ export function validateRestaurantConfiguration(): string[] {
   ) {
     errors.push("latestStartClosing");
   }
+  if (latest !== null && opening !== null && latest < opening) {
+    errors.push("latestStartOpening");
+  }
   if (
     opening !== null &&
     closing !== null &&
-    RESERVATION_CONFIG.durationMinutes > closing - opening
+    reservation.durationMinutes > closing - opening
   ) {
     errors.push("durationOutsideOpeningHours");
   }
-  if (new Set(TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives).size !==
-      TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives.length) {
+  if (new Set(assignment.terraceThreeTableAlternatives).size !==
+      assignment.terraceThreeTableAlternatives.length) {
     errors.push("terraceThreeTableAlternativesDuplicate");
   }
-  for (const alternative of TABLE_ASSIGNMENT_CONFIG.terraceThreeTableAlternatives) {
+  for (const alternative of assignment.terraceThreeTableAlternatives) {
     if (
-      !RESTAURANT_TABLES.some(
+      !tables.some(
         (table) => table.id === alternative && table.zone === "terraza",
       )
     ) {
       errors.push("terraceThreeTableAlternativesReference");
     }
   }
-  if (RESERVATION_CONFIG.maxReservationsPerSlot <= 0 ||
-      !Number.isInteger(RESERVATION_CONFIG.maxReservationsPerSlot)) {
+  for (const priority of [
+    assignment.terraceThreePersonPriority,
+    assignment.terraceSmallTablePriority,
+  ]) {
+    if (
+      new Set(priority).size !== priority.length ||
+      priority.some(
+        (tableId) =>
+          !tables.some((table) => table.id === tableId && table.zone === "terraza"),
+      )
+    ) {
+      errors.push("terracePriorityReference");
+    }
+  }
+  if (reservation.maxReservationsPerSlot <= 0 ||
+      !Number.isInteger(reservation.maxReservationsPerSlot)) {
     errors.push("maxReservationsPerSlot");
   }
-  if (RESERVATION_CONFIG.maxGuests <= 0 ||
-      !Number.isInteger(RESERVATION_CONFIG.maxGuests)) {
+  if (reservation.maxGuests <= 0 ||
+      !Number.isInteger(reservation.maxGuests)) {
     errors.push("maxGuests");
+  }
+  if (!Number.isInteger(reservation.totalChairs) || reservation.totalChairs < 1) {
+    errors.push("totalChairs");
+  }
+  if (
+    tables.length === 0 ||
+    tables.some(
+      (table) =>
+        !Number.isInteger(table.id) ||
+        table.id < 1 ||
+        !Number.isFinite(table.x) ||
+        !Number.isFinite(table.y) ||
+        !["terraza", "interior"].includes(table.zone),
+    )
+  ) {
+    errors.push("tables");
+  }
+  if (
+    !Number.isInteger(assignment.seatsPerTable) ||
+    assignment.seatsPerTable <= 0 ||
+    !Number.isInteger(assignment.singleTableCapacity) ||
+    assignment.singleTableCapacity <= 0 ||
+    !Number.isInteger(assignment.singleTableHeadSeats) ||
+    assignment.singleTableHeadSeats < 0 ||
+    !Number.isInteger(assignment.groupHeadSeats) ||
+    assignment.groupHeadSeats < 0 ||
+    assignment.singleTableCapacity >
+      assignment.seatsPerTable + assignment.singleTableHeadSeats
+  ) {
+    errors.push("assignmentCapacity");
   }
   return errors;
 }

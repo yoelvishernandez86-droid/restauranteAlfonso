@@ -1,16 +1,17 @@
 import { useState } from "react";
 
-import { RESERVATION_CONFIG } from "../../services/reservationConfig";
 import styles from "./ReservationSteps.module.css";
 
 type ReservationPeopleStepProps = {
   selectedCount: number | null;
+  maxGuests: number;
   disabled: boolean;
   onSelect: (count: number) => void;
 };
 
 export default function ReservationPeopleStep({
   selectedCount,
+  maxGuests,
   disabled,
   onSelect,
 }: ReservationPeopleStepProps) {
@@ -23,7 +24,7 @@ export default function ReservationPeopleStep({
         role="group"
         aria-label="Número de comensales"
       >
-        {Array.from({ length: 8 }, (_, index) => index + 1).map((count) => (
+        {Array.from({ length: Math.min(8, maxGuests) }, (_, index) => index + 1).map((count) => (
           <button
             key={count}
             className={styles.choiceButton}
@@ -37,24 +38,26 @@ export default function ReservationPeopleStep({
         ))}
       </div>
 
-      <button
-        className={`${styles.choiceButton} ${styles.wideChoice}`}
-        type="button"
-        disabled={disabled}
-        aria-expanded={showMore}
-        onClick={() => setShowMore((visible) => !visible)}
-      >
-        {showMore ? "Ocultar cantidades" : "Más de 8 personas"}
-      </button>
+      {maxGuests > 8 && (
+        <button
+          className={`${styles.choiceButton} ${styles.wideChoice}`}
+          type="button"
+          disabled={disabled}
+          aria-expanded={showMore}
+          onClick={() => setShowMore((visible) => !visible)}
+        >
+          {showMore ? "Ocultar cantidades" : "Más de 8 personas"}
+        </button>
+      )}
 
-      {showMore && (
+      {showMore && maxGuests > 8 && (
         <div
           className={styles.choiceGrid}
           role="group"
-          aria-label="Selecciona entre 9 y 22 personas"
+          aria-label={`Selecciona entre 9 y ${maxGuests} personas`}
         >
           {Array.from(
-            { length: RESERVATION_CONFIG.maxGuests - 8 },
+            { length: Math.max(0, maxGuests - 8) },
             (_, index) => index + 9,
           ).map((count) => (
             <button

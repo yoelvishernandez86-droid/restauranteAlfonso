@@ -6,40 +6,50 @@ import type {
   TablePreference,
 } from "../types/reservation.type";
 import {
-  RESERVATION_CONFIG,
-  TABLE_ASSIGNMENT_CONFIG,
+  DEFAULT_RESTAURANT_CONFIGURATION,
   getHeadSeatsLimit,
   getPhysicalTableCapacity,
-  createRestaurantConfiguration,
 } from "./reservationConfig.ts";
 import type { RestaurantConfiguration } from "./reservationConfig.ts";
 
 export { getHeadSeatsLimit, getPhysicalTableCapacity } from "./reservationConfig.ts";
 
 export type TableAssignmentEngineInput = {
-  tables: readonly RestaurantTable[];
+  tables?: readonly RestaurantTable[];
   freeTableIds: readonly number[];
   guestCount: number;
   preference: TablePreference;
   occupiedChairs?: number;
-  allowIndoorHeadSeatsAsLastResort?: boolean;
   configuration?: RestaurantConfiguration;
 };
 
-export function getTerraceRequiredTables(guestCount: number): number {
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 22) {
+export function getTerraceRequiredTables(
+  guestCount: number,
+  assignmentConfig = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
+  maxGuests = DEFAULT_RESTAURANT_CONFIGURATION.reservation.maxGuests,
+): number {
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuests) {
     throw new RangeError("El número de comensales está fuera del rango permitido.");
   }
-  if (guestCount <= 3) return 1;
-  if (guestCount <= 6) return 2;
-  return Math.ceil((guestCount - 2) / 2);
+  if (guestCount <= assignmentConfig.singleTableCapacity) return 1;
+  return Math.max(
+    2,
+    Math.ceil(
+      (guestCount - assignmentConfig.groupHeadSeats) /
+        assignmentConfig.seatsPerTable,
+    ),
+  );
 }
 
-export function getInteriorRequiredTables(guestCount: number): number {
-  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > 22) {
+export function getInteriorRequiredTables(
+  guestCount: number,
+  assignmentConfig = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
+  maxGuests = DEFAULT_RESTAURANT_CONFIGURATION.reservation.maxGuests,
+): number {
+  if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > maxGuests) {
     throw new RangeError("El número de comensales está fuera del rango permitido.");
   }
-  return Math.ceil(guestCount / 2);
+  return Math.ceil(guestCount / assignmentConfig.seatsPerTable);
 }
 
 function combinations<T>(values: readonly T[], size: number): T[][] {
@@ -75,7 +85,7 @@ function preferredTerraceSequence(
   origin: number | null,
   requiredTables: number,
   assignmentConfig: RestaurantConfiguration["assignment"] =
-    createRestaurantConfiguration().assignment,
+    DEFAULT_RESTAURANT_CONFIGURATION.assignment,
 ): readonly number[] | null {
   if (origin === 2) {
     return assignmentConfig.terraceOriginTwoSequences[
@@ -87,7 +97,7 @@ function preferredTerraceSequence(
       requiredTables - 1
     ] ?? null;
   }
-  return TABLE_ASSIGNMENT_CONFIG.terraceEightPersonPreferences[origin] ??
+  return assignmentConfig.terraceEightPersonPreferences[origin] ??
     null;
 }
 
@@ -96,9 +106,14 @@ function terraceCandidates(
   guestCount: number,
   origin: number | null,
   assignmentConfig: RestaurantConfiguration["assignment"] =
-    createRestaurantConfiguration().assignment,
+    DEFAULT_RESTAURANT_CONFIGURATION.assignment,
+  maxGuests = DEFAULT_RESTAURANT_CONFIGURATION.reservation.maxGuests,
 ): number[][] {
-  const requiredTables = getTerraceRequiredTables(guestCount);
+  const requiredTables = getTerraceRequiredTables(
+    guestCount,
+    assignmentConfig,
+    maxGuests,
+  );
   const freeIds = new Set(freeTables.map((table) => table.id));
   const candidates: TCandidateMap = new Map();
 
@@ -106,7 +121,7 @@ function terraceCandidates(
     if (
       candidate.length !== requiredTables ||
       candidate.length !== new Set(candidate).size ||
-      guestCount > getPhysicalTableCapacity(candidate.length)
+      guestCount > getPhysicalTableCapacity(candidate.length, assignmentConfig)
     ) {
       return;
     }
@@ -115,7 +130,7 @@ function terraceCandidates(
     addUnique(candidates, candidate);
   };
 
-  if (guestCount <= 3) {
+  if (guestCount <= assignmentConfig.singleTableCapacity) {
     if (origin !== null) {
       add([origin]);
     } else if (guestCount === 3) {
@@ -139,12 +154,7 @@ function terraceCandidates(
       if (origin === null || origin === 1 || origin === 2) {
         if (origin !== null) {
           const originPair = origin === 2 ? [2, 1] : [1, 2];
-          for (const alternative of [
-            4,
-            ...assignmentConfig.terraceThreeTableAlternatives.filter(
-              (tableId) => tableId !== 4,
-            ),
-          ]) {
+          for (const alternative of assignmentConfig.terraceThreeTableAlternatives) {
             add([...originPair, alternative]);
           }
         }
@@ -190,12 +200,12 @@ function terraceCandidates(
       if (firstExact !== secondExact) return firstExact ? -1 : 1;
     }
 
-    const firstPairCount = TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
+    const firstPairCount = assignmentConfig.terracePairTables.reduce(
       (count, [a, b]) =>
         count + (first.includes(a) && first.includes(b) ? 1 : 0),
       0,
     );
-    const secondPairCount = TABLE_ASSIGNMENT_CONFIG.terracePairTables.reduce(
+    const secondPairCount = assignmentConfig.terracePairTables.reduce(
       (count, [a, b]) =>
         count + (second.includes(a) && second.includes(b) ? 1 : 0),
       0,
@@ -234,7 +244,7 @@ function candidateRank(
   requiredTables: number,
   guestCount: number,
   assignmentConfig: RestaurantConfiguration["assignment"] =
-    createRestaurantConfiguration().assignment,
+    DEFAULT_RESTAURANT_CONFIGURATION.assignment,
 ): number {
   if (guestCount === 3) {
     const priorityIndex =
@@ -247,7 +257,11 @@ function candidateRank(
     return priorityIndex >= 0 ? priorityIndex : 100;
   }
 
-  const preferred = preferredTerraceSequence(origin, requiredTables);
+  const preferred = preferredTerraceSequence(
+    origin,
+    requiredTables,
+    assignmentConfig,
+  );
   if (preferred && preferred.length === candidate.length) {
     if (candidate.every((tableId, index) => tableId === preferred[index])) {
       return 0;
@@ -256,12 +270,9 @@ function candidateRank(
 
   if (requiredTables === 3) {
     const originPair = origin === 2 ? [2, 1] : [1, 2];
-    const alternatives = [
-      [...originPair, 4],
-      ...assignmentConfig.terraceThreeTableAlternatives
-        .filter((tableId) => tableId !== 4)
-        .map((tableId) => [...originPair, tableId]),
-    ];
+    const alternatives = assignmentConfig.terraceThreeTableAlternatives.map(
+      (tableId) => [...originPair, tableId],
+    );
     const alternativeIndex = alternatives.findIndex((sequence) =>
       sequence.every((tableId, index) => tableId === candidate[index]),
     );
@@ -275,26 +286,40 @@ function interiorCandidates(
   freeTables: readonly RestaurantTable[],
   tableCount: number,
   origin: number | null,
+  assignmentConfig: RestaurantConfiguration["assignment"],
 ): number[][] {
-  const freeIds = [...freeTables]
-    .sort((first, second) =>
-      origin !== null && origin >= 16
-        ? second.id - first.id
-        : first.id - second.id,
-    )
-    .map((table) => table.id);
+  const reverseOrder =
+    origin !== null &&
+    assignmentConfig.interiorReverseOrderOrigins.includes(origin);
+  const configuredOrder = reverseOrder
+    ? [...assignmentConfig.interiorTableOrder].reverse()
+    : assignmentConfig.interiorTableOrder;
+  const freeIds = configuredOrder.filter((tableId) =>
+    freeTables.some((table) => table.id === tableId),
+  );
+  const orderIndex = new Map(
+    configuredOrder.map((tableId, index) => [tableId, index]),
+  );
   const candidates = combinations(freeIds, tableCount).filter(
     (candidate) => origin === null || candidate.includes(origin),
   );
 
   candidates.sort((first, second) => {
-    const firstSorted = [...first].sort((a, b) => a - b);
-    const secondSorted = [...second].sort((a, b) => a - b);
+    const firstSorted = [...first].sort(
+      (a, b) => orderIndex.get(a)! - orderIndex.get(b)!,
+    );
+    const secondSorted = [...second].sort(
+      (a, b) => orderIndex.get(a)! - orderIndex.get(b)!,
+    );
     const firstConsecutive = firstSorted.every(
-      (tableId, index) => index === 0 || tableId === firstSorted[index - 1] + 1,
+      (tableId, index) =>
+        index === 0 ||
+        orderIndex.get(tableId)! === orderIndex.get(firstSorted[index - 1])! + 1,
     );
     const secondConsecutive = secondSorted.every(
-      (tableId, index) => index === 0 || tableId === secondSorted[index - 1] + 1,
+      (tableId, index) =>
+        index === 0 ||
+        orderIndex.get(tableId)! === orderIndex.get(secondSorted[index - 1])! + 1,
     );
     if (firstConsecutive !== secondConsecutive) return firstConsecutive ? -1 : 1;
     if (origin !== null) {
@@ -318,7 +343,8 @@ function validateAssignment(
   preference: TablePreference,
   exceptional: boolean,
   occupiedChairs: number,
-  totalChairs: number = RESERVATION_CONFIG.totalChairs,
+  totalChairs: number,
+  assignmentConfig: RestaurantConfiguration["assignment"],
 ): TableAssignment | null {
   if (
     tableIds.length === 0 ||
@@ -348,10 +374,13 @@ function validateAssignment(
     zone === "interior" && !exceptional
       ? 0
       : tableIds.length === 1
-        ? Math.max(0, guestCount - 2)
-        : Math.max(0, guestCount - tableIds.length * 2);
-  if (headSeatsUsed > getHeadSeatsLimit(tableIds.length)) return null;
-  if (guestCount > getPhysicalTableCapacity(tableIds.length)) return null;
+        ? Math.max(0, guestCount - assignmentConfig.seatsPerTable)
+        : Math.max(
+            0,
+            guestCount - tableIds.length * assignmentConfig.seatsPerTable,
+          );
+  if (headSeatsUsed > getHeadSeatsLimit(tableIds.length, assignmentConfig)) return null;
+  if (guestCount > getPhysicalTableCapacity(tableIds.length, assignmentConfig)) return null;
   if (occupiedChairs + guestCount > totalChairs) return null;
 
   if (exceptional && zone !== "interior") return null;
@@ -376,17 +405,19 @@ export function getTableAssignmentResult(
   input: TableAssignmentEngineInput,
 ): TableAssignmentResult {
   const {
-    tables,
+    tables: inputTables,
     freeTableIds,
     guestCount,
     preference,
     occupiedChairs = 0,
-    allowIndoorHeadSeatsAsLastResort =
-      TABLE_ASSIGNMENT_CONFIG.allowIndoorHeadSeatsAsLastResort,
     configuration,
   } = input;
   const engineConfiguration =
-    configuration ?? createRestaurantConfiguration();
+    configuration ?? {
+      ...DEFAULT_RESTAURANT_CONFIGURATION,
+      tables: inputTables ?? DEFAULT_RESTAURANT_CONFIGURATION.tables,
+    };
+  const tables = engineConfiguration.tables;
   const assignmentConfig =
     engineConfiguration.assignment;
   const reservationConfig =
@@ -425,7 +456,7 @@ export function getTableAssignmentResult(
   if (
     !Number.isInteger(occupiedChairs) ||
     occupiedChairs < 0 ||
-    occupiedChairs > RESERVATION_CONFIG.totalChairs
+    occupiedChairs > reservationConfig.totalChairs
   ) {
     return failure("INSUFFICIENT_CHAIRS");
   }
@@ -481,6 +512,7 @@ export function getTableAssignmentResult(
       guestCount,
       origin,
       assignmentConfig,
+      reservationConfig.maxGuests,
     )[0];
     if (candidate) {
       const assignment = validateAssignment(
@@ -493,6 +525,7 @@ export function getTableAssignmentResult(
         false,
         occupiedChairs,
         reservationConfig.totalChairs,
+        assignmentConfig,
       );
       if (assignment) return { assignment, reason: null };
     }
@@ -508,6 +541,7 @@ export function getTableAssignmentResult(
       guestCount,
       null,
       assignmentConfig,
+      reservationConfig.maxGuests,
     )[0];
     if (terraceCandidate) {
       const assignment = validateAssignment(
@@ -520,12 +554,17 @@ export function getTableAssignmentResult(
         false,
         occupiedChairs,
         reservationConfig.totalChairs,
+        assignmentConfig,
       );
       if (assignment) return { assignment, reason: null };
     }
   }
 
-  const conventionalRequired = getInteriorRequiredTables(guestCount);
+  const conventionalRequired = getInteriorRequiredTables(
+    guestCount,
+    assignmentConfig,
+    reservationConfig.maxGuests,
+  );
   const freeInterior = tables.filter(
     (table) => table.zone === "interior" && free.has(table.id),
   );
@@ -536,6 +575,7 @@ export function getTableAssignmentResult(
       preference.kind === "specific" && selected?.zone === "interior"
         ? origin
         : null,
+      assignmentConfig,
     );
     for (const candidate of candidates) {
       const assignment = validateAssignment(
@@ -548,6 +588,7 @@ export function getTableAssignmentResult(
         false,
         occupiedChairs,
         reservationConfig.totalChairs,
+        assignmentConfig,
       );
       if (assignment) return { assignment, reason: null };
     }
@@ -565,6 +606,7 @@ export function getTableAssignmentResult(
       guestCount,
       null,
       assignmentConfig,
+      reservationConfig.maxGuests,
     )[0];
     if (terraceCandidate) {
       return failure("INDOOR_EXCEPTION_NOT_ALLOWED");
@@ -573,7 +615,6 @@ export function getTableAssignmentResult(
 
   if (
     reservationConfig.allowIndoorHeadSeatsAsLastResort &&
-    allowIndoorHeadSeatsAsLastResort &&
     conventionalRequired > 1
   ) {
     for (
@@ -581,11 +622,12 @@ export function getTableAssignmentResult(
       tableCount < conventionalRequired;
       tableCount += 1
     ) {
-      const headSeatsUsed = guestCount - tableCount * 2;
+      const headSeatsUsed =
+        guestCount - tableCount * assignmentConfig.seatsPerTable;
       if (
         headSeatsUsed < 1 ||
-        headSeatsUsed > getHeadSeatsLimit(tableCount) ||
-        guestCount > getPhysicalTableCapacity(tableCount)
+        headSeatsUsed > getHeadSeatsLimit(tableCount, assignmentConfig) ||
+        guestCount > getPhysicalTableCapacity(tableCount, assignmentConfig)
       ) {
         continue;
       }
@@ -597,6 +639,7 @@ export function getTableAssignmentResult(
         preference.kind === "specific" && selected?.zone === "interior"
           ? origin
           : null,
+        assignmentConfig,
       );
       for (const candidate of candidates) {
         const assignment = validateAssignment(
@@ -609,6 +652,7 @@ export function getTableAssignmentResult(
           true,
           occupiedChairs,
           reservationConfig.totalChairs,
+          assignmentConfig,
         );
         if (assignment) return { assignment, reason: null };
       }

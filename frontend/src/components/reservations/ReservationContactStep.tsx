@@ -10,6 +10,7 @@ import styles from "./ReservationSteps.module.css";
 
 type ReservationContactStepProps = {
   draft: ReservationDraft;
+  timeZone: string;
   errors: ReservationFormErrors;
   disabled: boolean;
   isSubmitting: boolean;
@@ -21,6 +22,7 @@ type ReservationContactStepProps = {
 
 export default function ReservationContactStep({
   draft,
+  timeZone,
   errors,
   disabled,
   isSubmitting,
@@ -44,7 +46,7 @@ export default function ReservationContactStep({
         </div>
         <div className={styles.summaryItem}>
           <dt>Fecha</dt>
-          <dd>{draft.date ? formatReservationDate(draft.date) : "—"}</dd>
+          <dd>{draft.date ? formatReservationDate(draft.date, timeZone) : "—"}</dd>
         </div>
         <div className={styles.summaryItem}>
           <dt>Hora</dt>
