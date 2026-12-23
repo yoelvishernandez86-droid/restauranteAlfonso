@@ -2,6 +2,7 @@ import { getMockReservations } from "../mocks/reservations.ts";
 import {
   DEFAULT_RESTAURANT_CONFIGURATION,
   getPhysicalTableCapacity,
+  validateRestaurantConfiguration,
 } from "./reservationConfig.ts";
 import type { RestaurantConfiguration } from "./reservationConfig.ts";
 import type {
@@ -56,6 +57,13 @@ const RESERVATION_ZONES: readonly ReservationZone[] = ["terraza", "interior"];
 export function createReservationService(
   configuration: import("./reservationConfig").RestaurantConfiguration,
 ) {
+  const configurationErrors = validateRestaurantConfiguration(configuration);
+  if (configurationErrors.length > 0) {
+    throw new RangeError(
+      `Configuración del restaurante no válida: ${configurationErrors.join(", ")}`,
+    );
+  }
+
   return {
     getAvailableTables: (
       date: string,
@@ -107,11 +115,23 @@ export function createReservationService(
     reconcileReservationDraft: (
       draft: ReservationDraft,
       reference = new Date(),
-    ) => reconcileReservationDraft(draft, reference, configuration),
+      reservations?: readonly MockReservation[],
+    ) => reconcileReservationDraft(
+      draft,
+      reference,
+      configuration,
+      reservations,
+    ),
     submitMockReservation: (
       draft: ReservationDraft,
       reference = new Date(),
-    ) => submitMockReservation(draft, reference, configuration),
+      reservations?: readonly MockReservation[],
+    ) => submitMockReservation(
+      draft,
+      reference,
+      configuration,
+      reservations,
+    ),
   };
 }
 
@@ -253,17 +273,29 @@ function overlaps(
   return firstStart < secondEnd && secondStart < firstEnd;
 }
 
+function getArrivalSlotBounds(
+  start: number,
+  configuration: RestaurantConfiguration["reservation"],
+): { start: number; end: number } {
+  const openingTime = toMinutes(configuration.openingTime);
+  const slotStart =
+    openingTime +
+    Math.floor((start - openingTime) / configuration.slotMinutes) *
+      configuration.slotMinutes;
+  return { start: slotStart, end: slotStart + configuration.slotMinutes };
+}
+
 function isGloballyAvailable(
   start: number,
   guestCount: number,
   context: AvailabilityContext,
   reservationConfiguration: RestaurantConfiguration["reservation"],
 ): boolean {
-  const slotMinutes = reservationConfiguration.slotMinutes;
   const durationMinutes = reservationConfiguration.durationMinutes;
-  const slotStart =
-    Math.floor(start / slotMinutes) * slotMinutes;
-  const slotEnd = slotStart + slotMinutes;
+  const { start: slotStart, end: slotEnd } = getArrivalSlotBounds(
+    start,
+    reservationConfiguration,
+  );
   const arrivalsInSlot = context.reservations.filter(
     ({ start: reservationStart }) =>
       reservationStart >= slotStart && reservationStart < slotEnd,
@@ -322,10 +354,10 @@ function getGlobalAvailabilityReason(
   context: AvailabilityContext,
   reservationConfiguration: RestaurantConfiguration["reservation"],
 ): "SLOT_FULL" | "INSUFFICIENT_CHAIRS" | null {
-  const slotMinutes = reservationConfiguration.slotMinutes;
-  const slotStart =
-    Math.floor(start / slotMinutes) * slotMinutes;
-  const slotEnd = slotStart + slotMinutes;
+  const { start: slotStart, end: slotEnd } = getArrivalSlotBounds(
+    start,
+    reservationConfiguration,
+  );
   const arrivalsInSlot = context.reservations.filter(
     ({ start: reservationStart }) =>
       reservationStart >= slotStart && reservationStart < slotEnd,
@@ -695,6 +727,7 @@ export function reconcileReservationDraft(
   draft: ReservationDraft,
   reference = new Date(),
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
+  reservations?: readonly MockReservation[],
 ): ReservationDraft {
   if (!draft.date || !draft.guestCount) {
     return { ...draft, time: null, tablePreference: null };
@@ -705,6 +738,7 @@ export function reconcileReservationDraft(
     getAvailableTimeSlots(draft.date, draft.guestCount, {
       reference,
       configuration,
+      reservations,
     }).some(
       (slot) => slot.time === draft.time && slot.status !== "unavailable",
     );
@@ -722,7 +756,7 @@ export function reconcileReservationDraft(
     draft.time,
     draft.guestCount,
     draft.tablePreference,
-    { reference, configuration },
+    { reference, configuration, reservations },
   );
 
   return assignment.assignment
@@ -734,6 +768,7 @@ export async function submitMockReservation(
   draft: ReservationDraft,
   reference = new Date(),
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
+  reservations?: readonly MockReservation[],
 ): Promise<ReservationConfirmation> {
   if (
     !draft.guestCount ||
@@ -759,7 +794,7 @@ export async function submitMockReservation(
     draft.time,
     draft.guestCount,
     draft.tablePreference,
-    { reference, configuration },
+    { reference, configuration, reservations },
   );
   if (!assignmentResult.assignment) {
     throw new Error("La disponibilidad ha cambiado. Elige otra hora o mesa.");

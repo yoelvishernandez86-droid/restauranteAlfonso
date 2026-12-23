@@ -115,13 +115,33 @@ function terraceCandidates(
     maxGuests,
   );
   const freeIds = new Set(freeTables.map((table) => table.id));
+  const tablesById = new Map(freeTables.map((table) => [table.id, table]));
   const candidates: TCandidateMap = new Map();
+
+  const candidateHasCapacity = (candidate: readonly number[]) => {
+    const normalSeats = candidate.reduce(
+      (total, tableId) =>
+        total +
+        Math.min(
+          tablesById.get(tableId)?.normalChairCount ?? 0,
+          assignmentConfig.seatsPerTable,
+        ),
+      0,
+    );
+    const headSeats = Math.max(0, guestCount - normalSeats);
+    return (
+      guestCount <= getPhysicalTableCapacity(candidate.length, assignmentConfig) &&
+      guestCount <=
+        normalSeats + getHeadSeatsLimit(candidate.length, assignmentConfig) &&
+      headSeats <= getHeadSeatsLimit(candidate.length, assignmentConfig)
+    );
+  };
 
   const add = (candidate: readonly number[]) => {
     if (
       candidate.length !== requiredTables ||
       candidate.length !== new Set(candidate).size ||
-      guestCount > getPhysicalTableCapacity(candidate.length, assignmentConfig)
+      !candidateHasCapacity(candidate)
     ) {
       return;
     }
@@ -227,6 +247,44 @@ function terraceCandidates(
     if (firstSpan !== secondSpan) return firstSpan - secondSpan;
     return compareTableIds(first, second);
   });
+
+  if (ranked.length > 0) return ranked;
+
+  for (
+    let tableCount = requiredTables + 1;
+    tableCount <= freeTables.length;
+    tableCount += 1
+  ) {
+    const expanded = combinations(
+      freeTables.map((table) => table.id),
+      tableCount,
+    ).filter(
+      (candidate) =>
+        (origin === null || candidate.includes(origin)) &&
+        candidateHasCapacity(candidate),
+    );
+    if (expanded.length > 0) {
+      expanded.sort(
+        (first, second) =>
+          candidateRank(
+            first,
+            origin,
+            tableCount,
+            guestCount,
+            assignmentConfig,
+          ) -
+            candidateRank(
+              second,
+              origin,
+              tableCount,
+              guestCount,
+              assignmentConfig,
+            ) ||
+          compareTableIds(first, second),
+      );
+      return expanded;
+    }
+  }
 
   return ranked;
 }
@@ -370,17 +428,25 @@ function validateAssignment(
     if (selected?.zone !== zone) return null;
   }
 
+  const normalSeatCount = assignedTables.reduce(
+    (total, table) =>
+      total +
+      Math.min(table?.normalChairCount ?? 0, assignmentConfig.seatsPerTable),
+    0,
+  );
+  if (zone === "interior" && !exceptional && guestCount > normalSeatCount) {
+    return null;
+  }
   const headSeatsUsed =
     zone === "interior" && !exceptional
       ? 0
-      : tableIds.length === 1
-        ? Math.max(0, guestCount - assignmentConfig.seatsPerTable)
-        : Math.max(
-            0,
-            guestCount - tableIds.length * assignmentConfig.seatsPerTable,
-          );
+      : Math.max(0, guestCount - normalSeatCount);
   if (headSeatsUsed > getHeadSeatsLimit(tableIds.length, assignmentConfig)) return null;
   if (guestCount > getPhysicalTableCapacity(tableIds.length, assignmentConfig)) return null;
+  if (
+    guestCount >
+    normalSeatCount + getHeadSeatsLimit(tableIds.length, assignmentConfig)
+  ) return null;
   if (occupiedChairs + guestCount > totalChairs) return null;
 
   if (exceptional && zone !== "interior") return null;

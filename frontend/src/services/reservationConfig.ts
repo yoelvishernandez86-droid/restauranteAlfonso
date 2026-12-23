@@ -425,5 +425,38 @@ export function validateRestaurantConfiguration(
   ) {
     errors.push("assignmentCapacity");
   }
+  const maximumZoneCapacity = (zone: ReservationZone) => {
+    const zoneTables = tables.filter((table) => table.zone === zone);
+    if (zoneTables.length === 0) return 0;
+    const normalSeats = zoneTables.reduce(
+      (total, table) =>
+        total + Math.min(table.normalChairCount, assignment.seatsPerTable),
+      0,
+    );
+    const headSeats =
+      zone === "interior" && !reservation.allowIndoorHeadSeatsAsLastResort
+        ? 0
+        : zoneTables.length === 1
+          ? assignment.singleTableHeadSeats
+          : assignment.groupHeadSeats;
+    const configuredCapacity =
+      zoneTables.length === 1
+        ? assignment.singleTableCapacity
+        : zoneTables.length * assignment.seatsPerTable +
+          assignment.groupHeadSeats;
+    return Math.min(normalSeats + headSeats, configuredCapacity);
+  };
+  if (
+    reservation.maxGuests >
+    Math.min(
+      reservation.totalChairs,
+      Math.max(
+        maximumZoneCapacity("terraza"),
+        maximumZoneCapacity("interior"),
+      ),
+    )
+  ) {
+    errors.push("maxGuestsExceedsPhysicalCapacity");
+  }
   return errors;
 }

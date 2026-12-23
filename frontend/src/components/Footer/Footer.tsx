@@ -1,4 +1,5 @@
 import Logo from "../Logo/Logo";
+import type { RestaurantConfiguration } from "../../services/reservationConfig.ts";
 import styles from "./Footer.module.css";
 
 const address =
@@ -6,7 +7,11 @@ const address =
 
 const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
-export default function Footer() {
+export default function Footer({
+  configuration,
+}: {
+  configuration: RestaurantConfiguration;
+}) {
   return (
     <footer className={styles.footer}>
       <div className={`container ${styles.content}`}>
@@ -18,7 +23,10 @@ export default function Footer() {
         <div className={styles.details}>
           <div>
             <h2>Horario</h2>
-            <p>12:00-22:00</p>
+            <p>
+              {configuration.reservation.openingTime}-
+              {configuration.reservation.closingTime}
+            </p>
           </div>
 
           <div>
