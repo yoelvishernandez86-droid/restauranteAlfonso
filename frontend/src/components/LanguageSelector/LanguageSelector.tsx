@@ -1,3 +1,4 @@
+/** Selector de idioma sincronizado con la instancia de i18next. */
 import { useTranslation } from "react-i18next";
 import { Globe, ChevronDown } from "lucide-react";
 
@@ -10,6 +11,9 @@ const languages = [
   { code: "fr", name: "Français" },
 ];
 
+/**
+ * Presenta los idiomas disponibles y solicita a i18next el cambio seleccionado.
+ */
 function LanguageSelector() {
   const { t, i18n } = useTranslation();
 

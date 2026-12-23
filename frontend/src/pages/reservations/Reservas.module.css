@@ -1,8 +1,12 @@
+/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+
+/* Contenedor principal de la página. */
 .page {
   min-height: calc(100dvh - var(--header-height));
   padding-block: var(--space-3) var(--space-6);
 }
 
+/* Contenido y distribución general. */
 .content {
   display: grid;
   width: 100%;
@@ -11,6 +15,7 @@
   margin-inline: auto;
 }
 
+/* Introducción y encabezado. */
 .intro {
   display: grid;
   gap: var(--space-3);
@@ -47,10 +52,12 @@
   transform: rotate(180deg);
 }
 
+/* Panel activo del asistente. */
 .stepPanel {
   min-width: 0;
 }
 
+/* Contenido y fases de transición del asistente. */
 .stepBody {
   display: grid;
   gap: var(--space-3);
@@ -64,6 +71,7 @@
   animation: step-enter 250ms ease-out both;
 }
 
+/* Encabezado y navegación hacia atrás. */
 .stepHeader {
   display: flex;
   align-items: center;
@@ -100,6 +108,7 @@
   opacity: 0.6;
 }
 
+/* Confirmación final de la reserva. */
 .confirmation {
   display: grid;
   gap: var(--space-2);
@@ -130,6 +139,7 @@
   color: var(--color-background);
 }
 
+/* Animaciones de entrada y salida del paso. */
 @keyframes step-exit {
   to {
     opacity: 0;
@@ -149,6 +159,7 @@
   }
 }
 
+/* Adaptaciones responsivas y preferencias de movimiento. */
 @media (max-width: 768px) {
   .page {
     padding-block: var(--space-2) var(--space-4);

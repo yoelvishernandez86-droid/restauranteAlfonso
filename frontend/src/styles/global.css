@@ -1,3 +1,4 @@
+/* Reglas globales y ensamblaje de estilos base del frontend. */
 @import "./variables.css";
 @import "./reset.css";
 @import "./typography.css";
@@ -10,6 +11,7 @@ html {
   text-size-adjust: 100%;
 }
 
+/* Fondo, contenido raíz y selección */
 body {
   background-color: var(--color-background);
   color: var(--color-text);
@@ -22,6 +24,7 @@ body {
   min-height: 100dvh;
 }
 
+/* Indicadores de foco y movimiento reducido */
 ::selection {
   background-color: var(--color-primary);
   color: var(--color-background);

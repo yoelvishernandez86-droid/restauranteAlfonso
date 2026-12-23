@@ -39,8 +39,31 @@ La aplicación de producción se genera en `frontend/dist`.
   idiomas.
 - `frontend/src/styles`: estilos globales, tipografía, variables y utilidades.
 - `frontend/src/assets`: imágenes, ilustraciones y otros recursos visuales.
-- `backend`: estructura inicial para Django; la configuración, dependencias y
-  aplicaciones todavía no están implementadas.
+- `backend`: estructura inicial para Django organizada en `config`, `core` y
+  `apps`. Sus módulos Python contienen sólo documentación; aún no implementan
+  ajustes, rutas, permisos, utilidades, validadores, modelos ni endpoints.
 
 Las rutas de frontend implementadas actualmente son `/`, `/carta` y
 `/reservas`.
+
+## Configuración y contratos
+
+- `frontend/tsconfig.json` es el proyecto solución de TypeScript y enlaza las
+  configuraciones específicas del navegador, Node/Vite y pruebas.
+- `frontend/tsconfig.app.json` mantiene los tipos del navegador separados de
+  `frontend/tsconfig.node.json` y `frontend/tsconfig.tests.json`, que habilitan
+  tipos Node sólo para sus respectivos contextos.
+- `frontend/package.json` declara scripts y dependencias del cliente; el test
+  runner de Node se ejecuta con el runtime nativo y no requiere framework
+  adicional.
+- Los manifiestos JSON de idiomas contienen traducciones, mientras que los
+  escenarios JSON de reservas se describen y verifican desde
+  `frontend/tests/reservation.service.test.ts`, porque JSON estricto no admite
+  comentarios.
+- `backend/requirements/` reserva archivos por entorno para dependencias, pero
+  actualmente están vacíos; los módulos de settings también son marcadores.
+
+Los manifiestos JSON estrictos, las dependencias, los recursos visuales y los
+artefactos compilados no llevan comentarios inline: su propósito se documenta
+aquí y en los módulos que los consumen. Los `tsconfig*.json` usan JSONC, por lo
+que explican en el propio archivo la separación de entornos.

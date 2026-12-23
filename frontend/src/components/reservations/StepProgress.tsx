@@ -1,11 +1,19 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import styles from "./StepProgress.module.css";
 
+/**
+ * Describe el tipo o contrato StepProgressProps utilizado por el frontend.
+ */
 type StepProgressProps = {
   currentStep: number;
 };
 
 const TOTAL_STEPS = 5;
 
+/**
+ * Ejecuta la lógica de StepProgress en el flujo del frontend.
+ */
 export default function StepProgress({ currentStep }: StepProgressProps) {
   return (
     <div

@@ -1,3 +1,4 @@
+/** Sección dedicada a las hamburguesas inspiradas en las islas canarias. */
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 
@@ -8,6 +9,7 @@ import mobilePhoto from "../../../../assets/islas/hamburguesas-mobile.png";
 
 import styles from "./Islas.module.css";
 
+/** Presenta texto, imagen adaptativa y la acción para descubrir la propuesta. */
 export default function Islas() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

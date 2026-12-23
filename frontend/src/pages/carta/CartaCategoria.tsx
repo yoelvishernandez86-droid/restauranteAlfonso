@@ -1,10 +1,13 @@
+/** Presentación accesible de una categoría de platos de la carta. */
 import styles from "./Carta.module.css";
 import type { CategoriaCarta } from "./carta.types";
 
+/** Categoría que se mostrará, incluidos platos y recursos gráficos opcionales. */
 type CartaCategoriaProps = {
   categoria: CategoriaCarta;
 };
 
+/** Muestra los platos y, cuando existen, las imágenes de la categoría recibida. */
 export default function CartaCategoria({
   categoria,
 }: CartaCategoriaProps) {

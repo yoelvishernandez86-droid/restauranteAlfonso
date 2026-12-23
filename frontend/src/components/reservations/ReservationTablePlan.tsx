@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type {
   ReservationZone,
   TableAvailability,
@@ -5,6 +7,9 @@ import type {
 import { useEffect, useState } from "react";
 import styles from "./ReservationTablePlan.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationTablePlanProps utilizado por el frontend.
+ */
 type ReservationTablePlanProps = {
   tables: TableAvailability[];
   selectedTableId: number | null;
@@ -17,6 +22,9 @@ const ZONES: { id: ReservationZone; label: string }[] = [
   { id: "terraza", label: "Terraza" },
 ];
 
+/**
+ * Ejecuta la lógica de ReservationTablePlan en el flujo del frontend.
+ */
 export default function ReservationTablePlan({
   tables,
   selectedTableId,

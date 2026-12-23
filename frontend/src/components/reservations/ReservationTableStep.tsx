@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type {
   TableAvailability,
   TablePreference,
@@ -5,6 +7,9 @@ import type {
 import ReservationTablePlan from "./ReservationTablePlan";
 import styles from "./ReservationSteps.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationTableStepProps utilizado por el frontend.
+ */
 type ReservationTableStepProps = {
   tables: TableAvailability[];
   preference: TablePreference | null;
@@ -14,6 +19,9 @@ type ReservationTableStepProps = {
   onChangeTime: () => void;
 };
 
+/**
+ * Ejecuta la lógica de ReservationTableStep en el flujo del frontend.
+ */
 export default function ReservationTableStep({
   tables,
   preference,

@@ -1,3 +1,4 @@
+/* Estilos compartidos para botones de acción y enlaces con apariencia de botón. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -26,7 +27,7 @@
     border-color var(--transition-normal);
 }
 
-/* PRIMARY */
+/* Variante principal y su estado de interacción. */
 
 .primary {
   background-color: var(--color-primary);
@@ -37,7 +38,7 @@
   background-color: var(--color-primary-hover);
 }
 
-/* SECONDARY */
+/* Variante secundaria y su estado de interacción. */
 
 .secondary {
   background-color: transparent;
@@ -50,7 +51,7 @@
   color: var(--color-background);
 }
 
-/* DISABLED */
+/* Estado no disponible y ajuste de tamaño en pantallas pequeñas. */
 
 .button:disabled {
   background-color: var(--color-surface);

@@ -1,8 +1,13 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { DEFAULT_RESTAURANT_CONFIGURATION } from "../services/reservationConfig.ts";
 import { isValidReservationDateKey } from "./reservationValidation.ts";
 
 export { isValidReservationDateKey };
 
+/**
+ * Describe el tipo o contrato DateTimeParts utilizado por el frontend.
+ */
 type DateTimeParts = {
   year: number;
   month: number;
@@ -11,6 +16,9 @@ type DateTimeParts = {
   minute: number;
 };
 
+/**
+ * Ejecuta la lógica de getDateTimeParts( en el flujo del frontend.
+ */
 function getDateTimeParts(
   date: Date,
   timeZone: string,
@@ -37,6 +45,9 @@ function getDateTimeParts(
   };
 }
 
+/**
+ * Ejecuta la lógica de getCanaryDateKey en el flujo del frontend.
+ */
 export function getCanaryDateKey(
   reference = new Date(),
   timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,
@@ -45,6 +56,9 @@ export function getCanaryDateKey(
   return formatDateKey(year, month, day);
 }
 
+/**
+ * Ejecuta la lógica de getCanaryMinuteOfDay en el flujo del frontend.
+ */
 export function getCanaryMinuteOfDay(
   reference = new Date(),
   timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,
@@ -53,6 +67,9 @@ export function getCanaryMinuteOfDay(
   return hour * 60 + minute;
 }
 
+/**
+ * Ejecuta la lógica de getZonedDateTimeTimestamp en el flujo del frontend.
+ */
 export function getZonedDateTimeTimestamp(
   dateKey: string,
   time: string,
@@ -103,10 +120,16 @@ export function getZonedDateTimeTimestamp(
   return matchingInstants.length === 1 ? matchingInstants[0] : null;
 }
 
+/**
+ * Ejecuta la lógica de formatDateKey en el flujo del frontend.
+ */
 export function formatDateKey(year: number, month: number, day: number): string {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
+/**
+ * Ejecuta la lógica de addCalendarDays en el flujo del frontend.
+ */
 export function addCalendarDays(dateKey: string, days: number): string {
   if (!isValidReservationDateKey(dateKey)) {
     throw new RangeError(`Fecha de reserva no válida: ${dateKey}`);
@@ -121,6 +144,9 @@ export function addCalendarDays(dateKey: string, days: number): string {
   );
 }
 
+/**
+ * Ejecuta la lógica de addCalendarMonths en el flujo del frontend.
+ */
 export function addCalendarMonths(
   year: number,
   month: number,
@@ -131,6 +157,9 @@ export function addCalendarMonths(
   return { year: date.getUTCFullYear(), month: date.getUTCMonth() };
 }
 
+/**
+ * Ejecuta la lógica de isDateBeforeToday en el flujo del frontend.
+ */
 export function isDateBeforeToday(
   dateKey: string,
   today = getCanaryDateKey(),
@@ -141,6 +170,9 @@ export function isDateBeforeToday(
   return dateKey < today;
 }
 
+/**
+ * Ejecuta la lógica de getDateDifferenceInDays en el flujo del frontend.
+ */
 export function getDateDifferenceInDays(start: string, end: string): number {
   const [startYear, startMonth, startDay] = start.split("-").map(Number);
   const [endYear, endMonth, endDay] = end.split("-").map(Number);
@@ -150,6 +182,9 @@ export function getDateDifferenceInDays(start: string, end: string): number {
   return Math.round((endTime - startTime) / 86_400_000);
 }
 
+/**
+ * Ejecuta la lógica de formatReservationDate en el flujo del frontend.
+ */
 export function formatReservationDate(
   dateKey: string,
   timeZone = DEFAULT_RESTAURANT_CONFIGURATION.reservation.timeZone,

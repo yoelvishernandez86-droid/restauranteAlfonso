@@ -1,3 +1,6 @@
+// Tipado de las pruebas y módulos de dominio ejecutados desde Node.js.
+// Hereda opciones del cliente, pero reemplaza los tipos globales por Node
+// y limita la inclusión a los archivos utilizados por el test runner.
 {
   "extends": "./tsconfig.app.json",
   "compilerOptions": {

@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useState } from "react";
 
 import {
@@ -7,6 +9,9 @@ import {
 } from "../../utils/reservationDate";
 import styles from "./ReservationCalendar.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationCalendarProps utilizado por el frontend.
+ */
 type ReservationCalendarProps = {
   today: string;
   timeZone: string;
@@ -17,11 +22,17 @@ type ReservationCalendarProps = {
 
 const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 
+/**
+ * Ejecuta la lógica de getInitialMonth( en el flujo del frontend.
+ */
 function getInitialMonth(dateKey: string) {
   const [year, month] = dateKey.split("-").map(Number);
   return { year, month: month - 1 };
 }
 
+/**
+ * Ejecuta la lógica de ReservationCalendar en el flujo del frontend.
+ */
 export default function ReservationCalendar({
   today,
   timeZone,
@@ -46,6 +57,9 @@ export default function ReservationCalendar({
     timeZone: "UTC",
   }).format(new Date(Date.UTC(month.year, month.month, 1, 12)));
 
+  /**
+   * Ejecuta la lógica de changeMonth( en el flujo del frontend.
+   */
   function changeMonth(offset: number) {
     setMonth((current) =>
       addCalendarMonths(current.year, current.month, offset),

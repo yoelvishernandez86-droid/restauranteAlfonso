@@ -1,3 +1,5 @@
+/* Clases de estructura reutilizables para contenedores y secciones. */
+/* Ancho de contenido y espaciado */
 .container {
   width: 100%;
   max-width: var(--container-width);

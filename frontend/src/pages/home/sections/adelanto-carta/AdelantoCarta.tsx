@@ -1,3 +1,4 @@
+/** Sección promocional que enlaza a la carta completa. */
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
@@ -6,6 +7,7 @@ import parrillada from "../../../../assets/parrillada-pescado.png";
 import buttonStyles from "../../../../components/Button/Button.module.css";
 import styles from "./AdelantoCarta.module.css";
 
+/** Presenta una cita, un enlace a la carta y una fotografía gastronómica. */
 export default function AdelantoCarta() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

@@ -1,3 +1,5 @@
+/* Composición visual de bebidas y secuencia animada de imágenes. */
+/* Escena, fotogramas y contenido */
 .section {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
@@ -74,6 +76,7 @@
 }
 
 @media (max-width: 1024px) {
+  /* Presentación apilada en tabletas y móviles */
   .section {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
@@ -128,6 +131,7 @@
   }
 }
 
+/* Secuencia de fotogramas y entrada del contenido */
 @media (prefers-reduced-motion: no-preference) {
   .section[data-visible="false"] .frame,
   .section[data-visible="false"] .title,

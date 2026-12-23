@@ -1,8 +1,10 @@
+/** Navegación principal con destinos del sitio y etiquetas traducidas. */
 import { NavLink } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 import styles from "./Navbar.module.css";
 
+/** Acción opcional que se ejecuta al elegir un destino. */
 type NavbarProps = {
   onNavigate?: () => void;
 };
@@ -14,6 +16,7 @@ const navLinks = [
   { label: "nav.contact", path: "/contacto" },
 ];
 
+/** Muestra los destinos y marca el enlace correspondiente a la ruta activa. */
 function Navbar({ onNavigate }: NavbarProps) {
   const { t } = useTranslation();
 

@@ -1,9 +1,11 @@
+/** Sección editorial que presenta el ambiente del restaurante. */
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 
 import ambientePhoto from "../../../../assets/ambiente-local.png";
 import styles from "./Ambiente.module.css";
 
+/** Revela la imagen y el texto al entrar en el área visible de la página. */
 export default function Ambiente() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

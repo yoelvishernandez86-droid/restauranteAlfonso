@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { getMockReservations } from "../mocks/reservations.ts";
 import {
   DEFAULT_RESTAURANT_CONFIGURATION,
@@ -33,6 +35,9 @@ import {
   getEffectiveLatestStart,
 } from "../utils/reservationValidation.ts";
 
+/**
+ * Describe el tipo o contrato ReservationInterval utilizado por el frontend.
+ */
 type ReservationInterval = {
   reservation: MockReservation;
   start: number;
@@ -40,6 +45,9 @@ type ReservationInterval = {
   arrivalMinute: number;
 };
 
+/**
+ * Describe el tipo o contrato AvailabilityContext utilizado por el frontend.
+ */
 type AvailabilityContext = {
   date: string;
   reference: Date;
@@ -47,6 +55,9 @@ type AvailabilityContext = {
   reservationsByTable: Map<number, ReservationInterval[]>;
 };
 
+/**
+ * Describe el tipo o contrato AvailabilitySnapshot utilizado por el frontend.
+ */
 type AvailabilitySnapshot = {
   tables: TableAvailability[];
   freeTablesByZone: Map<ReservationZone, RestaurantTable[]>;
@@ -55,6 +66,9 @@ type AvailabilitySnapshot = {
 
 const RESERVATION_ZONES: readonly ReservationZone[] = ["terraza", "interior"];
 
+/**
+ * Ejecuta la lógica de createReservationService en el flujo del frontend.
+ */
 export function createReservationService(
   configuration: import("./reservationConfig").RestaurantConfiguration,
 ) {
@@ -136,6 +150,9 @@ export function createReservationService(
   };
 }
 
+/**
+ * Ejecuta la lógica de isValidReservationTime en el flujo del frontend.
+ */
 export function isValidReservationTime(
   time: string,
   configuration?: import("./reservationConfig").RestaurantConfiguration,
@@ -146,6 +163,9 @@ export function isValidReservationTime(
   );
 }
 
+/**
+ * Ejecuta la lógica de toMinutes( en el flujo del frontend.
+ */
 function toMinutes(time: string): number {
   const parsed = parseReservationTime(time);
   if (!parsed.valid) {
@@ -154,12 +174,18 @@ function toMinutes(time: string): number {
   return parsed.minuteOfDay;
 }
 
+/**
+ * Ejecuta la lógica de formatTime( en el flujo del frontend.
+ */
 function formatTime(minutes: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(
     minutes % 60,
   ).padStart(2, "0")}`;
 }
 
+/**
+ * Ejecuta la lógica de getRequiredTableCount( en el flujo del frontend.
+ */
 function getRequiredTableCount(
   guestCount: number,
   configuration: RestaurantConfiguration,
@@ -182,6 +208,9 @@ function getRequiredTableCount(
   );
 }
 
+/**
+ * Ejecuta la lógica de getTableCapacity en el flujo del frontend.
+ */
 export function getTableCapacity(
   tableCount: number,
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
@@ -200,6 +229,9 @@ export function getTableCapacity(
   return getPhysicalTableCapacity(tableCount, configuration.assignment);
 }
 
+/**
+ * Ejecuta la lógica de getBookings( en el flujo del frontend.
+ */
 function getBookings(
   date: string,
   { reference = new Date(), reservations }: AvailabilityOptions,
@@ -209,6 +241,9 @@ function getBookings(
     getMockReservations(date, reference, configuration.reservation.timeZone);
 }
 
+/**
+ * Ejecuta la lógica de createAvailabilityContext( en el flujo del frontend.
+ */
 function createAvailabilityContext(
   date: string,
   reservations: readonly MockReservation[],
@@ -253,6 +288,9 @@ function createAvailabilityContext(
   };
 }
 
+/**
+ * Ejecuta la lógica de hasTimePassed( en el flujo del frontend.
+ */
 function hasTimePassed(
   date: string,
   time: string,
@@ -275,6 +313,9 @@ function hasTimePassed(
       configuration.minimumAdvanceMinutes * 60_000;
 }
 
+/**
+ * Ejecuta la lógica de overlaps( en el flujo del frontend.
+ */
 function overlaps(
   firstStart: number,
   firstEnd: number,
@@ -284,6 +325,9 @@ function overlaps(
   return firstStart < secondEnd && secondStart < firstEnd;
 }
 
+/**
+ * Ejecuta la lógica de getArrivalSlotBounds( en el flujo del frontend.
+ */
 function getArrivalSlotBounds(
   arrivalMinute: number,
   configuration: RestaurantConfiguration["reservation"],
@@ -296,6 +340,9 @@ function getArrivalSlotBounds(
   return { start: slotStart, end: slotStart + configuration.slotMinutes };
 }
 
+/**
+ * Ejecuta la lógica de isGloballyAvailable( en el flujo del frontend.
+ */
 function isGloballyAvailable(
   start: number,
   arrivalMinute: number,
@@ -359,6 +406,9 @@ function isGloballyAvailable(
   return true;
 }
 
+/**
+ * Ejecuta la lógica de getGlobalAvailabilityReason( en el flujo del frontend.
+ */
 function getGlobalAvailabilityReason(
   start: number,
   arrivalMinute: number,
@@ -393,6 +443,9 @@ function getGlobalAvailabilityReason(
   return null;
 }
 
+/**
+ * Ejecuta la lógica de getAvailabilitySnapshot( en el flujo del frontend.
+ */
 function getAvailabilitySnapshot(
   time: string,
   guestCount: number,
@@ -456,6 +509,9 @@ function getAvailabilitySnapshot(
   };
 }
 
+/**
+ * Ejecuta la lógica de getTableAssignmentFromSnapshot( en el flujo del frontend.
+ */
 function getTableAssignmentFromSnapshot(
   snapshot: AvailabilitySnapshot,
   guestCount: number,
@@ -475,6 +531,9 @@ function getTableAssignmentFromSnapshot(
   }).assignment;
 }
 
+/**
+ * Ejecuta la lógica de getAvailableTables en el flujo del frontend.
+ */
 export function getAvailableTables(
   date: string,
   time: string,
@@ -520,6 +579,9 @@ export function getAvailableTables(
   });
 }
 
+/**
+ * Ejecuta la lógica de getReservationAvailability en el flujo del frontend.
+ */
 export function getReservationAvailability(
   date: string,
   time: string,
@@ -605,6 +667,9 @@ export function getReservationAvailability(
   };
 }
 
+/**
+ * Ejecuta la lógica de getTableAssignment en el flujo del frontend.
+ */
 export function getTableAssignment(
   date: string,
   time: string,
@@ -643,6 +708,9 @@ export function getTableAssignment(
   );
 }
 
+/**
+ * Ejecuta la lógica de getTableAssignmentResult en el flujo del frontend.
+ */
 export function getTableAssignmentResult(
   date: string,
   time: string,
@@ -706,6 +774,9 @@ export function getTableAssignmentResult(
   });
 }
 
+/**
+ * Ejecuta la lógica de getAvailableTimeSlots en el flujo del frontend.
+ */
 export function getAvailableTimeSlots(
   date: string,
   guestCount: number,
@@ -763,6 +834,9 @@ export function getAvailableTimeSlots(
   );
 }
 
+/**
+ * Ejecuta la lógica de reconcileReservationDraft en el flujo del frontend.
+ */
 export function reconcileReservationDraft(
   draft: ReservationDraft,
   reference = new Date(),
@@ -804,6 +878,9 @@ export function reconcileReservationDraft(
     : { ...draft, tablePreference: null };
 }
 
+/**
+ * Ejecuta la lógica asíncrona de submitMockReservation en el flujo del frontend.
+ */
 export async function submitMockReservation(
   draft: ReservationDraft,
   reference = new Date(),

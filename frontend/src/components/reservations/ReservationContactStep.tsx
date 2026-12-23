@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useEffect, type FormEvent } from "react";
 
 import type {
@@ -8,6 +10,9 @@ import { formatReservationDate } from "../../utils/reservationDate";
 import Button from "../Button/Button";
 import styles from "./ReservationSteps.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationContactStepProps utilizado por el frontend.
+ */
 type ReservationContactStepProps = {
   draft: ReservationDraft;
   timeZone: string;
@@ -20,6 +25,9 @@ type ReservationContactStepProps = {
   onReviewAvailability: () => void;
 };
 
+/**
+ * Ejecuta la lógica de ReservationContactStep en el flujo del frontend.
+ */
 export default function ReservationContactStep({
   draft,
   timeZone,

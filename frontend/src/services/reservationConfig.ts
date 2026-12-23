@@ -1,8 +1,11 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type {
   ReservationZone,
   RestaurantTable,
 } from "../types/reservation.type";
 
+/** Constante exportada RESERVATION_CONFIG usada por el flujo de reservas. */
 export const RESERVATION_CONFIG = {
   timeZone: "Atlantic/Canary",
   openingTime: "12:00",
@@ -18,6 +21,7 @@ export const RESERVATION_CONFIG = {
   minimumAdvanceMinutes: 0,
 } as const;
 
+/** Constante exportada TABLE_ASSIGNMENT_CONFIG usada por el flujo de reservas. */
 export const TABLE_ASSIGNMENT_CONFIG = {
   terraceSmallTablePriority: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const,
   terraceThreePersonPriority: [9, 10, 1, 2, 3, 4, 5, 6, 7, 8] as const,
@@ -73,6 +77,9 @@ export const TABLE_ASSIGNMENT_CONFIG = {
   groupHeadSeats: 2,
 } as const;
 
+/**
+ * Describe el tipo o contrato RestaurantConfiguration utilizado por el frontend.
+ */
 export type RestaurantConfiguration = {
   reservation: {
     timeZone: string;
@@ -105,6 +112,9 @@ export type RestaurantConfiguration = {
   };
 };
 
+/**
+ * Ejecuta la lógica de createRestaurantConfiguration en el flujo del frontend.
+ */
 export function createRestaurantConfiguration(
   overrides: Partial<{
     reservation: Partial<RestaurantConfiguration["reservation"]>;
@@ -155,6 +165,9 @@ export function createRestaurantConfiguration(
   };
 }
 
+/**
+ * Ejecuta la lógica de getPhysicalTableCapacity en el flujo del frontend.
+ */
 export function getPhysicalTableCapacity(
   tableCount: number,
   assignment = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
@@ -167,6 +180,9 @@ export function getPhysicalTableCapacity(
     : tableCount * assignment.seatsPerTable + assignment.groupHeadSeats;
 }
 
+/**
+ * Ejecuta la lógica de getHeadSeatsLimit en el flujo del frontend.
+ */
 export function getHeadSeatsLimit(
   tableCount: number,
   assignment = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
@@ -205,6 +221,7 @@ const INTERIOR_TABLE_POSITIONS = [
   [96, 488],
 ] as const;
 
+/** Constante exportada RESTAURANT_TABLES usada por el flujo de reservas. */
 export const RESTAURANT_TABLES: RestaurantTable[] = [
   ...TERRACE_TABLE_POSITIONS.map(([x, y], index) => ({
     id: index + 1,
@@ -224,9 +241,13 @@ export const RESTAURANT_TABLES: RestaurantTable[] = [
   })),
 ];
 
+/** Constante exportada DEFAULT_RESTAURANT_CONFIGURATION usada por el flujo de reservas. */
 export const DEFAULT_RESTAURANT_CONFIGURATION =
   createRestaurantConfiguration();
 
+/**
+ * Ejecuta la lógica de validateRestaurantConfiguration en el flujo del frontend.
+ */
 export function validateRestaurantConfiguration(
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
 ): string[] {

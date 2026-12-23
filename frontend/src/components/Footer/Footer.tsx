@@ -1,3 +1,4 @@
+/** Pie del sitio con marca, datos públicos y horario de apertura configurado. */
 import Logo from "../Logo/Logo";
 import type { RestaurantConfiguration } from "../../services/reservationConfig.ts";
 import styles from "./Footer.module.css";
@@ -7,6 +8,10 @@ const address =
 
 const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 
+/**
+ * Muestra los datos de contacto y el horario de la configuración del restaurante.
+ * @param props.configuration Configuración cuya franja horaria se presenta.
+ */
 export default function Footer({
   configuration,
 }: {

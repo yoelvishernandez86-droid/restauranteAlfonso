@@ -1,3 +1,4 @@
+/** Sección visual de bebidas con una secuencia de imágenes animada. */
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 
@@ -9,6 +10,7 @@ import copa03 from "../../../../assets/bebidas/copa-03.png";
 
 import styles from "./Bebidas.module.css";
 
+/** Presenta imágenes, texto traducido y el acceso de descubrimiento de bebidas. */
 export default function Bebidas() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

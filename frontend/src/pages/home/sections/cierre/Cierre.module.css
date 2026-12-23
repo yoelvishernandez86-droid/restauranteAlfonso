@@ -1,3 +1,5 @@
+/* Llamada final a la acción con presentación adaptable y entrada progresiva. */
+/* Alineación y título */
 .section {
   display: flex;
   flex-direction: column;
@@ -22,6 +24,7 @@
 }
 
 @media (max-width: 768px) {
+  /* Espaciado reducido en móvil */
   @media (max-width: 768px) {
     .section {
       padding-block: var(--space-12);
@@ -30,6 +33,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Aparición del título y la acción al entrar en pantalla */
   .section[data-visible="false"] :is(.title, .action) {
     opacity: 0;
     transform: translateY(24px);

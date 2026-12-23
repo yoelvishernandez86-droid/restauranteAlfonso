@@ -1,3 +1,5 @@
+/* Panel de navegación móvil, transición de apertura y variantes accesibles. */
+/* Panel oculto y estado abierto */
 .menu {
   position: absolute;
   top: 100%;
@@ -63,6 +65,7 @@
   width: min(100%, 20rem);
 }
 
+/* Visibilidad según viewport y movimiento reducido */
 @media (min-width: 1025px) {
   .menu {
     display: none;

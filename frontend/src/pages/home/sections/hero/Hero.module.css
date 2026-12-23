@@ -1,3 +1,5 @@
+/* Composición de portada con texto, acciones e imagen del restaurante. */
+/* Distribución principal */
 .hero {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -35,6 +37,7 @@
   mask-composite: intersect;
 }
 @media (max-width: 1024px) {
+  /* Apilado y centrado en tabletas */
   .hero {
     grid-template-columns: 1fr;
     gap: var(--space-3);
@@ -61,12 +64,14 @@
 }
 
 @media (max-width: 768px) {
+  /* Espaciado de tableta pequeña */
   .hero {
     padding-block: var(--space-4);
   }
 }
 
 @media (max-width: 480px) {
+  /* Acciones en columna para móviles estrechos */
   .actions {
     flex-direction: column;
     gap: var(--space-1);
@@ -75,6 +80,7 @@
 }
 
 @media (min-width: 1025px) {
+  /* Alineación del texto en escritorio */
   .heroText {
     transform: translateY(var(--space-6));
   }

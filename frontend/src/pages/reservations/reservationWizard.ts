@@ -1,12 +1,21 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type {
   ReservationDraft,
   ReservationFormErrors,
 } from "../../types/reservation.type";
 
+/**
+ * Describe el tipo o contrato ReservationStep utilizado por el frontend.
+ */
 export type ReservationStep = 1 | 2 | 3 | 4 | 5;
 
+/** Contrato o tipo TransitionPhase usado por la lógica del frontend. */
 type TransitionPhase = "ready" | "exiting" | "entering";
 
+/**
+ * Describe el tipo o contrato ReservationWizardState utilizado por el frontend.
+ */
 export type ReservationWizardState = {
   step: ReservationStep;
   phase: TransitionPhase;
@@ -17,6 +26,9 @@ export type ReservationWizardState = {
   confirmationCode: string | null;
 };
 
+/**
+ * Describe el tipo o contrato ReservationWizardAction utilizado por el frontend.
+ */
 export type ReservationWizardAction =
   | {
       type: "begin-transition";
@@ -36,6 +48,7 @@ export type ReservationWizardAction =
   | { type: "submit-success"; confirmationCode: string }
   | { type: "reset" };
 
+/** Constante exportada INITIAL_RESERVATION_DRAFT usada por el flujo de reservas. */
 export const INITIAL_RESERVATION_DRAFT: ReservationDraft = {
   guestCount: null,
   date: null,
@@ -46,6 +59,7 @@ export const INITIAL_RESERVATION_DRAFT: ReservationDraft = {
   observations: "",
 };
 
+/** Constante exportada INITIAL_RESERVATION_STATE usada por el flujo de reservas. */
 export const INITIAL_RESERVATION_STATE: ReservationWizardState = {
   step: 1,
   phase: "ready",
@@ -56,6 +70,9 @@ export const INITIAL_RESERVATION_STATE: ReservationWizardState = {
   confirmationCode: null,
 };
 
+/**
+ * Ejecuta la lógica de reservationWizardReducer en el flujo del frontend.
+ */
 export function reservationWizardReducer(
   state: ReservationWizardState,
   action: ReservationWizardAction,

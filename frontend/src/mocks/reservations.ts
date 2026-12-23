@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type { MockReservation } from "../types/reservation.type";
 import {
   addCalendarDays,
@@ -5,10 +7,14 @@ import {
   getDateDifferenceInDays,
 } from "../utils/reservationDate.ts";
 
+/**
+ * Describe el tipo o contrato RelativeMockReservation utilizado por el frontend.
+ */
 type RelativeMockReservation = Omit<MockReservation, "date"> & {
   dayOffset: number;
 };
 
+/** Constante exportada MOCK_RESERVATIONS usada por el flujo de reservas. */
 export const MOCK_RESERVATIONS: RelativeMockReservation[] = [
   { dayOffset: 0, startTime: "12:30", guestCount: 2, tableIds: [1] },
   { dayOffset: 0, startTime: "13:00", guestCount: 4, tableIds: [2, 3] },
@@ -21,6 +27,9 @@ export const MOCK_RESERVATIONS: RelativeMockReservation[] = [
   { dayOffset: 1, startTime: "18:30", guestCount: 5, tableIds: [16, 17] },
 ];
 
+/**
+ * Ejecuta la lógica de getMockReservations en el flujo del frontend.
+ */
 export function getMockReservations(
   date: string,
   reference = new Date(),

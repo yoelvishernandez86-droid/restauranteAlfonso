@@ -1,7 +1,12 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type { TimeSlotAvailability } from "../../types/reservation.type";
 import Button from "../Button/Button";
 import styles from "./ReservationSteps.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationTimeStepProps utilizado por el frontend.
+ */
 type ReservationTimeStepProps = {
   slots: TimeSlotAvailability[];
   selectedTime: string | null;
@@ -10,6 +15,9 @@ type ReservationTimeStepProps = {
   onChangeDate: () => void;
 };
 
+/**
+ * Ejecuta la lógica de ReservationTimeStep en el flujo del frontend.
+ */
 export default function ReservationTimeStep({
   slots,
   selectedTime,

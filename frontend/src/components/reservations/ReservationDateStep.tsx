@@ -1,9 +1,14 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useState } from "react";
 
 import { addCalendarDays } from "../../utils/reservationDate";
 import ReservationCalendar from "./ReservationCalendar";
 import styles from "./ReservationSteps.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationDateStepProps utilizado por el frontend.
+ */
 type ReservationDateStepProps = {
   today: string;
   timeZone: string;
@@ -14,6 +19,9 @@ type ReservationDateStepProps = {
   onSelect: (date: string) => void;
 };
 
+/**
+ * Ejecuta la lógica de ReservationDateStep en el flujo del frontend.
+ */
 export default function ReservationDateStep({
   today,
   timeZone,

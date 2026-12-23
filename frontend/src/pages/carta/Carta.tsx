@@ -1,3 +1,4 @@
+/** Página de carta con categorías, platos, precios e imágenes asociadas. */
 import fotoEntrantes from "../../assets/entrantes.webp";
 import fotoPan from "../../assets/pan.webp";
 import fotoSopas from "../../assets/sopas-fondo-negro.webp";
@@ -23,6 +24,7 @@ import fotoBebidas3 from "../../assets/Botella Salmos Priorat y copa-3.png";
 import CartaCategoria from "./CartaCategoria";
 import type { CategoriaCarta, PlatoCarta } from "./carta.types";
 
+/** Convierte pares de nombre y precio en registros de plato tipados. */
 const crearPlatos = (items: [string, string][]): PlatoCarta[] =>
   items.map(([nombre, precio]) => ({ nombre, precio }));
 
@@ -304,6 +306,7 @@ const categorias: CategoriaCarta[] = [
   },
 ];
 
+/** Renderiza la portada, navegación por categorías y contenido completo de la carta. */
 export default function Carta() {
   return (
     <main className={styles.carta}>

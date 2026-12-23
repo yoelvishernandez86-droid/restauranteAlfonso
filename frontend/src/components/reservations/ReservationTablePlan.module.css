@@ -1,8 +1,12 @@
+/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+
+/* Plano interactivo de mesas. */
 .plan {
   display: grid;
   gap: var(--space-3);
 }
 
+/* Leyenda de estados del plano. */
 .legend {
   display: flex;
   flex-wrap: wrap;
@@ -41,6 +45,7 @@
   color: var(--color-text-secondary);
 }
 
+/* Selector de zona interior o terraza. */
 .zoneTabs {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -62,6 +67,7 @@
   color: var(--color-background);
 }
 
+/* Representación SVG del plano. */
 .floorPlan {
   display: block;
   width: min(100%, 944px);
@@ -70,6 +76,7 @@
   overflow: visible;
 }
 
+/* Interacciones y estados de cada mesa. */
 .tableGroup {
   cursor: pointer;
   outline: none;
@@ -150,6 +157,7 @@
   pointer-events: none;
 }
 
+/* Adaptaciones responsivas y preferencias de movimiento. */
 @media (max-width: 640px) {
   .floorPlan {
     max-height: 58svh;

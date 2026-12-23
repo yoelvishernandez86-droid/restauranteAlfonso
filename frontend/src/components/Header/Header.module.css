@@ -1,3 +1,5 @@
+/* Cabecera fija, acciones de navegación y control del menú adaptable. */
+/* Estructura y control del menú */
 .header {
   position: sticky;
   top: 0;
@@ -56,7 +58,7 @@
     background-color 200ms ease;
 }
 
-/* ESTADO CERRADO */
+/* Icono del menú cerrado */
 
 .menuButton span:nth-child(1) {
   transform: translateY(-8px);
@@ -70,7 +72,7 @@
   transform: translateY(8px);
 }
 
-/* ESTADO ABIERTO */
+/* Icono del menú abierto */
 
 .menuButton.active span:nth-child(1) {
   transform: translateY(0) rotate(45deg);
@@ -85,7 +87,7 @@
   transform: translateY(0) rotate(-45deg);
 }
 
-/* HOVER */
+/* Realce al pasar el puntero */
 
 @media (hover: hover) {
   .menuButton:hover {
@@ -93,7 +95,7 @@
   }
 }
 
-/* ACCESIBILIDAD */
+/* Respeto a la preferencia de movimiento reducido */
 
 @media (prefers-reduced-motion: reduce) {
   .menuButton span {
@@ -101,7 +103,7 @@
   }
 }
 
-/* TABLET */
+/* Navegación compacta para tabletas */
 
 @media (max-width: 1024px) {
   .desktopNav,
@@ -118,7 +120,7 @@
   }
 }
 
-/* MOBILE */
+/* Ajustes de separación en móvil */
 
 @media (max-width: 768px) {
   .content {

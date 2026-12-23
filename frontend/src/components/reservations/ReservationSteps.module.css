@@ -1,3 +1,6 @@
+/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+
+/* Contenido común de los pasos. */
 .stepContent {
   display: grid;
   gap: var(--space-3);
@@ -7,6 +10,7 @@
   gap: var(--space-2);
 }
 
+/* Opciones seleccionables del asistente. */
 .choiceGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -17,6 +21,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+/* Estados visuales de las opciones. */
 .choiceButton {
   display: flex;
   min-height: var(--space-8);
@@ -73,6 +78,7 @@
   color: var(--color-background);
 }
 
+/* Separador entre opciones automáticas y específicas. */
 .tableSeparator {
   display: flex;
   align-items: center;
@@ -96,6 +102,7 @@
   font-size: var(--fs-sm);
 }
 
+/* Formulario de contacto y resumen. */
 .form {
   display: grid;
   gap: var(--space-2);
@@ -137,6 +144,7 @@
   font-size: var(--fs-sm);
 }
 
+/* Resumen de la reserva antes de confirmar. */
 .summary {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -169,6 +177,7 @@
   gap: var(--space-1);
 }
 
+/* Adaptaciones responsivas y preferencias de movimiento. */
 @media (max-width: 520px) {
   .choiceGrid {
     gap: var(--space-1);

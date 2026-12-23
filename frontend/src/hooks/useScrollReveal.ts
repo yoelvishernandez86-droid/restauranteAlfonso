@@ -1,5 +1,10 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useEffect, useRef, useState } from "react";
 
+/**
+ * Ejecuta la lógica de useScrollReveal en el flujo del frontend.
+ */
 export function useScrollReveal(threshold = 0.15) {
   const sectionRef = useRef<HTMLElement>(null);
 

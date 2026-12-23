@@ -1,10 +1,18 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { DEFAULT_RESTAURANT_CONFIGURATION } from "../services/reservationConfig.ts";
 import type { RestaurantConfiguration } from "../services/reservationConfig.ts";
 
+/**
+ * Describe el tipo o contrato ParsedReservationTime utilizado por el frontend.
+ */
 export type ParsedReservationTime =
   | { valid: true; minuteOfDay: number }
   | { valid: false };
 
+/**
+ * Ejecuta la lógica de parseReservationTime en el flujo del frontend.
+ */
 export function parseReservationTime(value: unknown): ParsedReservationTime {
   if (typeof value !== "string") return { valid: false };
   if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) {
@@ -18,6 +26,9 @@ export function parseReservationTime(value: unknown): ParsedReservationTime {
   return { valid: true, minuteOfDay };
 }
 
+/**
+ * Ejecuta la lógica de isValidReservationDateKey en el flujo del frontend.
+ */
 export function isValidReservationDateKey(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -29,6 +40,9 @@ export function isValidReservationDateKey(value: unknown): value is string {
   return day <= daysInMonth;
 }
 
+/**
+ * Ejecuta la lógica de isValidGuestCount en el flujo del frontend.
+ */
 export function isValidGuestCount(
   value: unknown,
   configuration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
@@ -41,6 +55,9 @@ export function isValidGuestCount(
   );
 }
 
+/**
+ * Ejecuta la lógica de getEffectiveLatestStart en el flujo del frontend.
+ */
 export function getEffectiveLatestStart(
   configuration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
 ): number | null {
@@ -67,6 +84,9 @@ export function getEffectiveLatestStart(
   return effective;
 }
 
+/**
+ * Ejecuta la lógica de getEffectiveLatestStartTime en el flujo del frontend.
+ */
 export function getEffectiveLatestStartTime(
   configuration?: RestaurantConfiguration["reservation"],
 ): string | null {
@@ -77,6 +97,9 @@ export function getEffectiveLatestStartTime(
   ).padStart(2, "0")}`;
 }
 
+/**
+ * Ejecuta la lógica de isValidReservationTimeValue en el flujo del frontend.
+ */
 export function isValidReservationTimeValue(
   value: unknown,
   reservationConfiguration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,

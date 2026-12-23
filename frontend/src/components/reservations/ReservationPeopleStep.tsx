@@ -1,7 +1,12 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useState } from "react";
 
 import styles from "./ReservationSteps.module.css";
 
+/**
+ * Describe el tipo o contrato ReservationPeopleStepProps utilizado por el frontend.
+ */
 type ReservationPeopleStepProps = {
   selectedCount: number | null;
   maxGuests: number;
@@ -9,6 +14,9 @@ type ReservationPeopleStepProps = {
   onSelect: (count: number) => void;
 };
 
+/**
+ * Ejecuta la lógica de ReservationPeopleStep en el flujo del frontend.
+ */
 export default function ReservationPeopleStep({
   selectedCount,
   maxGuests,

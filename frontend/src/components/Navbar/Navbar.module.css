@@ -1,3 +1,5 @@
+/* Enlaces de navegación, estado activo y presentación del menú móvil. */
+/* Navegación de escritorio y estados de enlace */
 .list {
   display: flex;
   align-items: center;
@@ -48,6 +50,7 @@
 }
 
 @media (max-width: 1024px) {
+  /* Lista vertical y entrada escalonada dentro del panel móvil */
   .list {
     flex-direction: column;
     align-items: center;
@@ -100,6 +103,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Desactiva las transiciones de entrada del menú */
   .list li {
     transition: none;
     transform: none;

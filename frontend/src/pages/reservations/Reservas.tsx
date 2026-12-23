@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { FormEvent } from "react";
 
@@ -43,6 +45,9 @@ const STEP_TITLES: Record<ReservationStep, string> = {
 const EXIT_DURATION_MS = 150;
 const ENTER_DURATION_MS = 250;
 
+/**
+ * Ejecuta la lógica de validateContact( en el flujo del frontend.
+ */
 function validateContact(draft: ReservationDraft): ReservationFormErrors {
   const errors: ReservationFormErrors = {};
   const name = draft.name.trim();
@@ -64,6 +69,9 @@ function validateContact(draft: ReservationDraft): ReservationFormErrors {
   return errors;
 }
 
+/**
+ * Ejecuta la lógica de Reservas en el flujo del frontend.
+ */
 export default function Reservas({
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
 }: {
@@ -181,6 +189,9 @@ export default function Reservas({
   const assignment = availability?.requestedAssignment ?? null;
   const automaticAssignment = availability?.automaticAssignment ?? null;
 
+  /**
+   * Ejecuta la lógica de beginTransition( en el flujo del frontend.
+   */
   function beginTransition(
     targetStep: ReservationStep,
     nextDraft: ReservationDraft = draft,
@@ -190,6 +201,9 @@ export default function Reservas({
     dispatch({ type: "begin-transition", targetStep, draft: nextDraft });
   }
 
+  /**
+   * Ejecuta la lógica de updateSelection( en el flujo del frontend.
+   */
   function updateSelection(nextDraft: ReservationDraft) {
     const reconciledDraft = reservationService.reconcileReservationDraft(
       nextDraft,
@@ -199,6 +213,9 @@ export default function Reservas({
     beginTransition(nextStep, reconciledDraft);
   }
 
+  /**
+   * Ejecuta la lógica de handleSelectDate( en el flujo del frontend.
+   */
   function handleSelectDate(date: string) {
     if (
       !isValidReservationDateKey(date) ||
@@ -207,6 +224,9 @@ export default function Reservas({
     updateSelection({ ...draft, date });
   }
 
+  /**
+   * Ejecuta la lógica de handleSelectTime( en el flujo del frontend.
+   */
   function handleSelectTime(time: string) {
     if (
       !timeSlots.some(
@@ -219,6 +239,9 @@ export default function Reservas({
     updateSelection({ ...draft, time });
   }
 
+  /**
+   * Ejecuta la lógica de handleSelectTable( en el flujo del frontend.
+   */
   function handleSelectTable(preference: TablePreference) {
     if (!draft.date || !draft.time || !draft.guestCount) return;
     if (
@@ -236,11 +259,17 @@ export default function Reservas({
     updateSelection({ ...draft, tablePreference: preference });
   }
 
+  /**
+   * Ejecuta la lógica de handleBack( en el flujo del frontend.
+   */
   function handleBack() {
     if (state.step === 1) return;
     beginTransition((state.step - 1) as ReservationStep);
   }
 
+  /**
+   * Ejecuta la lógica de async function handleSubmit( en el flujo del frontend.
+   */
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (state.isSubmitting || submissionLock.current) return;
@@ -299,10 +328,16 @@ export default function Reservas({
     }
   }
 
+  /**
+   * Ejecuta la lógica de handleReviewAvailability( en el flujo del frontend.
+   */
   function handleReviewAvailability() {
     beginTransition(3);
   }
 
+  /**
+   * Ejecuta la lógica de handleRestart( en el flujo del frontend.
+   */
   function handleRestart() {
     submissionLock.current = false;
     dispatch({ type: "reset" });

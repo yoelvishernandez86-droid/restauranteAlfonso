@@ -1,3 +1,6 @@
+// Proyecto solución que coordina los contextos TypeScript independientes.
+// Mantiene separados el código de navegador, la configuración Node de Vite
+// y las pruebas que necesitan definiciones de Node.js.
 {
   "files": [],
   "references": [

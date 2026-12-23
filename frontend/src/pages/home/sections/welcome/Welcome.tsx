@@ -1,0 +1,1 @@
+/** Archivo de sección de bienvenida actualmente sin implementación. */

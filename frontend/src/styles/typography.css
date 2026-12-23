@@ -1,3 +1,4 @@
+/* Fuentes del sitio, jerarquía tipográfica y escalas adaptables. */
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/playfair-display";
 
@@ -6,6 +7,7 @@
   --font-body: "Inter Variable", sans-serif;
 }
 
+/* Texto general y encabezados */
 body {
   font-family: var(--font-body);
   font-size: var(--fs-md);
@@ -36,6 +38,7 @@ h3 {
   font-size: var(--fs-lg);
 }
 
+/* Texto de apoyo y ajustes por viewport */
 .subtitle {
   font-family: var(--font-body);
   font-size: clamp(1.25rem, 2vw, 1.5rem);

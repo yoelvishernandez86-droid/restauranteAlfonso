@@ -1,3 +1,4 @@
+/** Cabecera del sitio con navegación adaptable, selector de idioma y menú móvil. */
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -9,6 +10,10 @@ import MobileMenu from "../MobileMenu/MobileMenu";
 
 import styles from "./Header.module.css";
 
+/**
+ * Renderiza la navegación global y gestiona apertura, foco y comportamiento modal
+ * del menú móvil.
+ */
 function Header() {
   const { t } = useTranslation();
 
@@ -17,10 +22,12 @@ function Header() {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
+  /** Alterna el estado visible del menú móvil. */
   function toggleMenu() {
     setIsOpen((previous) => !previous);
   }
 
+  /** Cierra el menú y devuelve el foco al control que lo abrió cuando procede. */
   function closeMenu() {
     setIsOpen(false);
     if (isOpen) {
@@ -31,6 +38,7 @@ function Header() {
   useEffect(() => {
     if (!isOpen) return;
 
+    /** Gestiona Escape y el recorrido cíclico del foco mientras el menú está abierto. */
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -93,6 +101,7 @@ function Header() {
   useEffect(() => {
     const mediaQuery = window.matchMedia("(min-width: 1025px)");
 
+    /** Cierra el menú cuando el viewport cambia al diseño de escritorio. */
     function handleResize(event: MediaQueryListEvent) {
       if (event.matches) {
         setIsOpen(false);

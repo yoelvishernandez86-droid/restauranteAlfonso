@@ -1,3 +1,5 @@
+# Excluye entornos locales y artefactos generados por Python/Django.
+# En media conserva los puntos de montaje preparados para platos y personal.
 __pycache__/
 *.py[cod]
 .venv/

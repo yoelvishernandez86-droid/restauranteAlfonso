@@ -1,3 +1,4 @@
+/* Tamaño y alineación de la marca enlazada en la cabecera. */
 .logo {
   display: inline-flex;
   align-items: center;

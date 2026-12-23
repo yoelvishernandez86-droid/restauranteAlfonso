@@ -124,9 +124,23 @@ del horario configurado y de un intervalo válido de `reservation.slotMinutes`
 (30 minutos en la configuración inicial).
 
 Las entradas inválidas producen `INVALID_DATE`, `INVALID_TIME` o
-`INVALID_GUEST_COUNT`; no se normalizan automáticamente ni producen excepciones.
+`INVALID_GUEST_COUNT`; no se normalizan automáticamente. Una configuración
+inválida se rechaza al crearla, y los datos internos de reservas que no cumplen
+el contrato también pueden producir un error explícito en lugar de tratarse como
+una reserva válida.
 La antelación mínima se configura en `reservation.minimumAdvanceMinutes`; su
 valor inicial es `0`, que conserva el comportamiento anterior.
+
+## Zona horaria y cambios estacionales
+
+Las fechas y horas locales se interpretan con la zona IANA de
+`RestaurantConfiguration`, nunca con la zona horaria del navegador o del proceso.
+Una hora local que no existe durante el salto de primavera, o que aparece dos
+veces durante el cambio de otoño, no se considera reservable y se informa como
+`INVALID_TIME`; el motor no desplaza la hora ni elige una de las dos ocurrencias
+de forma implícita. La antelación mínima, la duración de la reserva y los
+solapamientos se calculan entre instantes absolutos, de modo que siguen siendo
+deterministas aunque el intervalo cruce un cambio horario.
 
 ## Cobertura verificable
 

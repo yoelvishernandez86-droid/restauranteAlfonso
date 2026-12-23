@@ -1,3 +1,5 @@
+/* Presentación del adelanto de carta, cita, enlace e imagen con entrada animada. */
+/* Reglas anteriores de distribución y contenido complementario */
 .section {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -80,6 +82,7 @@
   }
 }
 
+  /* Composición actual del adelanto de carta */
 .section {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -89,7 +92,7 @@
   padding-block-start: 208px;
 }
 
-/* CONTENIDO */
+/* Texto y cita */
 
 .content {
   display: flex;
@@ -104,7 +107,7 @@
   margin: 0;
 }
 
-/* FRASE */
+/* Frase destacada */
 
 .quote {
   margin: 0;
@@ -121,7 +124,7 @@
   text-wrap: balance;
 }
 
-/* AUTOR */
+/* Autor de la cita */
 
 .author {
   font-family: var(--font-body);
@@ -131,13 +134,13 @@
   letter-spacing: 0.08em;
 }
 
-/* BOTÓN */
+/* Enlace a la carta */
 
 .link {
   text-decoration: none;
 }
 
-/* IMAGEN */
+/* Imagen gastronómica */
 
 .photo {
   display: block;
@@ -145,7 +148,7 @@
   height: auto;
 }
 
-/* RESPONSIVE */
+/* Ajustes para tabletas y móviles */
 
 @media (max-width: 1024px) {
   .section {
@@ -181,7 +184,7 @@
   }
 }
 
-/* ANIMACIONES */
+/* Estados de aparición y movimiento reducido */
 
 .section {
   display: grid;
@@ -192,7 +195,7 @@
   padding-block-start: 208px;
 }
 
-/* CONTENIDO */
+/* Texto y cita */
 
 .content {
   display: flex;
@@ -207,7 +210,7 @@
   margin: 0;
 }
 
-/* FRASE */
+/* Frase destacada */
 
 .quote {
   margin: 0;
@@ -224,7 +227,7 @@
   text-wrap: balance;
 }
 
-/* AUTOR */
+/* Autor de la cita */
 
 .author {
   font-family: var(--font-body);
@@ -234,13 +237,13 @@
   letter-spacing: 0.08em;
 }
 
-/* BOTÓN */
+/* Enlace a la carta */
 
 .link {
   text-decoration: none;
 }
 
-/* IMAGEN */
+/* Imagen gastronómica */
 
 .photo {
   display: block;
@@ -248,7 +251,7 @@
   height: auto;
 }
 
-/* RESPONSIVE */
+/* Ajustes para tabletas y móviles */
 
 @media (max-width: 1024px) {
   .section {
@@ -284,7 +287,7 @@
   }
 }
 
-/* ANIMACIONES */
+/* Estados de aparición y movimiento reducido */
 
 @media (prefers-reduced-motion: no-preference) {
   .section[data-visible="false"] :is(.photo, .quote, .author, .link) {

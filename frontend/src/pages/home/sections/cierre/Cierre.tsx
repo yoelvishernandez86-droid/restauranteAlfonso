@@ -1,8 +1,10 @@
+/** Llamada final a la acción para iniciar una reserva. */
 import { useTranslation } from "react-i18next";
 import ButtonLink from "../../../../components/Button/ButtonLink";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 import styles from "./Cierre.module.css";
 
+/** Muestra el mensaje de cierre y el acceso al flujo de reservas. */
 export default function Cierre() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

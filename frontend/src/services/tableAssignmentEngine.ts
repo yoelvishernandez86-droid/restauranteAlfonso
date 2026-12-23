@@ -1,3 +1,5 @@
+/** Implementación propia del frontend cubierta por esta documentación. */
+
 import type {
   RestaurantTable,
   TableAssignment,
@@ -14,6 +16,9 @@ import type { RestaurantConfiguration } from "./reservationConfig.ts";
 
 export { getHeadSeatsLimit, getPhysicalTableCapacity } from "./reservationConfig.ts";
 
+/**
+ * Describe el tipo o contrato TableAssignmentEngineInput utilizado por el frontend.
+ */
 export type TableAssignmentEngineInput = {
   tables?: readonly RestaurantTable[];
   freeTableIds: readonly number[];
@@ -23,6 +28,9 @@ export type TableAssignmentEngineInput = {
   configuration?: RestaurantConfiguration;
 };
 
+/**
+ * Ejecuta la lógica de getTerraceRequiredTables en el flujo del frontend.
+ */
 export function getTerraceRequiredTables(
   guestCount: number,
   assignmentConfig = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
@@ -41,6 +49,9 @@ export function getTerraceRequiredTables(
   );
 }
 
+/**
+ * Ejecuta la lógica de getInteriorRequiredTables en el flujo del frontend.
+ */
 export function getInteriorRequiredTables(
   guestCount: number,
   assignmentConfig = DEFAULT_RESTAURANT_CONFIGURATION.assignment,
@@ -57,6 +68,9 @@ function combinations<T>(values: readonly T[], size: number): T[][] {
   if (size > values.length) return [];
   const result: T[][] = [];
 
+  /**
+   * Ejecuta la lógica de visit( en el flujo del frontend.
+   */
   function visit(start: number, current: T[]) {
     if (current.length === size) {
       result.push([...current]);
@@ -74,11 +88,17 @@ function combinations<T>(values: readonly T[], size: number): T[][] {
   return result;
 }
 
+/**
+ * Ejecuta la lógica de addUnique( en el flujo del frontend.
+ */
 function addUnique(candidates: TCandidateMap, candidate: readonly number[]) {
   const key = candidate.join(",");
   if (!candidates.has(key)) candidates.set(key, [...candidate]);
 }
 
+/**
+ * Describe el tipo o contrato TCandidateMap utilizado por el frontend.
+ */
 type TCandidateMap = Map<string, number[]>;
 
 function preferredTerraceSequence(
@@ -101,6 +121,9 @@ function preferredTerraceSequence(
     null;
 }
 
+/**
+ * Ejecuta la lógica de terraceCandidates( en el flujo del frontend.
+ */
 function terraceCandidates(
   freeTables: readonly RestaurantTable[],
   guestCount: number,
@@ -289,6 +312,9 @@ function terraceCandidates(
   return ranked;
 }
 
+/**
+ * Ejecuta la lógica de compareTableIds( en el flujo del frontend.
+ */
 function compareTableIds(first: readonly number[], second: readonly number[]): number {
   for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
     if (first[index] !== second[index]) return first[index] - second[index];
@@ -296,6 +322,9 @@ function compareTableIds(first: readonly number[], second: readonly number[]): n
   return first.length - second.length;
 }
 
+/**
+ * Ejecuta la lógica de candidateRank( en el flujo del frontend.
+ */
 function candidateRank(
   candidate: readonly number[],
   origin: number | null,
@@ -340,6 +369,9 @@ function candidateRank(
   return 100;
 }
 
+/**
+ * Ejecuta la lógica de interiorCandidates( en el flujo del frontend.
+ */
 function interiorCandidates(
   freeTables: readonly RestaurantTable[],
   tableCount: number,
@@ -392,6 +424,9 @@ function interiorCandidates(
   return candidates;
 }
 
+/**
+ * Ejecuta la lógica de validateAssignment( en el flujo del frontend.
+ */
 function validateAssignment(
   tables: readonly RestaurantTable[],
   freeIds: ReadonlySet<number>,
@@ -463,10 +498,16 @@ function validateAssignment(
   };
 }
 
+/**
+ * Ejecuta la lógica de failure( en el flujo del frontend.
+ */
 function failure(reason: TableAssignmentReason): TableAssignmentResult {
   return { assignment: null, reason };
 }
 
+/**
+ * Ejecuta la lógica de getTableAssignmentResult en el flujo del frontend.
+ */
 export function getTableAssignmentResult(
   input: TableAssignmentEngineInput,
 ): TableAssignmentResult {

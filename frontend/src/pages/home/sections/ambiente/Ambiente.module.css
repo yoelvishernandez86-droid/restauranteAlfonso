@@ -1,3 +1,5 @@
+/* Diseño editorial de ambiente con adaptación y aparición al desplazarse. */
+/* Fotografía y texto de presentación */
 .ambiente {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 3fr);
@@ -29,6 +31,7 @@
 }
 
 @media (max-width: 1024px) {
+  /* Columna única en tabletas y móviles */
   .ambiente {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
@@ -37,6 +40,7 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Entrada progresiva cuando la sección se vuelve visible */
   .ambiente[data-visible="false"] .photo,
   .ambiente[data-visible="false"] .text h2,
   .ambiente[data-visible="false"] .text p {

@@ -1,3 +1,6 @@
+/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+
+/* Indicador global del progreso. */
 .progress {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -16,6 +19,7 @@
   background-color: var(--color-primary);
 }
 
+/* Adaptaciones responsivas y preferencias de movimiento. */
 @media (prefers-reduced-motion: reduce) {
   .segment {
     transition: none;
