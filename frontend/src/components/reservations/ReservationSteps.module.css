@@ -1,4 +1,11 @@
-/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+/*
+ * Comparte distribución y controles entre los cinco pasos de reserva.
+ * Las opciones de comensales, fecha, hora y mesa usan una misma base visual;
+ * disabled y aria-pressed reflejan el estado decidido por sus componentes React.
+ * Incluye el resumen, los campos de contacto y los mensajes de validación.
+ * El plano, calendario e indicador de progreso tienen sus propios CSS Modules.
+ * Las reglas finales adaptan el resumen a móvil y eliminan transiciones a petición.
+ */
 
 /* Contenido común de los pasos. */
 .stepContent {

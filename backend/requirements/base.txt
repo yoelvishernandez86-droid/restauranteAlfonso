@@ -1,0 +1,5 @@
+# Reserva las dependencias comunes del futuro backend Django.
+# Actualmente no declara paquetes: el servidor todavía no es ejecutable.
+# Los módulos de config, core y apps contienen únicamente documentación.
+# development.txt y production.txt tampoco incluyen este archivo por ahora.
+# Las dependencias operativas del cliente se declaran en frontend/package.json.

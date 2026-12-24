@@ -1,4 +1,11 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Presenta un calendario mensual para elegir el día de una reserva.
+ * ReservationDateStep proporciona el día actual del restaurante y recibe la
+ * selección; este componente no consulta disponibilidad de mesas ni de horas.
+ * El mes visible es estado local, mientras que la fecha elegida es controlada.
+ * Los cálculos de cuadrícula usan UTC para evitar desplazamientos del navegador;
+ * las etiquetas accesibles se formatean con la zona recibida del restaurante.
+ */
 
 import { useState } from "react";
 
@@ -10,7 +17,9 @@ import {
 import styles from "./ReservationCalendar.module.css";
 
 /**
- * Describe el tipo o contrato ReservationCalendarProps utilizado por el frontend.
+ * Contrato del calendario: today y selectedDate son claves YYYY-MM-DD,
+ * timeZone se usa en las etiquetas y disabled bloquea días y navegación.
+ * onSelect comunica el día al asistente, que decidirá cómo avanzar.
  */
 type ReservationCalendarProps = {
   today: string;
@@ -20,10 +29,13 @@ type ReservationCalendarProps = {
   onSelect: (date: string) => void;
 };
 
+/** Abreviaturas españolas en orden de lunes a domingo, igual que la cuadrícula. */
 const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 
 /**
- * Ejecuta la lógica de getInitialMonth( en el flujo del frontend.
+ * Extrae el mes de una clave de fecha ya validada por el flujo de reserva.
+ * @param dateKey - Día YYYY-MM-DD seleccionado o actual.
+ * @returns Año y mes con índice 0–11, como requiere Date.UTC.
  */
 function getInitialMonth(dateKey: string) {
   const [year, month] = dateKey.split("-").map(Number);
@@ -31,7 +43,11 @@ function getInitialMonth(dateKey: string) {
 }
 
 /**
- * Ejecuta la lógica de ReservationCalendar en el flujo del frontend.
+ * Renderiza semanas completas y deshabilita fechas anteriores a today.
+ * Inicializa el mes con la selección existente o el día actual y permite
+ * navegar hacia delante sin fijar un horizonte máximo de reserva.
+ * @param props - Fechas controladas, zona, bloqueo y notificación de selección.
+ * @returns Calendario con navegación mensual y botones de día accesibles.
  */
 export default function ReservationCalendar({
   today,
@@ -45,11 +61,13 @@ export default function ReservationCalendar({
   );
   const todayMonth = today.slice(0, 7);
   const displayedMonth = `${month.year}-${String(month.month + 1).padStart(2, "0")}`;
+  // getUTCDay empieza en domingo; el desplazamiento alinea el lunes con la columna 0.
   const firstWeekday =
     (new Date(Date.UTC(month.year, month.month, 1)).getUTCDay() + 6) % 7;
   const daysInMonth = new Date(
     Date.UTC(month.year, month.month + 1, 0),
   ).getUTCDate();
+  // Las celdas vacías completan la primera y última semana sin crear fechas vecinas.
   const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
   const monthLabel = new Intl.DateTimeFormat("es-ES", {
     month: "long",
@@ -58,7 +76,8 @@ export default function ReservationCalendar({
   }).format(new Date(Date.UTC(month.year, month.month, 1, 12)));
 
   /**
-   * Ejecuta la lógica de changeMonth( en el flujo del frontend.
+   * Desplaza el mes visible, resolviendo también el cambio de año.
+   * @param offset - Meses que avanzar (1) o retroceder (-1) desde la cabecera.
    */
   function changeMonth(offset: number) {
     setMonth((current) =>
@@ -76,7 +95,9 @@ export default function ReservationCalendar({
         <button
           className={styles.monthButton}
           type="button"
-          onClick={() => changeMonth(-1)}
+          onClick={
+            /** Retrocede un mes; el botón evita sobrepasar el mes de today. */
+            () => changeMonth(-1)}
           disabled={disabled || displayedMonth <= todayMonth}
           aria-label="Mes anterior"
         >
@@ -86,7 +107,9 @@ export default function ReservationCalendar({
         <button
           className={styles.monthButton}
           type="button"
-          onClick={() => changeMonth(1)}
+          onClick={
+            /** Avanza un mes sin modificar todavía el día seleccionado. */
+            () => changeMonth(1)}
           disabled={disabled}
           aria-label="Mes siguiente"
         >
@@ -105,7 +128,9 @@ export default function ReservationCalendar({
           </span>
         ))}
 
-        {Array.from({ length: cellCount }, (_, index) => {
+        {Array.from({ length: cellCount },
+        /** Construye un día o un hueco de la cuadrícula; index parte de cero. */
+        (_, index) => {
           const day = index - firstWeekday + 1;
 
           if (day < 1 || day > daysInMonth) {
@@ -133,7 +158,9 @@ export default function ReservationCalendar({
               title={dateLabel}
               aria-label={dateLabel}
               aria-pressed={isSelected}
-              onClick={() => onSelect(date)}
+              onClick={
+                /** Comunica la clave YYYY-MM-DD de este día habilitado. */
+                () => onSelect(date)}
             >
               {day}
             </button>

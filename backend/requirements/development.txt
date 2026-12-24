@@ -1,0 +1,5 @@
+# Reserva las dependencias del futuro entorno local del backend.
+# No incluye base.txt ni herramientas de desarrollo todavía.
+# Su contenido actual es solo documental y no instala paquetes.
+# La configuración de desarrollo de Django también es un marcador.
+# El cliente funcional se inicia por separado desde frontend con npm run dev.

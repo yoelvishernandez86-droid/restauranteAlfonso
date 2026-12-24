@@ -1,11 +1,19 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Recoge el tamaño del grupo en el primer paso del asistente de reservas.
+ * El límite procede de la configuración que recibe Reservas, sin consultar
+ * todavía horarios, sillas libres ni combinaciones de mesas.
+ * Muestra hasta ocho cantidades directamente y despliega las restantes.
+ * La selección es controlada por el contenedor; solo la expansión es local.
+ */
 
 import { useState } from "react";
 
 import styles from "./ReservationSteps.module.css";
 
 /**
- * Describe el tipo o contrato ReservationPeopleStepProps utilizado por el frontend.
+ * selectedCount es la elección actual o null; maxGuests es el límite configurable
+ * por reserva, no el inventario de sillas. disabled bloquea todos los controles
+ * y onSelect entrega la cantidad entera escogida para reconciliar el borrador.
  */
 type ReservationPeopleStepProps = {
   selectedCount: number | null;
@@ -15,7 +23,10 @@ type ReservationPeopleStepProps = {
 };
 
 /**
- * Ejecuta la lógica de ReservationPeopleStep en el flujo del frontend.
+ * Renderiza cantidades de 1 a maxGuests y conserva visible el tramo adicional
+ * cuando se regresa con una elección superior a ocho comensales.
+ * @param props - Cantidad controlada, máximo, bloqueo y acción de selección.
+ * @returns Botones de cantidades con su estado seleccionado y un desplegable opcional.
  */
 export default function ReservationPeopleStep({
   selectedCount,
@@ -23,6 +34,7 @@ export default function ReservationPeopleStep({
   disabled,
   onSelect,
 }: ReservationPeopleStepProps) {
+  // Ocho es el corte de presentación; la capacidad real se valida en el servicio.
   const [showMore, setShowMore] = useState((selectedCount ?? 0) > 8);
 
   return (
@@ -32,14 +44,20 @@ export default function ReservationPeopleStep({
         role="group"
         aria-label="Número de comensales"
       >
-        {Array.from({ length: Math.min(8, maxGuests) }, (_, index) => index + 1).map((count) => (
+        {Array.from({ length: Math.min(8, maxGuests) },
+          /** Genera cantidades desde uno sin superar el máximo configurado. */
+          (_, index) => index + 1).map(
+          /** Presenta una cantidad del tramo visible inicialmente con su estado elegido. */
+          (count) => (
           <button
             key={count}
             className={styles.choiceButton}
             type="button"
             disabled={disabled}
             aria-pressed={selectedCount === count}
-            onClick={() => onSelect(count)}
+            onClick={
+              /** Entrega esta cantidad al asistente para avanzar al día de la reserva. */
+              () => onSelect(count)}
           >
             {count}
           </button>
@@ -52,7 +70,11 @@ export default function ReservationPeopleStep({
           type="button"
           disabled={disabled}
           aria-expanded={showMore}
-          onClick={() => setShowMore((visible) => !visible)}
+          onClick={
+            /** Abre o cierra las cantidades superiores a ocho sin alterar la selección. */
+            () => setShowMore(
+              /** Alterna la expansión a partir del último estado publicado. */
+              (visible) => !visible)}
         >
           {showMore ? "Ocultar cantidades" : "Más de 8 personas"}
         </button>
@@ -66,15 +88,20 @@ export default function ReservationPeopleStep({
         >
           {Array.from(
             { length: Math.max(0, maxGuests - 8) },
+            /** Continúa la secuencia desde nueve hasta el máximo permitido. */
             (_, index) => index + 9,
-          ).map((count) => (
+          ).map(
+          /** Presenta una cantidad adicional con las mismas reglas de bloqueo. */
+          (count) => (
             <button
               key={count}
               className={styles.choiceButton}
               type="button"
               disabled={disabled}
               aria-pressed={selectedCount === count}
-              onClick={() => onSelect(count)}
+              onClick={
+                /** Selecciona un grupo del tramo desplegable y lo comunica al padre. */
+                () => onSelect(count)}
             >
               {count}
             </button>

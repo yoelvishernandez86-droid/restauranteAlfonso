@@ -1,4 +1,10 @@
-/* Normalización de elementos y estilos nativos compartidos. */
+/*
+ * Normaliza los estilos iniciales del navegador para todos los componentes.
+ * Establece border-box y elimina márgenes/rellenos antes de aplicar el diseño.
+ * Hace que los recursos visuales respeten el ancho disponible y que los controles
+ * hereden la tipografía, sin imponer la distribución de cada componente.
+ * Los estilos específicos y las utilidades se incorporan después desde global.css.
+ */
 /* Modelo de caja y elementos multimedia */
 *,
 *::before,

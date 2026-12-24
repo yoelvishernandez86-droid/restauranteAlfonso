@@ -1,4 +1,11 @@
-/** Página de carta con categorías, platos, precios e imágenes asociadas. */
+/**
+ * Contiene y presenta la carta estática disponible en la ruta /carta.
+ * Cada categoría reúne un ancla, un nombre, imágenes locales y sus platos;
+ * CartaCategoria se encarga de renderizar los detalles de cada grupo.
+ * Los precios son textos de presentación y admiten S/M o importes por persona.
+ * El catálogo está escrito en español dentro de este módulo y no se carga desde
+ * menu.service.ts, los mocks ni los diccionarios de i18next.
+ */
 import fotoEntrantes from "../../assets/entrantes.webp";
 import fotoPan from "../../assets/pan.webp";
 import fotoSopas from "../../assets/sopas-fondo-negro.webp";
@@ -24,10 +31,15 @@ import fotoBebidas3 from "../../assets/Botella Salmos Priorat y copa-3.png";
 import CartaCategoria from "./CartaCategoria";
 import type { CategoriaCarta, PlatoCarta } from "./carta.types";
 
-/** Convierte pares de nombre y precio en registros de plato tipados. */
+/**
+ * Convierte la notación compacta del catálogo en objetos usados por CartaCategoria.
+ * @param items - Pares de nombre y precio ya formateado; no se interpretan los importes.
+ * @returns Nuevos registros PlatoCarta en el mismo orden, sin modificar los pares recibidos.
+ */
 const crearPlatos = (items: [string, string][]): PlatoCarta[] =>
-  items.map(([nombre, precio]) => ({ nombre, precio }));
+  items.map(/** Conserva los dos textos de cada entrada del catálogo. */ ([nombre, precio]) => ({ nombre, precio }));
 
+/** Catálogo estático en orden de navegación; id debe coincidir con el ancla de su sección. */
 const categorias: CategoriaCarta[] = [
   {
     id: "entrantes",
@@ -306,7 +318,11 @@ const categorias: CategoriaCarta[] = [
   },
 ];
 
-/** Renderiza la portada, navegación por categorías y contenido completo de la carta. */
+/**
+ * Construye la portada, las anclas por categoría y el catálogo completo local.
+ * @returns Página sin propiedades ni carga remota; divide la navegación en dos filas
+ * tras las primeras ocho categorías y delega cada listado a CartaCategoria.
+ */
 export default function Carta() {
   return (
     <main className={styles.carta}>
@@ -326,7 +342,7 @@ export default function Carta() {
       <nav className={styles.navegacion} aria-label="Categorías de la carta">
         <div className={`container ${styles.categorias}`}>
           <div className={styles.fila}>
-            {categorias.slice(0, 8).map((categoria) => (
+            {categorias.slice(0, 8).map(/** Primera fila de anclas en el orden del catálogo. */ (categoria) => (
               <a key={categoria.id} href={`#${categoria.id}`}>
                 {categoria.nombre}
               </a>
@@ -334,7 +350,7 @@ export default function Carta() {
           </div>
 
           <div className={styles.fila}>
-            {categorias.slice(8).map((categoria) => (
+            {categorias.slice(8).map(/** Continúa la navegación con las categorías restantes. */ (categoria) => (
               <a key={categoria.id} href={`#${categoria.id}`}>
                 {categoria.nombre}
               </a>
@@ -344,7 +360,7 @@ export default function Carta() {
       </nav>
 
       <div className="container">
-        {categorias.map((categoria) => (
+        {categorias.map(/** Entrega el contenido de cada ancla al componente de categoría. */ (categoria) => (
           <CartaCategoria key={categoria.id} categoria={categoria} />
         ))}
       </div>

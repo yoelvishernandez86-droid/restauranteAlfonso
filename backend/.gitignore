@@ -1,5 +1,8 @@
 # Excluye entornos locales y artefactos generados por Python/Django.
 # En media conserva los puntos de montaje preparados para platos y personal.
+# Las excepciones .gitkeep permiten versionar esos directorios si se crean.
+# Complementa las exclusiones generales del .gitignore situado en la raíz.
+# No implica que exista todavía un servidor o gestión de archivos implementados.
 __pycache__/
 *.py[cod]
 .venv/

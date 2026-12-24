@@ -1,30 +1,49 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Define el inventario inicial y las políticas configurables del restaurante.
+ * Separa horarios y límites operativos de las capacidades y prioridades físicas
+ * que consume tableAssignmentEngine; las coordenadas también alimentan el plano.
+ * La fábrica combina overrides para probar otros escenarios sin reasignar defaults,
+ * pero conserva referencias a los arrays y no valida ni congela el resultado.
+ * createReservationService invoca el validador antes de ofrecer su fachada.
+ */
 
 import type {
   ReservationZone,
   RestaurantTable,
 } from "../types/reservation.type";
 
-/** Constante exportada RESERVATION_CONFIG usada por el flujo de reservas. */
+/** Valores iniciales de la política de reservas; pueden sobrescribirse en la fábrica. */
 export const RESERVATION_CONFIG = {
+  /** Zona IANA usada para convertir días y horas del restaurante a instantes. */
   timeZone: "Atlantic/Canary",
+  /** Horario local del mismo día: no se modelan servicios que crucen medianoche. */
   openingTime: "12:00",
   closingTime: "22:00",
   // La duración de 90 minutos permite reservar hasta la hora de cierre.
   latestStartTime: "20:30",
+  /** Separación entre horas de llegada, en minutos y anclada a la apertura. */
   slotMinutes: 30,
+  /** Ocupación por reserva, en minutos absolutos; también limita la última llegada. */
   durationMinutes: 90,
+  /** Cupo de llegadas por franja, distinto del número de reservas simultáneas. */
   maxReservationsPerSlot: 2,
+  /** Máximo operativo por grupo, compatible con la capacidad de una sola zona. */
   maxGuests: 22,
+  /** Inventario global de sillas compartidas entre terraza e interior. */
   totalChairs: 42,
+  /** Permite reducir mesas interiores usando cabeceras cuando fallan las opciones previas. */
   allowIndoorHeadSeatsAsLastResort: true,
+  /** Antelación mínima en minutos; cero no habilita horas ya transcurridas. */
   minimumAdvanceMinutes: 0,
 } as const;
 
-/** Constante exportada TABLE_ASSIGNMENT_CONFIG usada por el flujo de reservas. */
+/** Preferencias iniciales de distribución y límites de asientos usados por el motor. */
 export const TABLE_ASSIGNMENT_CONFIG = {
+  /** Orden para grupos de uno o dos comensales con selección automática. */
   terraceSmallTablePriority: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const,
+  /** Para tres personas se priorizan 9 y 10, que tienen tres sillas habituales. */
   terraceThreePersonPriority: [9, 10, 1, 2, 3, 4, 5, 6, 7, 8] as const,
+  /** Parejas que ganan prioridad frente a otros agrupamientos equivalentes. */
   terracePairTables: [
     [1, 2],
     [3, 4],
@@ -32,6 +51,7 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [7, 8],
     [9, 10],
   ] as const,
+  /** Una secuencia por número de mesas, para automático o mesa de origen 1. */
   terracePreferredSequences: [
     [1],
     [1, 2],
@@ -44,6 +64,7 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [1, 2, 4, 3, 6, 5, 8, 7, 9],
     [1, 2, 4, 3, 6, 5, 8, 7, 9, 10],
   ] as readonly (readonly number[])[],
+  /** La variante de origen 2 conserva esa mesa al principio de la secuencia. */
   terraceOriginTwoSequences: [
     [2],
     [2, 1],
@@ -56,9 +77,13 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     [2, 1, 4, 3, 6, 5, 8, 7, 9],
     [2, 1, 4, 3, 6, 5, 8, 7, 9, 10],
   ] as readonly (readonly number[])[],
+  /** Tercera mesa preferida junto a 1 y 2, en este orden de búsqueda. */
   terraceThreeTableAlternatives: [4, 6, 8] as const,
+  /** Recorrido de mesas interiores para favorecer agrupaciones consecutivas. */
   interiorTableOrder: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const,
+  /** Orígenes que invierten el recorrido anterior cuando se elige una mesa concreta. */
   interiorReverseOrderOrigins: [16, 17, 18, 19, 20] as const,
+  /** Tríos preferidos por mesa de origen; su tamaño también debe encajar en el grupo. */
   terraceEightPersonPreferences: {
     1: [1, 2, 4],
     2: [2, 1, 4],
@@ -71,14 +96,21 @@ export const TABLE_ASSIGNMENT_CONFIG = {
     9: [9, 10, 8],
     10: [10, 9, 6],
   } as Readonly<Record<number, readonly number[]>>,
+  /** Asientos normales utilizables por mesa, limitados además por sus sillas reales. */
   seatsPerTable: 2,
+  /** Tope físico independiente para una mesa aislada, incluidas sus cabeceras. */
   singleTableCapacity: 3,
+  /** Cabeceras máximas de una mesa aislada y del conjunto de varias mesas. */
   singleTableHeadSeats: 1,
   groupHeadSeats: 2,
 } as const;
 
 /**
- * Describe el tipo o contrato RestaurantConfiguration utilizado por el frontend.
+ * Configuración completa que se transmite sin cambiar entre los pasos del cálculo.
+ * reservation define la política temporal y operativa; tables describe recursos;
+ * assignment define capacidades y criterios de preferencia del reparto físico.
+ * Los números de duración y antelación se expresan en minutos; las horas son HH:mm.
+ * Los arrays readonly evitan escrituras mediante este contrato, sin congelar objetos.
  */
 export type RestaurantConfiguration = {
   reservation: {
@@ -94,6 +126,7 @@ export type RestaurantConfiguration = {
     allowIndoorHeadSeatsAsLastResort: boolean;
     minimumAdvanceMinutes: number;
   };
+  /** Inventario consultado tanto por disponibilidad como por el plano y el motor. */
   tables: readonly RestaurantTable[];
   assignment: {
     terraceThreeTableAlternatives: readonly number[];
@@ -113,7 +146,12 @@ export type RestaurantConfiguration = {
 };
 
 /**
- * Ejecuta la lógica de createRestaurantConfiguration en el flujo del frontend.
+ * Combina los valores iniciales con overrides parciales de cada bloque.
+ * Crea objetos reservation y assignment nuevos; tablas y arrays no sobrescritos
+ * siguen compartiendo referencias con los defaults. No modifica ni valida la entrada.
+ *
+ * @param overrides - Campos de política, inventario completo o criterios que reemplazar.
+ * @returns Configuración combinada, pendiente de validateRestaurantConfiguration.
  */
 export function createRestaurantConfiguration(
   overrides: Partial<{
@@ -166,7 +204,14 @@ export function createRestaurantConfiguration(
 }
 
 /**
- * Ejecuta la lógica de getPhysicalTableCapacity en el flujo del frontend.
+ * Calcula el tope de comensales de una mesa o de una agrupación de la misma zona.
+ * Para varias mesas suma asientos normales y las cabeceras del conjunto, no por mesa.
+ * No comprueba sillas libres ni cuántas mesas existen en el inventario.
+ *
+ * @param tableCount - Número entero positivo de mesas agrupadas.
+ * @param assignment - Capacidades configuradas; por defecto, las iniciales.
+ * @returns Capacidad física teórica, incluidas las cabeceras permitidas.
+ * @throws {RangeError} Si tableCount no es un entero positivo.
  */
 export function getPhysicalTableCapacity(
   tableCount: number,
@@ -181,7 +226,13 @@ export function getPhysicalTableCapacity(
 }
 
 /**
- * Ejecuta la lógica de getHeadSeatsLimit en el flujo del frontend.
+ * Distingue las cabeceras de una mesa aislada de las de una agrupación completa.
+ * Es un límite físico; la política de excepción interior se aplica en el motor.
+ *
+ * @param tableCount - Número entero positivo de mesas agrupadas.
+ * @param assignment - Límites de cabeceras, con los valores iniciales por defecto.
+ * @returns Máximo de cabeceras del conjunto, sin multiplicarlo por las mesas.
+ * @throws {RangeError} Si tableCount no es un entero positivo.
  */
 export function getHeadSeatsLimit(
   tableCount: number,
@@ -195,6 +246,7 @@ export function getHeadSeatsLimit(
     : assignment.groupHeadSeats;
 }
 
+/** Centros SVG de las mesas 1–10; el índice determina su identificador inicial. */
 const TERRACE_TABLE_POSITIONS = [
   [824, 520],
   [720, 520],
@@ -208,6 +260,7 @@ const TERRACE_TABLE_POSITIONS = [
   [552, 312],
 ] as const;
 
+/** Centros SVG de las mesas 11–20; son coordenadas visuales, no distancias del motor. */
 const INTERIOR_TABLE_POSITIONS = [
   [352, 488],
   [352, 384],
@@ -221,8 +274,13 @@ const INTERIOR_TABLE_POSITIONS = [
   [96, 488],
 ] as const;
 
-/** Constante exportada RESTAURANT_TABLES usada por el flujo de reservas. */
+/**
+ * Inventario inicial: diez mesas por zona y 42 sillas en total.
+ * Las mesas 9 y 10 cuentan con tres sillas habituales; las demás, con dos.
+ * El stock es compartido: agrupar mesas no crea sillas adicionales.
+ */
 export const RESTAURANT_TABLES: RestaurantTable[] = [
+  // La numeración se deriva de las posiciones; solo las dos últimas añaden una silla.
   ...TERRACE_TABLE_POSITIONS.map(([x, y], index) => ({
     id: index + 1,
     number: index + 1,
@@ -241,12 +299,18 @@ export const RESTAURANT_TABLES: RestaurantTable[] = [
   })),
 ];
 
-/** Constante exportada DEFAULT_RESTAURANT_CONFIGURATION usada por el flujo de reservas. */
+/** Configuración común usada cuando una operación no recibe una alternativa explícita. */
 export const DEFAULT_RESTAURANT_CONFIGURATION =
   createRestaurantConfiguration();
 
 /**
- * Ejecuta la lógica de validateRestaurantConfiguration en el flujo del frontend.
+ * Detecta incoherencias entre política, inventario, capacidades y referencias de mesas.
+ * Comprueba formatos y orden horario, zona IANA, intervalos enteros, sillas y que
+ * maxGuests quepa en alguna zona; no exige adyacencia geométrica entre mesas.
+ * La fábrica del servicio transforma estos diagnósticos en un RangeError.
+ *
+ * @param configuration - Configuración completa que se desea usar, o la inicial.
+ * @returns Claves de las restricciones incumplidas; [] indica validación satisfactoria.
  */
 export function validateRestaurantConfiguration(
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
@@ -260,6 +324,7 @@ export function validateRestaurantConfiguration(
     (total, table) => total + table.normalChairCount,
     0,
   );
+  // El límite global puede reducir el stock utilizable, pero nunca inventar sillas.
   if (physicalChairCount < reservation.totalChairs) {
     errors.push("totalChairs");
   }
@@ -353,6 +418,7 @@ export function validateRestaurantConfiguration(
       errors.push("reservationTimeFormat");
     }
   }
+  /** Convierte una hora local estricta HH:mm a minutos; devuelve null si no encaja. */
   const timeToMinutes = (value: string): number | null => {
     if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
     const [hour, minute] = value.split(":").map(Number);
@@ -446,6 +512,11 @@ export function validateRestaurantConfiguration(
   ) {
     errors.push("assignmentCapacity");
   }
+  /**
+   * Acota el aforo de una zona por sillas normales, cabeceras y capacidad configurada.
+   * @param zone - Zona cuyo inventario completo se agruparía para un único grupo.
+   * @returns Capacidad máxima teórica, o cero si no hay mesas en esa zona.
+   */
   const maximumZoneCapacity = (zone: ReservationZone) => {
     const zoneTables = tables.filter((table) => table.zone === zone);
     if (zoneTables.length === 0) return 0;
@@ -467,6 +538,7 @@ export function validateRestaurantConfiguration(
           assignment.groupHeadSeats;
     return Math.min(normalSeats + headSeats, configuredCapacity);
   };
+  // Un único grupo no puede sumar la capacidad de terraza e interior.
   if (
     reservation.maxGuests >
     Math.min(

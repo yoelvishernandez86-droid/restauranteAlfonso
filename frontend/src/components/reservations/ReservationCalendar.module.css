@@ -1,4 +1,10 @@
-/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+/*
+ * Da formato al calendario mensual de ReservationCalendar.
+ * Distribuye cabecera, navegación y siete columnas de lunes a domingo.
+ * Distingue el día actual, la fecha elegida y los días bloqueados mediante clases
+ * y el atributo disabled que calcula el componente, sin determinar disponibilidad.
+ * En pantallas estrechas reduce los huecos para conservar las siete columnas.
+ */
 
 /* Contenedor del calendario. */
 .calendar {
@@ -41,6 +47,7 @@
   opacity: 0.5;
 }
 
+/* Cuadrícula compartida por abreviaturas semanales, huecos y días del mes. */
 .calendarGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -56,6 +63,7 @@
   font-weight: var(--fw-semibold);
 }
 
+/* Interacción diaria: bloqueo, día actual y selección se pueden combinar. */
 .day {
   min-width: 0;
   min-height: var(--space-6);
@@ -84,7 +92,7 @@
   font-weight: var(--fw-bold);
 }
 
-/* Adaptaciones responsivas y preferencias de movimiento. */
+/* En móviles estrechos se compacta la cuadrícula sin cambiar su número de columnas. */
 @media (max-width: 480px) {
   .calendar {
     padding: var(--space-1);

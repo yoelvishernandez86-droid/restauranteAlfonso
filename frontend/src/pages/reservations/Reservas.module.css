@@ -1,4 +1,11 @@
-/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+/*
+ * Compone la página del asistente, su cabecera y la confirmación simulada.
+ * Reservas.tsx aplica data-phase al contenido para sincronizar estas animaciones
+ * con los temporizadores de salida (150 ms) y entrada (250 ms).
+ * Los controles internos de cada paso se definen en ReservationSteps.module.css.
+ * Usa las variables globales para espaciado, color y altura del encabezado.
+ * Las adaptaciones finales reducen adornos y respetan prefers-reduced-motion.
+ */
 
 /* Contenedor principal de la página. */
 .page {
@@ -108,7 +115,7 @@
   opacity: 0.6;
 }
 
-/* Confirmación final de la reserva. */
+/* Resultado de la simulación y acción para comenzar otro borrador. */
 .confirmation {
   display: grid;
   gap: var(--space-2);

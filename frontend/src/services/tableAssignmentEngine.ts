@@ -1,4 +1,12 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Resuelve el reparto físico de un grupo sobre un inventario de mesas ya libres.
+ * El servicio calcula previamente tiempo, solapamientos, cupo y sillas ocupadas;
+ * este módulo puro aplica capacidades, preferencias y restricciones de una sola zona.
+ * En automático busca terraza, después interior convencional y finalmente cabeceras
+ * interiores permitidas como último recurso, con desempates deterministas.
+ * La configuración inyectada decide recursos y prioridades; las coordenadas del
+ * plano no imponen una condición geométrica de adyacencia en estas combinaciones.
+ */
 
 import type {
   RestaurantTable,
@@ -17,19 +25,30 @@ import type { RestaurantConfiguration } from "./reservationConfig.ts";
 export { getHeadSeatsLimit, getPhysicalTableCapacity } from "./reservationConfig.ts";
 
 /**
- * Describe el tipo o contrato TableAssignmentEngineInput utilizado por el frontend.
+ * Contexto físico de una solicitud, independiente de fecha, hora y datos de contacto.
+ * El llamador debe haber calculado las mesas libres durante todo el intervalo.
  */
 export type TableAssignmentEngineInput = {
+  /** Inventario alternativo; se ignora si se proporciona configuration completa. */
   tables?: readonly RestaurantTable[];
+  /** Identificadores únicos y conocidos que pueden formar parte de la asignación. */
   freeTableIds: readonly number[];
   guestCount: number;
   preference: TablePreference;
+  /** Sillas ya ocupadas simultáneamente; por defecto, cero. */
   occupiedChairs?: number;
+  /** Fuente preferente de inventario, capacidades, prioridades y límites. */
   configuration?: RestaurantConfiguration;
 };
 
 /**
- * Ejecuta la lógica de getTerraceRequiredTables en el flujo del frontend.
+ * Calcula el mínimo teórico de mesas de terraza contando cabeceras del conjunto.
+ * No considera el inventario concreto: una mesa con menos sillas puede exigir ampliar.
+ * @param guestCount - Número entero de personas del grupo.
+ * @param assignmentConfig - Asientos y cabeceras disponibles por distribución.
+ * @param maxGuests - Máximo operativo de personas permitido, inicial si se omite.
+ * @returns Una mesa si basta su capacidad individual; en otro caso, al menos dos.
+ * @throws {RangeError} Si guestCount está fuera del rango entero permitido.
  */
 export function getTerraceRequiredTables(
   guestCount: number,
@@ -50,7 +69,12 @@ export function getTerraceRequiredTables(
 }
 
 /**
- * Ejecuta la lógica de getInteriorRequiredTables en el flujo del frontend.
+ * Obtiene el mínimo interior convencional, sin utilizar asientos de cabecera.
+ * @param guestCount - Número entero de personas del grupo.
+ * @param assignmentConfig - Configuración que define los asientos normales por mesa.
+ * @param maxGuests - Límite operativo del grupo, inicial si se omite.
+ * @returns Redondeo al alza del grupo dividido entre los asientos normales por mesa.
+ * @throws {RangeError} Si guestCount está fuera del rango entero permitido.
  */
 export function getInteriorRequiredTables(
   guestCount: number,
@@ -63,13 +87,21 @@ export function getInteriorRequiredTables(
   return Math.ceil(guestCount / assignmentConfig.seatsPerTable);
 }
 
+/**
+ * Enumera subconjuntos de tamaño fijo conservando el orden de entrada, sin permutarlos.
+ * @param values - Elementos candidatos, que no se modifican.
+ * @param size - Número de elementos por combinación; cero produce el conjunto vacío.
+ * @returns Combinaciones nuevas; [] si se piden más elementos de los disponibles.
+ */
 function combinations<T>(values: readonly T[], size: number): T[][] {
   if (size === 0) return [[]];
   if (size > values.length) return [];
   const result: T[][] = [];
 
   /**
-   * Ejecuta la lógica de visit( en el flujo del frontend.
+   * Completa una combinación por retroceso y copia las soluciones en result.
+   * @param start - Primer índice que puede añadirse sin repetir elementos previos.
+   * @param current - Pila temporal que se amplía y restaura antes de volver.
    */
   function visit(start: number, current: T[]) {
     if (current.length === size) {
@@ -89,7 +121,9 @@ function combinations<T>(values: readonly T[], size: number): T[][] {
 }
 
 /**
- * Ejecuta la lógica de addUnique( en el flujo del frontend.
+ * Inserta una secuencia solo si su orden exacto no se había propuesto antes.
+ * @param candidates - Mapa acumulador que se modifica durante la búsqueda local.
+ * @param candidate - Identificadores que se copian para conservar la secuencia.
  */
 function addUnique(candidates: TCandidateMap, candidate: readonly number[]) {
   const key = candidate.join(",");
@@ -97,10 +131,18 @@ function addUnique(candidates: TCandidateMap, candidate: readonly number[]) {
 }
 
 /**
- * Describe el tipo o contrato TCandidateMap utilizado por el frontend.
+ * Candidatos locales indexados por sus IDs ordenados y separados por comas.
+ * Dos permutaciones de las mismas mesas tienen claves distintas deliberadamente.
  */
 type TCandidateMap = Map<string, number[]>;
 
+/**
+ * Consulta la secuencia preferida según origen y tamaño de agrupación.
+ * @param origin - Mesa exigida; null equivale a selección automática.
+ * @param requiredTables - Tamaño que indexa las secuencias de origen 1 o 2.
+ * @param assignmentConfig - Listas de prioridades configuradas para terraza.
+ * @returns Secuencia configurada o null; el llamador debe comprobar su tamaño y libertad.
+ */
 function preferredTerraceSequence(
   origin: number | null,
   requiredTables: number,
@@ -122,7 +164,16 @@ function preferredTerraceSequence(
 }
 
 /**
- * Ejecuta la lógica de terraceCandidates( en el flujo del frontend.
+ * Construye y ordena agrupaciones de terraza que satisfacen capacidad y preferencia.
+ * Prueba el mínimo teórico, favorece secuencias y parejas habituales y, solo si no
+ * encuentra ninguna, amplía el número de mesas para inventarios con menos sillas.
+ * @param freeTables - Mesas libres de terraza durante todo el intervalo solicitado.
+ * @param guestCount - Tamaño válido del grupo que ocupará la agrupación.
+ * @param origin - Mesa que debe incluirse, o null en la elección automática.
+ * @param assignmentConfig - Capacidades y listas de prioridad de la configuración.
+ * @param maxGuests - Límite de personas que valida el cálculo mínimo de mesas.
+ * @returns Candidatos nuevos en orden de preferencia, o [] si no existe combinación.
+ * @throws {RangeError} Si guestCount no cumple el rango permitido.
  */
 function terraceCandidates(
   freeTables: readonly RestaurantTable[],
@@ -141,6 +192,11 @@ function terraceCandidates(
   const tablesById = new Map(freeTables.map((table) => [table.id, table]));
   const candidates: TCandidateMap = new Map();
 
+  /**
+   * Contrasta un candidato con sus sillas reales y los topes de asientos y cabeceras.
+   * @param candidate - IDs de mesas que se desea agrupar.
+   * @returns true si todos los comensales caben con la distribución configurada.
+   */
   const candidateHasCapacity = (candidate: readonly number[]) => {
     const normalSeats = candidate.reduce(
       (total, tableId) =>
@@ -160,6 +216,10 @@ function terraceCandidates(
     );
   };
 
+  /**
+   * Incorpora al mapa una secuencia mínima, libre y compatible con la mesa exigida.
+   * @param candidate - Propuesta que se descartará si repite mesas o no tiene capacidad.
+   */
   const add = (candidate: readonly number[]) => {
     if (
       candidate.length !== requiredTables ||
@@ -204,6 +264,7 @@ function terraceCandidates(
       }
     }
 
+    // Las preferencias no restringen la búsqueda: también se consideran otros subconjuntos.
     for (const candidate of combinations(
       freeTables.map((table) => table.id),
       requiredTables,
@@ -213,6 +274,7 @@ function terraceCandidates(
   }
 
   const ranked = [...candidates.values()];
+  // Tras el rango principal: prioridad pequeña, secuencia exacta, parejas, origen y amplitud.
   ranked.sort((first, second) => {
     const rankDifference =
       candidateRank(first, origin, requiredTables, guestCount, assignmentConfig) -
@@ -265,6 +327,7 @@ function terraceCandidates(
       }
     }
 
+    // La amplitud usa numeración de mesas como desempate, no sus coordenadas en el plano.
     const firstSpan = Math.max(...first) - Math.min(...first);
     const secondSpan = Math.max(...second) - Math.min(...second);
     if (firstSpan !== secondSpan) return firstSpan - secondSpan;
@@ -273,6 +336,7 @@ function terraceCandidates(
 
   if (ranked.length > 0) return ranked;
 
+  // La capacidad teórica puede fallar con sillas personalizadas: añadir mesas evita un falso rechazo.
   for (
     let tableCount = requiredTables + 1;
     tableCount <= freeTables.length;
@@ -313,7 +377,10 @@ function terraceCandidates(
 }
 
 /**
- * Ejecuta la lógica de compareTableIds( en el flujo del frontend.
+ * Desempata secuencias comparando sus IDs numéricamente de izquierda a derecha.
+ * @param first - Primera secuencia, sin reordenarla ni modificarla.
+ * @param second - Segunda secuencia con la que se compara.
+ * @returns Diferencia del primer ID distinto o de longitudes si comparten el prefijo.
  */
 function compareTableIds(first: readonly number[], second: readonly number[]): number {
   for (let index = 0; index < Math.min(first.length, second.length); index += 1) {
@@ -323,7 +390,15 @@ function compareTableIds(first: readonly number[], second: readonly number[]): n
 }
 
 /**
- * Ejecuta la lógica de candidateRank( en el flujo del frontend.
+ * Asigna el rango principal de terraza antes de aplicar desempates adicionales.
+ * Para grupos pequeños usa la posición en su prioridad; las secuencias preferidas
+ * reciben cero y las alternativas de tres mesas, índices desde uno. 100 es residual.
+ * @param candidate - Secuencia concreta cuyo orden también forma parte de la preferencia.
+ * @param origin - Mesa exigida, o null para asignación automática.
+ * @param requiredTables - Tamaño de agrupación que selecciona la preferencia configurada.
+ * @param guestCount - Tamaño del grupo, que decide entre prioridad pequeña o agrupación.
+ * @param assignmentConfig - Listas de orden y alternativas del restaurante.
+ * @returns Rango numérico; los valores menores se intentan primero.
  */
 function candidateRank(
   candidate: readonly number[],
@@ -370,7 +445,14 @@ function candidateRank(
 }
 
 /**
- * Ejecuta la lógica de interiorCandidates( en el flujo del frontend.
+ * Enumera agrupaciones interiores de tamaño fijo siguiendo el recorrido configurado.
+ * Favorece posiciones consecutivas del recorrido, no necesariamente IDs consecutivos;
+ * el origen puede invertirlo y debe estar incluido si el cliente lo ha exigido.
+ * @param freeTables - Inventario interior libre para la solicitud.
+ * @param tableCount - Cantidad exacta de mesas a agrupar en esta búsqueda.
+ * @param origin - Mesa obligatoria, o null si puede elegirse cualquier agrupación.
+ * @param assignmentConfig - Recorrido interior y orígenes que lo invierten.
+ * @returns Combinaciones ordenadas, o [] si no hay suficientes mesas compatibles.
  */
 function interiorCandidates(
   freeTables: readonly RestaurantTable[],
@@ -425,7 +507,20 @@ function interiorCandidates(
 }
 
 /**
- * Ejecuta la lógica de validateAssignment( en el flujo del frontend.
+ * Revalida una propuesta antes de convertirla en resultado público del motor.
+ * Exige mesas libres, únicas y de la misma zona, la mesa específica si existe,
+ * capacidad normal o excepcional compatible y sillas globales suficientes.
+ * @param tables - Inventario completo para resolver cada identificador.
+ * @param freeIds - Mesas libres durante el intervalo ya evaluado por el llamador.
+ * @param guestCount - Personas que deben sentarse en la agrupación.
+ * @param tableIds - Secuencia candidata que se copiará al resultado.
+ * @param zone - Única zona permitida para todas las mesas del candidato.
+ * @param preference - Elección automática o mesa obligatoria del cliente.
+ * @param exceptional - Indica si se permiten cabeceras interiores en esta propuesta.
+ * @param occupiedChairs - Sillas ocupadas por otros grupos en el contexto consultado.
+ * @param totalChairs - Stock global compartido entre ambas zonas.
+ * @param assignmentConfig - Límites físicos de asientos y cabeceras.
+ * @returns Asignación sin efectos sobre recursos, o null si incumple una restricción.
  */
 function validateAssignment(
   tables: readonly RestaurantTable[],
@@ -499,14 +594,21 @@ function validateAssignment(
 }
 
 /**
- * Ejecuta la lógica de failure( en el flujo del frontend.
+ * Construye la rama de rechazo del contrato sin adjuntar una asignación parcial.
+ * @param reason - Motivo elegido por la comprobación que falló.
+ * @returns Resultado discriminado con assignment: null y el motivo recibido.
  */
 function failure(reason: TableAssignmentReason): TableAssignmentResult {
   return { assignment: null, reason };
 }
 
 /**
- * Ejecuta la lógica de getTableAssignmentResult en el flujo del frontend.
+ * Decide una asignación física determinista o explica por qué no puede producirla.
+ * Una mesa específica debe mantenerse en su zona. En automático se prefiere terraza;
+ * el interior usa asientos normales antes de considerar la excepción de cabeceras.
+ * No calcula horas ni modifica mesas, reservas o configuración del llamador.
+ * @param input - Grupo, preferencia, mesas libres, sillas ocupadas y configuración opcional.
+ * @returns Asignación completa o un motivo de rechazo, nunca ambos a la vez.
  */
 export function getTableAssignmentResult(
   input: TableAssignmentEngineInput,
@@ -519,6 +621,7 @@ export function getTableAssignmentResult(
     occupiedChairs = 0,
     configuration,
   } = input;
+  // La configuración completa prevalece sobre el atajo de inventario input.tables.
   const engineConfiguration =
     configuration ?? {
       ...DEFAULT_RESTAURANT_CONFIGURATION,
@@ -610,6 +713,7 @@ export function getTableAssignmentResult(
       ? null
       : tables.find((table) => table.id === origin) ?? null;
 
+  // Una elección de terraza no puede convertirse silenciosamente en una mesa interior.
   if (preference.kind === "specific" && selected?.zone === "terraza") {
     const freeTerrace = tables.filter(
       (table) => table.zone === "terraza" && free.has(table.id),
@@ -667,6 +771,7 @@ export function getTableAssignmentResult(
     }
   }
 
+  // El interior intenta primero sentar a todos sin cabeceras, aunque requiera más mesas.
   const conventionalRequired = getInteriorRequiredTables(
     guestCount,
     assignmentConfig,
@@ -701,6 +806,7 @@ export function getTableAssignmentResult(
     }
   }
 
+  // Elegir interior no habilita su excepción mientras exista una distribución en terraza.
   if (
     preference.kind === "specific" &&
     selected?.zone === "interior"
@@ -720,6 +826,7 @@ export function getTableAssignmentResult(
     }
   }
 
+  // Solo tras fallar las alternativas previas se permite ahorrar mesas con cabeceras interiores.
   if (
     reservationConfig.allowIndoorHeadSeatsAsLastResort &&
     conventionalRequired > 1

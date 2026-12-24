@@ -1,4 +1,10 @@
-/* Reglas globales y ensamblaje de estilos base del frontend. */
+/*
+ * Ensambla los estilos base que main.tsx importa antes de renderizar App.
+ * El orden carga tokens, normalización, tipografía y utilidades compartidas.
+ * Define el fondo y el alto mínimo de la aplicación, la selección y el foco visible.
+ * La compensación de anclas incluye la altura de Header y el área segura superior.
+ * La preferencia de movimiento reducido desactiva el desplazamiento suave global.
+ */
 @import "./variables.css";
 @import "./reset.css";
 @import "./typography.css";

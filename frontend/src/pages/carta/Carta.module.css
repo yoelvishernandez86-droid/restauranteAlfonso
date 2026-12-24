@@ -1,4 +1,10 @@
-/* Diseño de la carta: portada, navegación de categorías, platos e imágenes. */
+/*
+ * Da forma a la portada y al catálogo estático de Carta y CartaCategoria.
+ * Organiza la imagen de fondo por capas, la navegación sticky y las anclas de grupo.
+ * Cada categoría distribuye platos e imágenes en dos columnas en pantallas amplias;
+ * en móvil adelanta la imagen principal y oculta las fotografías complementarias.
+ * Las compensaciones de scroll tienen en cuenta la cabecera y la barra de categorías.
+ */
 .carta {
   padding-bottom: var(--space-12);
 }

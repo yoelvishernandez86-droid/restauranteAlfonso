@@ -1,4 +1,10 @@
-/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+/*
+ * Dibuja los cinco segmentos del indicador StepProgress.
+ * La clase completed representa las etapas hasta la posición activa incluida.
+ * Las cinco columnas deben corresponder al total declarado por el componente
+ * y a las etapas del reducer de reservationWizard.
+ * La barra se adapta al ancho del contenedor y respeta el movimiento reducido.
+ */
 
 /* Indicador global del progreso. */
 .progress {
@@ -19,7 +25,7 @@
   background-color: var(--color-primary);
 }
 
-/* Adaptaciones responsivas y preferencias de movimiento. */
+/* La preferencia de movimiento reducido evita la transición entre colores. */
 @media (prefers-reduced-motion: reduce) {
   .segment {
     transition: none;

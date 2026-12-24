@@ -1,4 +1,10 @@
-/* Presentación del pie: identidad, contacto, horario y aviso legal. */
+/*
+ * Organiza el pie compartido en marca, datos públicos y aviso de derechos.
+ * El componente Footer aporta el horario desde la configuración de reservas.
+ * La distribución de escritorio separa identidad, horario, teléfono y dirección;
+ * en móvil, las cuadrículas se convierten en una única columna.
+ * Colores, separaciones y tipografía se apoyan en los tokens globales del sitio.
+ */
 /* Marca y datos de contacto */
 .footer {
   border-top: 1px solid var(--color-border);

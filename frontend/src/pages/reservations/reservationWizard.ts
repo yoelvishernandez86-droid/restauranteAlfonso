@@ -1,4 +1,11 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Define el estado y las transiciones del asistente de reserva de cinco pasos.
+ * Reservas.tsx despacha acciones y programa los tiempos de salida y entrada;
+ * este reducer solo transforma datos, sin temporizadores ni consultas al motor.
+ * El borrador conserva las elecciones y el contacto mientras se retrocede.
+ * Al aceptar una selección nueva, la página reconcilia su disponibilidad en el servicio.
+ * El código final identifica una confirmación simulada, sin persistencia.
+ */
 
 import type {
   ReservationDraft,
@@ -6,15 +13,18 @@ import type {
 } from "../../types/reservation.type";
 
 /**
- * Describe el tipo o contrato ReservationStep utilizado por el frontend.
+ * Posición del asistente: comensales, fecha, hora, mesa y contacto, en ese orden.
  */
 export type ReservationStep = 1 | 2 | 3 | 4 | 5;
 
-/** Contrato o tipo TransitionPhase usado por la lógica del frontend. */
+/** Fase visual que impide encadenar selecciones mientras cambia el paso activo. */
 type TransitionPhase = "ready" | "exiting" | "entering";
 
 /**
- * Describe el tipo o contrato ReservationWizardState utilizado por el frontend.
+ * Estado temporal de una sesión del formulario, gestionado por useReducer.
+ * targetStep solo tiene valor durante la salida; step cambia al comenzar la entrada.
+ * errors contiene mensajes por campo o de disponibilidad, y isSubmitting bloquea
+ * el envío. confirmationCode hace que la página muestre el resultado simulado.
  */
 export type ReservationWizardState = {
   step: ReservationStep;
@@ -27,7 +37,10 @@ export type ReservationWizardState = {
 };
 
 /**
- * Describe el tipo o contrato ReservationWizardAction utilizado por el frontend.
+ * Eventos admitidos por el asistente: navegación animada, edición de contacto,
+ * resultados del envío y reinicio. begin-transition recibe el borrador que entrega
+ * la página; al retroceder puede conservarlo sin una nueva consulta de disponibilidad.
+ * El reducer no calcula disponibilidad ni valida datos personales.
  */
 export type ReservationWizardAction =
   | {
@@ -48,7 +61,7 @@ export type ReservationWizardAction =
   | { type: "submit-success"; confirmationCode: string }
   | { type: "reset" };
 
-/** Constante exportada INITIAL_RESERVATION_DRAFT usada por el flujo de reservas. */
+/** Elecciones aún sin realizar (null) y campos de contacto inicialmente vacíos. */
 export const INITIAL_RESERVATION_DRAFT: ReservationDraft = {
   guestCount: null,
   date: null,
@@ -59,7 +72,7 @@ export const INITIAL_RESERVATION_DRAFT: ReservationDraft = {
   observations: "",
 };
 
-/** Constante exportada INITIAL_RESERVATION_STATE usada por el flujo de reservas. */
+/** Punto de partida y destino de reset; las actualizaciones crean nuevos objetos. */
 export const INITIAL_RESERVATION_STATE: ReservationWizardState = {
   step: 1,
   phase: "ready",
@@ -71,7 +84,14 @@ export const INITIAL_RESERVATION_STATE: ReservationWizardState = {
 };
 
 /**
- * Ejecuta la lógica de reservationWizardReducer en el flujo del frontend.
+ * Aplica una acción sin mutar el estado anterior ni ejecutar efectos externos.
+ * Ignora inicios de navegación durante una animación y cambios de paso fuera
+ * de su fase. Editar un contacto elimina solo el error de ese campo; comenzar
+ * una transición o un envío limpia todos los errores anteriores.
+ *
+ * @param state - Estado actual del asistente, incluido su borrador y fase visual.
+ * @param action - Evento discriminado por type con los datos de la actualización.
+ * @returns Nuevo estado, o el mismo objeto cuando la transición no corresponde.
  */
 export function reservationWizardReducer(
   state: ReservationWizardState,
@@ -88,6 +108,7 @@ export function reservationWizardReducer(
         errors: {},
       };
     case "show-next-step":
+      // El destino se consume una sola vez; la entrada ya trabaja con el nuevo paso.
       if (state.phase !== "exiting" || state.targetStep === null) return state;
       return {
         ...state,

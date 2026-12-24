@@ -1,6 +1,8 @@
-// Tipado del cliente ejecutado en el navegador; expone Vite y APIs DOM.
-// Excluye deliberadamente tipos Node para evitar dependencias del backend
-// y de las pruebas dentro del bundle de interfaz.
+// Comprueba los módulos de src que forman el cliente React en el navegador.
+// Expone las bibliotecas DOM y los tipos de Vite, sin añadir globales de Node.
+// Vite transforma y empaqueta el código; TypeScript comprueba sin emitir archivos.
+// La resolución bundler admite las importaciones utilizadas en los servicios.
+// tsconfig.tests.json hereda estas opciones y cambia el contexto de tipos a Node.
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.app.tsbuildinfo",
@@ -11,7 +13,7 @@
     "allowArbitraryExtensions": true,
     "skipLibCheck": true,
 
-    /* Bundler mode */
+    /* Resolución de módulos delegada al empaquetador; JSX usa el runtime de React. */
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
@@ -19,7 +21,7 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
-    /* Linting */
+    /* Comprobaciones de uso y sintaxis, complementarias a ESLint. */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,

@@ -1,6 +1,8 @@
 // Proyecto solución que coordina los contextos TypeScript independientes.
-// Mantiene separados el código de navegador, la configuración Node de Vite
-// y las pruebas que necesitan definiciones de Node.js.
+// No incluye archivos directamente: tsc -b recorre las referencias inferiores.
+// Separa el navegador, la configuración de Vite ejecutada en Node y las pruebas.
+// Esta división evita añadir globales de Node al contexto de los componentes.
+// npm run build comprueba los tres proyectos antes de generar el bundle con Vite.
 {
   "files": [],
   "references": [

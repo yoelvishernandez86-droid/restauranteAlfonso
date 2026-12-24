@@ -1,4 +1,10 @@
-/* Estilos compartidos para botones de acción y enlaces con apariencia de botón. */
+/*
+ * Comparte la presentación entre Button y ButtonLink para acciones y navegación.
+ * La clase button define alineación, tamaño y transiciones; primary y secondary
+ * aportan el contraste y los estados de interacción de cada variante.
+ * El estado disabled corresponde a botones nativos y conserva un cursor explícito.
+ * La adaptación móvil reduce el relleno sin cambiar el contrato de los componentes.
+ */
 .button {
   display: inline-flex;
   align-items: center;

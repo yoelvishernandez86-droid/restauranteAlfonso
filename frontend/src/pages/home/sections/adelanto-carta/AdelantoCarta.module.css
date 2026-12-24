@@ -1,4 +1,11 @@
-/* Presentación del adelanto de carta, cita, enlace e imagen con entrada animada. */
+/*
+ * Compone la cita, el enlace a la carta y la fotografía de AdelantoCarta.
+ * Conserva reglas de una composición anterior y bloques de distribución repetidos;
+ * las declaraciones posteriores sobrescriben propiedades, sin reiniciar las demás.
+ * Los estados data-visible proceden de useScrollReveal y coordinan las entradas.
+ * Las animaciones se limitan a no-preference y el enlace enfocado se hace visible.
+ * Los puntos de ruptura ajustan la fotografía y la tipografía en pantallas estrechas.
+ */
 /* Reglas anteriores de distribución y contenido complementario */
 .section {
   display: grid;
@@ -184,7 +191,7 @@
   }
 }
 
-/* Estados de aparición y movimiento reducido */
+/* Repetición posterior de la composición: conserva su precedencia en la cascada. */
 
 .section {
   display: grid;

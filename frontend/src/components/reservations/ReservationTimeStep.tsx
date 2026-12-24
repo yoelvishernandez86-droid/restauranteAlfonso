@@ -1,11 +1,19 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Muestra las franjas calculadas para la fecha y el grupo seleccionados.
+ * El servicio ya ha aplicado horarios, antelación, sillas y asignación de mesas;
+ * este componente presenta sus estados sin recalcular reglas de negocio.
+ * Conserva visibles las horas no disponibles si existe alguna opción válida.
+ * Si no hay ninguna, sustituye la cuadrícula por una acción para cambiar de día.
+ */
 
 import type { TimeSlotAvailability } from "../../types/reservation.type";
 import Button from "../Button/Button";
 import styles from "./ReservationSteps.module.css";
 
 /**
- * Describe el tipo o contrato ReservationTimeStepProps utilizado por el frontend.
+ * slots contiene horas HH:mm con su estado; selectedTime es la elección controlada.
+ * disabled bloquea interacciones, onSelect comunica una hora y onChangeDate
+ * devuelve al paso de fecha cuando ninguna franja puede acoger al grupo.
  */
 type ReservationTimeStepProps = {
   slots: TimeSlotAvailability[];
@@ -16,7 +24,9 @@ type ReservationTimeStepProps = {
 };
 
 /**
- * Ejecuta la lógica de ReservationTimeStep en el flujo del frontend.
+ * Presenta franjas accesibles o la recuperación de una fecha sin disponibilidad.
+ * @param props - Horas calculadas, selección, bloqueo y acciones del asistente.
+ * @returns Botones horarios o mensaje para elegir otra fecha; no mantiene estado local.
  */
 export default function ReservationTimeStep({
   slots,
@@ -49,7 +59,9 @@ export default function ReservationTimeStep({
         role="group"
         aria-label="Horas disponibles"
       >
-        {slots.map(({ time, status }) => (
+        {slots.map(
+          /** Conserva el orden del servicio y deshabilita cada franja no reservable. */
+          ({ time, status }) => (
           <button
             key={time}
             className={`${styles.choiceButton} ${styles.slotButton}`}
@@ -59,7 +71,9 @@ export default function ReservationTimeStep({
             aria-label={`${time}, ${
               status === "available" ? "disponible" : "no disponible"
             }`}
-            onClick={() => onSelect(time)}
+            onClick={
+              /** Entrega la hora HH:mm al contenedor para revalidar y avanzar. */
+              () => onSelect(time)}
           >
             {time}
           </button>

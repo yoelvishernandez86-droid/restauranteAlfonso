@@ -1,4 +1,10 @@
-/* Tamaño y alineación de la marca enlazada en la cabecera. */
+/*
+ * Alinea el enlace de marca compartido por la cabecera y el pie.
+ * La imagen usa --header-height menos una separación del sistema visual;
+ * por ello cambia de tamaño con los puntos de ruptura definidos en variables.css.
+ * object-fit conserva la proporción del recurso dentro del espacio cuadrado.
+ * El enlace no se encoge cuando comparte una fila con los controles de navegación.
+ */
 .logo {
   display: inline-flex;
   align-items: center;

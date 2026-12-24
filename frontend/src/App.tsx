@@ -1,4 +1,10 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Compone la estructura compartida del sitio y las tres rutas implementadas.
+ * Header y Footer permanecen visibles alrededor de Home, Carta y Reservas.
+ * Recibe una configuración de restaurante que entrega tanto al formulario de
+ * reservas como al horario del pie, evitando fuentes distintas para esos datos.
+ * El BrowserRouter se crea en main.tsx; este módulo declara sus Routes.
+ */
 
 import { Route, Routes } from "react-router-dom";
 
@@ -11,7 +17,10 @@ import { DEFAULT_RESTAURANT_CONFIGURATION } from "./services/reservationConfig.t
 import type { RestaurantConfiguration } from "./services/reservationConfig.ts";
 
 /**
- * Ejecuta la lógica de App en el flujo del frontend.
+ * Muestra la página correspondiente a la URL entre la cabecera y el pie comunes.
+ * @param props.configuration - Reglas y recursos compartidos por Reservas y Footer;
+ * se usa DEFAULT_RESTAURANT_CONFIGURATION cuando no se proporciona un objeto.
+ * @returns Árbol de rutas de la aplicación; requiere un router en un ancestro.
  */
 export default function App({
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,

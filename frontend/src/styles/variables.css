@@ -1,4 +1,11 @@
-/* Tokens visuales globales con alturas de cabecera según viewport. */
+/*
+ * Centraliza los tokens de color, tamaño y movimiento del diseño del sitio.
+ * Las propiedades personalizadas se heredan desde :root a componentes y páginas.
+ * La escala de separación usa pasos de 8 px con las claves declaradas en este archivo;
+ * las familias tipográficas se afinan al cargar posteriormente typography.css.
+ * --header-height cambia en tableta y móvil y coordina logos, paneles y anclas.
+ * Estos valores describen presentación y no configuran recursos o reglas de reserva.
+ */
 :root {
   /* Colores */
   --color-background: #000000;
@@ -11,7 +18,7 @@
   --color-text-secondary: #b3b3b3;
   --color-border: #333333;
 
-  /* Familias tipográficas */
+  /* Familias iniciales; typography.css selecciona las variantes cargadas. */
   --font-heading: "Playfair Display", serif;
   --font-body: "Inter", sans-serif;
 
@@ -31,7 +38,7 @@
   --fw-semibold: 600;
   --fw-bold: 700;
 
-  /* Escala de espaciado */
+  /* Separaciones en píxeles: cada número declarado corresponde a múltiplos de 8 px. */
   --space-1: 8px;
   --space-2: 16px;
   --space-3: 24px;
@@ -54,7 +61,7 @@
   --radius-lg: 16px;
   --radius-full: 9999px;
 
-  /* Duración de transiciones */
+  /* Duraciones en milisegundos junto a su función de interpolación. */
   --transition-fast: 150ms ease;
   --transition-normal: 300ms ease;
   --transition-slow: 500ms ease;

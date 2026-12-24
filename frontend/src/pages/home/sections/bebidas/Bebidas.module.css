@@ -1,4 +1,11 @@
-/* Composición visual de bebidas y secuencia animada de imágenes. */
+/*
+ * Construye la escena de Bebidas mediante tres imágenes superpuestas.
+ * La composición separa la copa del texto y mantiene sus capas con z-index local.
+ * Cuando data-visible se activa, cada fotograma aparece y deja paso al siguiente;
+ * el título y la acción entran después de esa secuencia, sin reproducción en bucle.
+ * Sin permiso de movimiento, queda visible la tercera imagen como estado estático.
+ * La variante compacta centra la escena y elimina su escala y desplazamiento extra.
+ */
 /* Escena, fotogramas y contenido */
 .section {
   display: grid;
@@ -99,6 +106,7 @@
   }
 }
 
+/* Fundidos de fotogramas y entrada vertical que combina la secuencia siguiente. */
 @keyframes fillGlass {
   from {
     opacity: 0;

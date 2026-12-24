@@ -1,5 +1,8 @@
 // Tipado de la configuración de Vite, que se ejecuta en el entorno Node.js.
-// Este contexto limita su inclusión a vite.config.ts y a los tipos de Node.
+// Su único archivo incluido es vite.config.ts, con globales propios de Node.
+// Usa resolución nodenext, independiente de la resolución bundler del navegador.
+// TypeScript valida sin emitir; Vite se encarga de cargar su configuración.
+// El proyecto solución referencia este contexto junto con el cliente y las pruebas.
 {
   "compilerOptions": {
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo",
@@ -8,14 +11,14 @@
     "types": ["node"],
     "skipLibCheck": true,
 
-    /* Bundler mode */
+    /* Módulos y resolución de Node para la configuración, sin archivos emitidos. */
     "module": "nodenext",
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
 
-    /* Linting */
+    /* Restricciones de uso y sintaxis aplicadas al archivo de configuración. */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,

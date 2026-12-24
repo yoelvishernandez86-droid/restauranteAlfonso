@@ -1,4 +1,10 @@
-/** Sección promocional que enlaza a la carta completa. */
+/**
+ * Presenta un adelanto visual de la carta mediante una cita y una fotografía.
+ * Utiliza i18next para el texto de la cita, el enlace y la descripción de imagen.
+ * El enlace conduce a /carta con los estilos compartidos de Button.module.css.
+ * useScrollReveal activa data-visible para coordinar la entrada de sus elementos;
+ * el CSS conserva contenido visible cuando se solicita movimiento reducido.
+ */
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
@@ -7,7 +13,7 @@ import parrillada from "../../../../assets/parrillada-pescado.png";
 import buttonStyles from "../../../../components/Button/Button.module.css";
 import styles from "./AdelantoCarta.module.css";
 
-/** Presenta una cita, un enlace a la carta y una fotografía gastronómica. */
+/** Devuelve la cita y el enlace a /carta; su visibilidad se activa una vez al desplazarse. */
 export default function AdelantoCarta() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

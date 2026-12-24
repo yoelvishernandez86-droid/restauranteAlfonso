@@ -1,4 +1,11 @@
-/* Sección de hamburguesas con imagen adaptable y estados de aparición. */
+/*
+ * Presenta la sección Islas mediante un título centrado y una fotografía amplia.
+ * La acción queda por encima de la imagen con una capa local y margen compensado.
+ * Los puntos de ruptura ajustan espaciados y el recorte del recurso seleccionado
+ * por picture, cuya alternativa móvil se define en el componente Islas.
+ * El estado data-visible activa entradas escalonadas solo si se permite movimiento;
+ * focus-within mantiene accesible la acción durante su estado inicial de animación.
+ */
 /* Encabezado, fotografía y acción */
 .section {
   display: flex;

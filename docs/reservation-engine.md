@@ -1,82 +1,224 @@
-# Motor de asignación de reservas
+# Motor de reservas: primera fase
 
-## Arquitectura
+El motor calcula disponibilidad y asignaciones en el navegador. La página
+`Reservas.tsx` recoge un borrador en cinco pasos y usa el servicio para mostrar
+horas, habilitar mesas, reconciliar selecciones y simular una confirmación.
+Todavía no existen peticiones a Django ni almacenamiento de nuevas reservas.
 
-- `reservationConfig.ts`: configuración inicial y contrato completo del restaurante
-  (horarios, límites, sillas, mesas y reglas de asignación).
-- `tableAssignmentEngine.ts`: funciones puras de asignación y validación.
-- `reservation.service.ts`: disponibilidad temporal, reservas simuladas y adaptación al formulario.
-- `reservation.type.ts`: contratos TypeScript serializables.
-- `reservation.service.test.ts`: reglas, invariantes e integración.
-- `assignmentScenarios.json`: casos de comportamiento reutilizables con Django.
+## Responsabilidades y recorrido de los datos
 
-## Capacidad física
+| Archivo | Responsabilidad |
+| --- | --- |
+| `frontend/src/types/reservation.type.ts` | Borrador, ocupaciones simuladas, preferencias, asignaciones y resultados del servicio. |
+| `frontend/src/services/reservationConfig.ts` | Inventario inicial, parámetros, reglas de prioridad, construcción y validación de configuraciones. |
+| `frontend/src/utils/reservationValidation.ts` | Formatos estrictos, límites de comensales y último inicio efectivo. |
+| `frontend/src/utils/reservationDate.ts` | Días locales, zona horaria, conversión a instantes y formato de presentación. |
+| `frontend/src/mocks/reservations.ts` | Ocupaciones relativas al día de referencia, calculadas en la zona del restaurante. |
+| `frontend/src/services/tableAssignmentEngine.ts` | Búsqueda pura de agrupaciones a partir de mesas libres y capacidades. |
+| `frontend/src/services/reservation.service.ts` | Horarios, llegadas, sillas simultáneas, solapamientos y adaptación al asistente. |
+| `frontend/src/pages/reservations/reservationWizard.ts` | Reductor de pasos, transiciones, contacto, errores y resultado simulado. |
+| `frontend/src/pages/reservations/Reservas.tsx` | Coordinación de la interfaz, validación de contacto y llamadas al servicio. |
+| `frontend/src/components/reservations/` | Selectores, calendario, plano, progreso y formulario de contacto controlados por la página. |
+| `frontend/tests/reservation.service.test.ts` | Reglas, configuraciones alternativas, integración e invariantes. |
+| `frontend/tests/assignmentScenarios.json` | 17 entradas y resultados físicos de referencia sin dependencias de React. |
 
-La capacidad por mesa, los asientos por mesa y las cabeceras disponibles proceden
-de `RestaurantConfiguration.assignment`. Con los valores iniciales, una mesa
-individual admite tres comensales y dos o más mesas tienen una capacidad de
-`tableCount * 2 + 2`.
+La página crea una fachada mediante `createReservationService(configuration)`.
+Así las franjas, el plano, la reconciliación y la confirmación usan las mismas
+reglas. El servicio toma las reservas inyectadas en `options.reservations` o,
+cuando se omiten, los mocks relativos. Un array vacío significa explícitamente
+que no hay reservas, por lo que también desactiva esos mocks.
 
-El interior utiliza convencionalmente el valor configurado de asientos por mesa.
-Las cabeceras interiores solo se permiten como último recurso y mediante
-`reservation.allowIndoorHeadSeatsAsLastResort`.
-
-## Prioridades
-
-1. Restricciones obligatorias.
-2. Mesa específica incluida en la asignación.
-3. Terraza para asignación automática.
-4. Distribuciones convencionales antes que excepcionales.
-5. Secuencias preferentes configuradas.
-6. Alternativas 4, 6 y 8 para agrupaciones originadas en las mesas 1 o 2.
-7. Parejas habituales y reducción de movimiento.
-8. Desempate numérico determinista.
-
-Las capacidades de mesa, límites de cabeceras, prioridades y distribuciones de
-mesas se inyectan dentro de `RestaurantConfiguration.assignment`. Los recursos
-físicos se inyectan mediante `RestaurantConfiguration.tables`.
-
-## Motivos de rechazo
-
-- `INVALID_GUEST_COUNT`
-- `INVALID_TIME`
-- `SLOT_FULL`
-- `INSUFFICIENT_CHAIRS`
-- `NO_AVAILABLE_TABLES`
-- `REQUESTED_TABLE_UNAVAILABLE`
-- `NO_VALID_COMBINATION`
-- `INDOOR_EXCEPTION_NOT_ALLOWED`
-
-## Pruebas
-
-Ejecutar:
-
-```bash
-npm run lint
-npm test
-npm run build
-```
-
-Los escenarios JSON se cargan directamente desde las pruebas de Node y pueden
-convertirse en casos equivalentes de Django REST Framework.
-
-## Flujo de una solicitud
+Cada consulta conserva solo las ocupaciones de la fecha solicitada, convierte
+sus llegadas a instantes absolutos y calcula su final con la duración configurada.
+Un índice por identificador permite consultar los intervalos de cada mesa. Si
+los límites globales permiten reservar, el servicio elimina las mesas solapadas
+y envía los identificadores libres al motor físico.
 
 ```mermaid
 flowchart TD
-    A[Entrada de reserva] --> B[Validar comensales, fecha y hora]
-    B --> C[Construir contexto de disponibilidad]
-    C --> D[Comprobar franja y sillas]
-    D --> E[Buscar asignacion de terraza]
-    E -->|Sin resultado| F[Buscar interior convencional]
-    F -->|Sin resultado| G[Evaluar excepcion interior]
-    G --> H[Validar candidato]
-    H --> I[Resultado estructurado]
+    A[Borrador: personas, fecha, hora y preferencia] --> B[Servicio ligado a configuracion]
+    B --> C[Validar entrada y restricciones temporales]
+    C --> D[Limitar llegadas y sillas simultaneas]
+    D --> E[Obtener mesas libres por zona]
+    E --> F[Motor de agrupaciones y prioridades]
+    F --> G[Asignacion o motivo de rechazo]
+    G --> H[Plano y resumen del asistente]
+    H --> I[Reconciliar al cambiar selecciones]
+    H --> J[Revalidar y devolver confirmacion simulada]
 ```
 
-## Contratos JSON
+## Valores iniciales y restricciones
 
-Solicitud resumida:
+Estos valores describen la configuración predeterminada actual; no son números
+inmutables incrustados en todo el flujo.
+
+| Concepto | Valor inicial | Interpretación |
+| --- | --- | --- |
+| Mesas | 20: terraza 1–10, interior 11–20 | Inventario físico suministrado en `tables`. |
+| Sillas | 42 compartidas | Límite simultáneo común; no son 42 plazas por zona. |
+| Sillas habituales por mesa | 2; terraza 9 y 10 tienen 3 | Inventario descrito por `normalChairCount`, cuya suma inicial es 42. |
+| Zona horaria | `Atlantic/Canary` | Se usa para interpretar fechas y horas del restaurante. |
+| Apertura / cierre | `12:00` / `22:00` | Horario local del mismo día; la configuración actual exige apertura anterior al cierre. |
+| Último inicio configurado | `20:30` | Además se acota por cierre menos duración. |
+| Duración | 90 minutos | Tiempo transcurrido de ocupación de mesas y sillas. |
+| Franja | 30 minutos | Separación de inicios y ventana para contar llegadas, anclada a la apertura. |
+| Llegadas por franja | 2 reservas | Cada reserva cuenta una vez, aunque ocupe varias mesas. |
+| Comensales por reserva | 1–22 | Límite de grupo; se valida contra el aforo y capacidad máxima de una zona. |
+| Antelación mínima | 0 minutos | No añade margen adicional; el minuto actual y las horas pasadas siguen rechazándose. |
+| Cabeceras interiores | Permitidas como último recurso | Regla activada por `allowIndoorHeadSeatsAsLastResort`. |
+
+La capacidad física se parametriza mediante `assignment`: inicialmente hay dos
+asientos de cálculo por mesa, capacidad individual de tres, una cabecera para
+una mesa y dos cabeceras para un grupo. Por tanto, la capacidad teórica inicial
+es `3` para una mesa y `tableCount * 2 + 2` para varias.
+
+El cálculo también limita las plazas normales de cada mesa a
+`min(normalChairCount, seatsPerTable)`. El inventario de sillas habituales y la
+capacidad de cálculo tienen responsabilidades distintas: por ejemplo, la tercera
+plaza de las mesas 9 y 10 consume una cabecera en el resultado inicial. Una
+capacidad teórica suficiente no garantiza disponibilidad ni una combinación válida.
+
+Las mesas de una asignación pertenecen a una única zona. Sus coordenadas `x`, `y`
+sitúan el plano SVG; el motor usa identificadores y órdenes configurados para
+priorizar agrupaciones. No calcula distancias geométricas ni impone una restricción
+de adyacencia física a partir de esas coordenadas.
+
+## Búsqueda y prioridades
+
+La preferencia `{ kind: "specific", tableId }` obliga a incluir esa mesa y su
+zona; no obliga a que sea la única mesa del grupo. Si no puede incluirse, la
+asignación no se sustituye silenciosamente por otra mesa o zona.
+
+En modo automático, el motor intenta terraza antes de interior convencional.
+El interior convencional requiere `ceil(guestCount / seatsPerTable)` mesas y no
+utiliza cabeceras. Si no hay solución convencional, se pueden probar menos mesas
+interiores con cabeceras, respetando los límites físicos y la bandera de excepción.
+Cuando se pide una mesa interior concreta, una solución posible en terraza impide
+usar esa excepción; el resultado es `INDOOR_EXCEPTION_NOT_ALLOWED`.
+
+En terraza se intenta primero el mínimo teórico de mesas. Si las capacidades
+individuales no permiten ese tamaño, la búsqueda prueba agrupaciones mayores.
+Para los candidatos del mínimo teórico, las reglas de ordenación consideran:
+
+1. Prioridades específicas de mesas individuales para grupos de tres o de hasta dos.
+2. Secuencia preferente del origen, con variantes para la mesa 2 y otros orígenes.
+3. Alternativas configuradas para grupos de tres mesas: inicialmente 4, 6 y 8
+   junto a la pareja 1–2, respetando el orden del origen.
+4. Coincidencia exacta con secuencias preferentes, parejas habituales completas,
+   posición del origen y menor amplitud entre identificadores.
+5. Desempate lexicográfico numérico de los identificadores.
+
+Cuando la búsqueda necesita ampliar ese mínimo, ordena los candidatos del primer
+tamaño viable únicamente por `candidateRank` y `compareTableIds`. Esa rama no
+repite los desempates adicionales de parejas, posición del origen o amplitud.
+
+En interior se generan combinaciones siguiendo `interiorTableOrder`; determinados
+orígenes invierten ese orden mediante `interiorReverseOrderOrigins`. Se prefieren
+grupos consecutivos en el orden configurado, después la posición de la mesa origen
+y finalmente el desempate numérico. La continuidad es una preferencia de selección,
+no una prohibición absoluta de combinar mesas no consecutivas.
+
+Antes de devolver una asignación, se comprueba que las mesas existen, están libres,
+no se repiten, comparten zona, incluyen el origen obligatorio y respetan plazas
+normales, cabeceras, capacidad teórica y sillas totales.
+
+## Tiempo, solapamientos y aforo
+
+Las fechas de entrada deben ser reales y tener formato `YYYY-MM-DD`; las horas
+deben ajustarse exactamente a `HH:mm`. No se recortan espacios ni se aceptan
+segundos. Los inicios se alinean respecto a la apertura, que puede ser, por
+ejemplo, `13:15`; no se presupone que todas las franjas empiecen a una hora exacta.
+
+El último inicio efectivo es el mínimo entre `latestStartTime` y
+`closingTime - durationMinutes`, ajustado hacia abajo a la cuadrícula de franjas
+que comienza en la apertura. La validación horaria aislada no demuestra que la
+fecha y hora representen un instante reservable.
+
+`getZonedDateTimeTimestamp` exige que una fecha y hora locales se correspondan
+con un único instante en la zona IANA configurada. Las horas inexistentes del
+salto de primavera y las ambiguas del cambio de otoño quedan indisponibles. No
+se desplazan ni se elige una ocurrencia implícitamente. La antelación mínima y
+la duración se comparan como tiempo absoluto, incluso al cruzar estos cambios.
+
+La ocupación usa intervalos semiabiertos `[inicio, fin)`: una mesa se libera
+exactamente al final de la reserva. Para las sillas se recortan los intervalos
+existentes a la ventana candidata y se ordenan eventos de entrada y salida.
+Todos los cambios del mismo instante se suman antes de comprobar el aforo. Esto
+evita contar como simultáneas reservas que ocupan partes diferentes de la ventana
+o sumar artificialmente una salida y una entrada consecutivas.
+
+Las reservas existentes se consideran datos internos tipados. El servicio rechaza
+con `RangeError` una hora local inválida o ambigua de una reserva del día; no es
+un validador completo de registros externos. Todas las ocupaciones usan la duración
+de la configuración vigente, pues `MockReservation` no almacena duración individual.
+
+## Contratos de consulta y confirmación
+
+Las consultas de disponibilidad admiten `AvailabilityOptions`: configuración,
+instante `reference` y reservas existentes opcionales. Inyectar los tres permite
+reproducir la misma consulta sin depender del reloj ni de los datos de demostración.
+
+| Operación | Resultado y uso |
+| --- | --- |
+| `isValidReservationTime(time, configuration?)` | Valida formato y horario; no fecha, disponibilidad o cambios estacionales. |
+| `getTableCapacity(tableCount, configuration?)` | Capacidad teórica del número de mesas, acotado al tamaño de la zona más numerosa. |
+| `getAvailableTimeSlots(date, guestCount, options?)` | Horario completo con estados `available` o `unavailable`; un inicio necesita una asignación automática posible. Una fecha pasada o un inicio DST inválido conserva las franjas deshabilitadas. |
+| `getAvailableTables(date, time, guestCount, options?)` | Inventario con `available` por mesa: prueba si puede pertenecer a una asignación específica válida. Los tiempos pasados o DST inválidos conservan las mesas con `available: false`. |
+| `getReservationAvailability(date, time, guestCount, preference, options?)` | Plano, asignación automática, asignación solicitada y motivo de rechazo. |
+| `getTableAssignment(date, time, guestCount, preference, options?)` | Asignación o `null`, sin conservar el código de rechazo. |
+| `getTableAssignmentResult(date, time, guestCount, preference, options?)` | `{ assignment, reason: null }` o `{ assignment: null, reason }`. |
+| `reconcileReservationDraft(draft, reference?, configuration?, reservations?)` | Conserva las selecciones compatibles y elimina las dependientes que dejaron de ser válidas. |
+| `submitMockReservation(draft, reference?, configuration?, reservations?)` | Promesa con `{ confirmationCode }` después de revalidar; rechaza con un error si la selección falla. |
+
+Una fecha con formato o calendario inválidos o un grupo fuera de rango devuelve
+`[]` en las consultas de franjas y mesas. La consulta de mesas también devuelve
+`[]` si la hora no cumple el formato o el horario configurado. Una fecha pasada,
+una antelación insuficiente o una hora DST inexistente o ambigua conserva el
+inventario con marcas falsas y las franjas correspondientes como `unavailable`.
+La variante simple de asignación devuelve `null` ante esas restricciones y la
+variante detallada conserva el código de rechazo.
+`getReservationAvailability` conserva el inventario con todas sus marcas falsas
+ante entradas inválidas. Los errores en datos internos pueden lanzar excepciones
+en lugar de convertirse en un resultado de disponibilidad.
+
+La reconciliación conserva el contacto. Sin día o comensales borra hora y
+preferencia; si la hora deja de estar disponible también borra ambas; si solo
+falla la mesa o agrupación, elimina la preferencia y mantiene la hora. Devuelve
+el mismo objeto cuando la selección completa sigue siendo reservable. Un borrador
+incompleto puede devolverse como copia aunque sus campos no cambien de valor.
+
+La validación de nombre, teléfono y observaciones pertenece actualmente a
+`Reservas.tsx`. `submitMockReservation` comprueba la selección reservable y sus
+recursos, pero no vuelve a validar el contacto. Su código `ALF-SIM-…` se deriva
+de `Date.now()`, no del instante `reference` de las consultas. Confirmar no añade
+una ocupación al mock ni impide repetir la misma reserva.
+
+## Motivos de rechazo y precedencia
+
+Para solicitudes tipadas y configuraciones válidas, la operación detallada del
+servicio aplica estas fases antes de llamar al motor físico:
+
+1. `INVALID_GUEST_COUNT`: grupo fuera del rango entero permitido.
+2. `INVALID_DATE`: fecha con formato incorrecto o día inexistente.
+3. `INVALID_TIME`: horario inválido, fecha/hora pasada, antelación insuficiente
+   u hora local inexistente o ambigua.
+4. `SLOT_FULL`: ya se ha alcanzado el número de llegadas de esa franja.
+5. `INSUFFICIENT_CHAIRS`: el grupo supera el fondo de sillas en algún instante.
+
+Después, el motor puede informar `REQUESTED_TABLE_UNAVAILABLE` para una mesa
+específica inexistente, ocupada o sin agrupación válida;
+`NO_AVAILABLE_TABLES` cuando no hay mesas libres para una solicitud automática;
+`INDOOR_EXCEPTION_NOT_ALLOWED` cuando la terraza evita una excepción interior;
+o `NO_VALID_COMBINATION` si la búsqueda automática no produce una agrupación.
+Estos resultados dependen de la rama de búsqueda y no forman una lista lineal
+de prioridades independiente de la preferencia.
+
+El motor físico también verifica la forma de sus argumentos, identificadores
+libres y valor de `occupiedChairs` antes de buscar. Esas comprobaciones tienen
+su propio orden; no debe extrapolarse la precedencia temporal del servicio a
+llamadas directas con argumentos mal formados.
+
+Ejemplo de entrada directa al motor, sin fecha ni hora:
 
 ```json
 {
@@ -87,7 +229,7 @@ Solicitud resumida:
 }
 ```
 
-Respuesta exitosa:
+Con el inventario y reglas iniciales, la respuesta es:
 
 ```json
 {
@@ -104,74 +246,72 @@ Respuesta exitosa:
 }
 ```
 
-## Precedencia de motivos
+Estos son contratos internos de TypeScript y ejemplos serializables, no endpoints
+HTTP implementados. `AvailabilityOptions.reference` es un `Date` y el contexto
+interno utiliza `Map`; no todos los tipos del servicio son DTO JSON directos.
 
-1. `INVALID_GUEST_COUNT`
-2. `INVALID_DATE`
-3. `INVALID_TIME`
-4. `SLOT_FULL`
-5. `INSUFFICIENT_CHAIRS`
-6. `REQUESTED_TABLE_UNAVAILABLE` para una selección incompatible
-7. `NO_AVAILABLE_TABLES` para asignación automática sin mesas libres
-8. `INDOOR_EXCEPTION_NOT_ALLOWED`
-9. `NO_VALID_COMBINATION`
+## Construcción y validación de configuraciones
 
-## Validación estricta
+`createRestaurantConfiguration(overrides)` combina valores iniciales con cambios
+parciales de `reservation`, `tables` o `assignment`. Crea objetos contenedores
+nuevos, pero conserva referencias a inventarios y arrays de reglas que no se
+reemplazan; el tipado `readonly` no congela los datos en tiempo de ejecución.
+No modifica los valores iniciales al construir la configuración y tampoco la valida.
 
-Las fechas se aceptan exclusivamente en formato `YYYY-MM-DD` y deben representar
-una fecha real. Las horas se aceptan exclusivamente en formato `HH:mm`, dentro
-del horario configurado y de un intervalo válido de `reservation.slotMinutes`
-(30 minutos en la configuración inicial).
+`validateRestaurantConfiguration(configuration)` devuelve una lista de claves
+de error: comprueba inventario, referencias de prioridades, formatos y relaciones
+horarias, intervalos positivos, aforo y coherencia de las capacidades, entre otras
+restricciones. `createReservationService(configuration)` llama a ese validador
+y lanza `RangeError` si la lista no está vacía. Las funciones sueltas del servicio
+no repiten esa validación estructural completa en cada consulta.
 
-Las entradas inválidas producen `INVALID_DATE`, `INVALID_TIME` o
-`INVALID_GUEST_COUNT`; no se normalizan automáticamente. Una configuración
-inválida se rechaza al crearla, y los datos internos de reservas que no cumplen
-el contrato también pueden producir un error explícito en lugar de tratarse como
-una reserva válida.
-La antelación mínima se configura en `reservation.minimumAdvanceMinutes`; su
-valor inicial es `0`, que conserva el comportamiento anterior.
+La fachada conserva la referencia de la configuración y la impone sobre cualquier
+`options.configuration` recibido por sus métodos. No almacena reservas entre
+llamadas; si se inyectan ocupaciones para consultar, deben proporcionarse también
+al reconciliar y confirmar para evaluar el mismo escenario.
 
-## Zona horaria y cambios estacionales
+## Pruebas y alcance de la cobertura
 
-Las fechas y horas locales se interpretan con la zona IANA de
-`RestaurantConfiguration`, nunca con la zona horaria del navegador o del proceso.
-Una hora local que no existe durante el salto de primavera, o que aparece dos
-veces durante el cambio de otoño, no se considera reservable y se informa como
-`INVALID_TIME`; el motor no desplaza la hora ni elige una de las dos ocurrencias
-de forma implícita. La antelación mínima, la duración de la reserva y los
-solapamientos se calculan entre instantes absolutos, de modo que siguen siendo
-deterministas aunque el intervalo cruce un cambio horario.
+Desde `frontend`:
 
-## Cobertura verificable
+```bash
+npm test
+npm run lint
+npx tsc -b
+npm run build
+```
 
-La suite permanente incluye:
+`npm test` comprueba los tipos del proyecto de pruebas y ejecuta el runner nativo
+de Node sobre `reservation.service.test.ts`. Sus seis grupos cubren reglas
+iniciales, preferencias, configuración, integración de los servicios del plano,
+simulaciones e invariantes de escenarios externos.
 
-- 92.928 simulaciones de asignación sobre mascaras de terraza, interior,
-  comensales, preferencias y excepciones.
-- 1.320 comprobaciones de integración entre el plano y el servicio.
-- 17 escenarios JSON independientes.
-- Cero incumplimientos en la simulación exhaustiva final.
+La integración compara `table.available` con el resultado de solicitar esa mesa
+para 3 ocupaciones controladas × 22 tamaños de grupo × 20 mesas = 1.320 casos.
+No renderiza React ni automatiza interacciones de navegador.
 
-## Limitaciones de esta fase
+La simulación recorre 12 máscaras representativas de mesas libres de terraza,
+8 cantidades de mesas interiores libres desde la 11, 22 tamaños de grupo,
+22 preferencias —automática, mesas 1–20 y mesa inexistente 21— y dos estados de
+la excepción interior: `12 × 8 × 22 × 22 × 2 = 92.928` evaluaciones.
+El oráculo usa fórmulas independientes de las búsquedas de producción y contrasta
+existencia de solución, capacidad, unicidad y respeto de la mesa seleccionada.
+La enumeración es exhaustiva dentro de ese producto de muestras; no incluye las
+1.024 máscaras posibles de terraza ni todos los subconjuntos de interior.
 
-No se implementan primera reserva a las 13:00 por una regla fija, backend,
-persistencia real, autenticación ni paneles de gestión. La primera hora y la
-antelación mínima se derivan de la configuración recibida.
+Los 17 escenarios JSON fijan resultados exactos y códigos de rechazo. Otras
+pruebas comprueban estabilidad al invertir el orden de entrada, límites de aforo,
+reservas consecutivas y cambios de horario. La medición de tiempos incluida
+no establece un umbral de rendimiento ni representa una prueba de carga.
 
-Django REST Framework deberá validar nuevamente la entrada y controlar la
-concurrencia de reservas mediante transacciones y bloqueos de base de datos.
+## Límite de la fase e integración futura
 
-## Configuración inyectable
+Esta fase no implementa persistencia, autenticación, llamadas HTTP, transacciones,
+bloqueos concurrentes, paneles de administración ni gestión operativa de clientes
+o camareros. Los módulos de `backend` son estructura documental para Django.
 
-`createRestaurantConfiguration()` crea una configuración aislada a partir de los
-valores iniciales del restaurante. Las pruebas pueden sobrescribir `reservation`,
-`tables` o `assignment` sin modificar la configuración global. Los servicios
-resuelven disponibilidad, reconciliación y confirmación usando el mismo objeto de
-configuración; `createReservationService(configuration)` mantiene esa configuración
-ligada a todas sus operaciones.
-
-`createReservationService(configuration)` crea una fachada funcional con la
-misma API pública del servicio actual, ligada a una configuración aislada.
-
-La última hora efectiva se calcula como el mínimo entre la última hora configurada
-y `closingTime - durationMinutes`, ajustado hacia abajo a una franja válida.
+La integración futura deberá proporcionar ocupaciones reales, validar de nuevo
+la entrada y la configuración en el servidor y confirmar de forma atómica la
+disponibilidad y la escritura. Los escenarios JSON pueden reutilizarse como base
+de pruebas equivalentes; esa portabilidad no significa que Django ya ejecute el
+motor ni garantice las reservas actuales.

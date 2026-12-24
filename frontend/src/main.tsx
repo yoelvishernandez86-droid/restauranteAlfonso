@@ -1,8 +1,9 @@
 /**
  * Punto de entrada del cliente web: prepara React y el enrutador del navegador.
  * Carga la internacionalización y los estilos globales antes de montar la app.
- * `StrictMode` ayuda a detectar usos problemáticos durante el desarrollo.
- * El contenedor `#root` se define en `frontend/index.html`.
+ * StrictMode activa comprobaciones adicionales de React durante el desarrollo.
+ * BrowserRouter permite que los enlaces de navegación cambien la vista de App.
+ * El contenedor #root se define en frontend/index.html y debe existir al montar.
  */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";

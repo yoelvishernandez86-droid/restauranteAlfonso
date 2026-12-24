@@ -1,4 +1,10 @@
-/* Composición de portada con texto, acciones e imagen del restaurante. */
+/*
+ * Compone la portada Hero con texto, acciones y fotografía de Alfonso.
+ * En escritorio dispone dos columnas y desplaza el texto respecto de la imagen;
+ * la fotografía usa máscaras para integrarse visualmente con el fondo negro.
+ * Las reglas de tableta apilan y centran el contenido y cambian el recorte de imagen.
+ * En móviles estrechos las acciones pasan a una columna para conservar su ancho.
+ */
 /* Distribución principal */
 .hero {
   display: grid;

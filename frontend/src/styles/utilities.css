@@ -1,4 +1,10 @@
-/* Clases de estructura reutilizables para contenedores y secciones. */
+/*
+ * Proporciona las clases globales de contenedor y espaciado de sección.
+ * container centra y limita el contenido al ancho definido por --container-width.
+ * Su relleno incorpora las áreas seguras laterales del dispositivo cuando superan
+ * la separación mínima, para no situar contenido bajo recortes de pantalla.
+ * Las variantes móviles reducen los espacios y complementan los CSS Modules locales.
+ */
 /* Ancho de contenido y espaciado */
 .container {
   width: 100%;

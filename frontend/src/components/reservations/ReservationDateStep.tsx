@@ -1,4 +1,10 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Ofrece hoy, mañana o un calendario dentro del paso de elección de fecha.
+ * Reservas calcula si hoy y mañana tienen alguna hora apta para el grupo;
+ * aquí solo se presentan esos indicadores y se comunica el día seleccionado.
+ * El calendario se despliega localmente y no filtra fechas por disponibilidad.
+ * addCalendarDays conserva el avance de día de calendario sin sumar horas.
+ */
 
 import { useState } from "react";
 
@@ -7,7 +13,10 @@ import ReservationCalendar from "./ReservationCalendar";
 import styles from "./ReservationSteps.module.css";
 
 /**
- * Describe el tipo o contrato ReservationDateStepProps utilizado por el frontend.
+ * today y selectedDate son días YYYY-MM-DD en la zona del restaurante.
+ * Los indicadores de hoy/mañana proceden del servicio para los comensales actuales;
+ * disabled bloquea interacciones y onSelect comunica una fecha al contenedor.
+ * timeZone se transmite al calendario para sus descripciones accesibles.
  */
 type ReservationDateStepProps = {
   today: string;
@@ -20,7 +29,10 @@ type ReservationDateStepProps = {
 };
 
 /**
- * Ejecuta la lógica de ReservationDateStep en el flujo del frontend.
+ * Presenta accesos rápidos y abre inicialmente el calendario si se vuelve a
+ * una selección distinta de hoy o mañana. Solo showCalendar es estado propio.
+ * @param props - Fecha controlada, disponibilidad rápida, zona y selección.
+ * @returns Opciones de día y, cuando se despliega, ReservationCalendar.
  */
 export default function ReservationDateStep({
   today,
@@ -32,6 +44,7 @@ export default function ReservationDateStep({
   onSelect,
 }: ReservationDateStepProps) {
   const tomorrow = addCalendarDays(today, 1);
+  // La selección pertenece al asistente; este estado solo controla su presentación.
   const [showCalendar, setShowCalendar] = useState(
     Boolean(selectedDate && selectedDate !== today && selectedDate !== tomorrow),
   );
@@ -49,7 +62,9 @@ export default function ReservationDateStep({
           disabled={disabled || !todayAvailable}
           aria-label={`Hoy${todayAvailable ? "" : ", no hay horas disponibles"}`}
           aria-pressed={selectedDate === today}
-          onClick={() => onSelect(today)}
+          onClick={
+            /** Comunica el día actual del restaurante cuando su acceso está habilitado. */
+            () => onSelect(today)}
         >
           Hoy
         </button>
@@ -59,7 +74,9 @@ export default function ReservationDateStep({
           disabled={disabled || !tomorrowAvailable}
           aria-label={`Mañana${tomorrowAvailable ? "" : ", no hay horas disponibles"}`}
           aria-pressed={selectedDate === tomorrow}
-          onClick={() => onSelect(tomorrow)}
+          onClick={
+            /** Comunica el día de calendario siguiente calculado desde today. */
+            () => onSelect(tomorrow)}
         >
           Mañana
         </button>
@@ -69,7 +86,11 @@ export default function ReservationDateStep({
           disabled={disabled}
           aria-expanded={showCalendar}
           aria-controls={showCalendar ? "reservation-calendar" : undefined}
-          onClick={() => setShowCalendar((visible) => !visible)}
+          onClick={
+            /** Alterna el calendario sin cambiar la fecha guardada por el asistente. */
+            () => setShowCalendar(
+              /** Invierte la expansión anterior para admitir clics consecutivos. */
+              (visible) => !visible)}
         >
           Otra fecha
         </button>

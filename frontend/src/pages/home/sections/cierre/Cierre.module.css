@@ -1,4 +1,10 @@
-/* Llamada final a la acción con presentación adaptable y entrada progresiva. */
+/*
+ * Presenta la invitación final y el enlace a reservas de la sección Cierre.
+ * El espacio vertical destaca la acción al final de Home y se reduce en móvil.
+ * Las reglas para anchuras de hasta 768 px adaptan ese espacio vertical.
+ * El estado data-visible de useScrollReveal activa la aparición de título y acción.
+ * La transición se aplica únicamente cuando no se solicita movimiento reducido.
+ */
 /* Alineación y título */
 .section {
   display: flex;

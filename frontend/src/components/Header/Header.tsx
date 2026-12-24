@@ -1,4 +1,11 @@
-/** Cabecera del sitio con navegación adaptable, selector de idioma y menú móvil. */
+/**
+ * Gestiona la cabecera compartida y la navegación de escritorio y móvil.
+ * Combina Logo, Navbar, LanguageSelector y el enlace al formulario de reservas.
+ * Mientras el panel móvil está abierto, controla Escape, el recorrido del foco,
+ * el bloqueo de desplazamiento y el estado inert del contenido principal.
+ * Sus efectos restauran los cambios del DOM al cerrar y sincronizan el panel
+ * con el punto de ruptura de escritorio definido en sus estilos.
+ */
 import { useState, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -12,22 +19,28 @@ import styles from "./Header.module.css";
 
 /**
  * Renderiza la navegación global y gestiona apertura, foco y comportamiento modal
- * del menú móvil.
+ * del menú móvil. No recibe propiedades; los textos proceden de i18next.
+ * @returns Cabecera con enlaces de escritorio y panel móvil controlado localmente.
  */
 function Header() {
   const { t } = useTranslation();
 
+  // Una única apertura gobierna el panel, el icono y los efectos sobre el DOM.
   const [isOpen, setIsOpen] = useState(false);
 
+  // El botón permite restaurar el foco; la cabecera delimita los controles del ciclo Tab.
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const headerRef = useRef<HTMLElement>(null);
 
-  /** Alterna el estado visible del menú móvil. */
+  /** Alterna la apertura desde el botón; React actualiza después el panel y sus efectos. */
   function toggleMenu() {
-    setIsOpen((previous) => !previous);
+    setIsOpen(/** Invierte el estado previo para admitir actualizaciones consecutivas. */ (previous) => !previous);
   }
 
-  /** Cierra el menú y devuelve el foco al control que lo abrió cuando procede. */
+  /**
+   * Solicita el cierre desde un enlace y devuelve el foco al botón si estaba abierto.
+   * La restauración de overflow e inert ocurre después, en la limpieza de los efectos.
+   */
   function closeMenu() {
     setIsOpen(false);
     if (isOpen) {
@@ -35,10 +48,15 @@ function Header() {
     }
   }
 
+  // Solo escucha el teclado con el panel abierto; al cerrar elimina el listener.
   useEffect(() => {
     if (!isOpen) return;
 
-    /** Gestiona Escape y el recorrido cíclico del foco mientras el menú está abierto. */
+    /**
+     * Cierra con Escape o mantiene Tab entre los controles visibles de la cabecera.
+     * @param event - Evento de teclado; se cancela cuando hace falta cerrar o envolver
+     * el foco. Los elementos ocultos o incluidos en un ancestro inert se descartan.
+     */
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
         event.preventDefault();
@@ -54,6 +72,7 @@ function Header() {
           'a[href], button:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
         ) ?? [],
       ).filter(
+        // Descarta nodos sin caja visible o retirados de la interacción por inert.
         (element) => element.getClientRects().length > 0 && !element.closest("[inert]"),
       );
 
@@ -71,11 +90,13 @@ function Header() {
 
     document.addEventListener("keydown", handleKeyDown);
 
+    // Evita duplicar el listener en reaperturas y en las comprobaciones de StrictMode.
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [isOpen]);
 
+  // Conserva los valores previos para devolver al documento su estado al cerrar.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -89,6 +110,7 @@ function Header() {
       main.inert = true;
     }
 
+    // Restaura exactamente overflow e inert, incluso si ya estaban modificados.
     return () => {
       document.body.style.overflow = previousOverflow;
 
@@ -98,10 +120,14 @@ function Header() {
     };
   }, [isOpen]);
 
+  // El mismo umbral que el CSS impide conservar un panel abierto en escritorio.
   useEffect(() => {
     const mediaQuery = window.matchMedia("(min-width: 1025px)");
 
-    /** Cierra el menú cuando el viewport cambia al diseño de escritorio. */
+    /**
+     * Solicita el cierre al entrar en escritorio, sin forzar un cambio de foco.
+     * @param event - Cambio de media query; matches indica una anchura mínima de 1025 px.
+     */
     function handleResize(event: MediaQueryListEvent) {
       if (event.matches) {
         setIsOpen(false);
@@ -110,6 +136,7 @@ function Header() {
 
     mediaQuery.addEventListener("change", handleResize);
 
+    // La suscripción dura lo mismo que la cabecera y no se acumula al remontar.
     return () => {
       mediaQuery.removeEventListener("change", handleResize);
     };

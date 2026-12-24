@@ -1,4 +1,10 @@
-/* Selector de idioma con control nativo superpuesto y foco visible. */
+/*
+ * Da apariencia compacta al selector nativo usado por LanguageSelector.
+ * Los iconos y el código de idioma forman la presentación visible del control.
+ * El select transparente ocupa toda su superficie para conservar interacción
+ * nativa, mientras focus-within indica el foco en el contenedor decorativo.
+ * Las opciones reciben colores del tema para mantener legibilidad al desplegar.
+ */
 /* Presentación y estados accesibles */
 .selector {
   position: relative;

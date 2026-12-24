@@ -1,17 +1,29 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Valida los valores básicos del formulario sin consultar reservas ni inventario.
+ * El servicio reutiliza estas comprobaciones antes de calcular disponibilidad;
+ * la configuración aporta horarios, rejilla, duración y límite de comensales.
+ * Las horas se interpretan aquí como minutos locales de un mismo día.
+ * reservationDate resuelve después la zona horaria y los cambios estacionales:
+ * que una hora pase esta validación no garantiza que exista como instante.
+ */
 
 import { DEFAULT_RESTAURANT_CONFIGURATION } from "../services/reservationConfig.ts";
 import type { RestaurantConfiguration } from "../services/reservationConfig.ts";
 
 /**
- * Describe el tipo o contrato ParsedReservationTime utilizado por el frontend.
+ * Resultado del análisis estricto de HH:mm, sin normalización automática.
+ * minuteOfDay solo existe si la entrada era válida y cuenta minutos desde medianoche.
  */
 export type ParsedReservationTime =
   | { valid: true; minuteOfDay: number }
   | { valid: false };
 
 /**
- * Ejecuta la lógica de parseReservationTime en el flujo del frontend.
+ * Acepta únicamente cadenas HH:mm entre 00:00 y 23:59 y calcula su minuto local.
+ * La expresión exige dos dígitos por campo: «9:00» o «24:00» no se corrigen.
+ *
+ * @param value - Entrada sin validar, incluida cualquier clase de valor externo.
+ * @returns Unión discriminada con los minutos desde medianoche o valid: false.
  */
 export function parseReservationTime(value: unknown): ParsedReservationTime {
   if (typeof value !== "string") return { valid: false };
@@ -27,7 +39,11 @@ export function parseReservationTime(value: unknown): ParsedReservationTime {
 }
 
 /**
- * Ejecuta la lógica de isValidReservationDateKey en el flujo del frontend.
+ * Comprueba el formato YYYY-MM-DD y los días reales del mes, incluidos bisiestos.
+ * No aplica horarios, antelación ni límites respecto al día actual.
+ *
+ * @param value - Posible clave de fecha local, todavía sin validar.
+ * @returns true si es una cadena con año positivo, mes y día de calendario válidos.
  */
 export function isValidReservationDateKey(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
@@ -41,7 +57,12 @@ export function isValidReservationDateKey(value: unknown): value is string {
 }
 
 /**
- * Ejecuta la lógica de isValidGuestCount en el flujo del frontend.
+ * Verifica que el tamaño del grupo sea un entero dentro del límite operativo.
+ * La existencia de mesas o sillas suficientes se comprueba posteriormente.
+ *
+ * @param value - Cantidad recibida del formulario u otra entrada externa.
+ * @param configuration - Política que aporta maxGuests; usa la inicial si se omite.
+ * @returns true para un entero entre uno y maxGuests, ambos incluidos.
  */
 export function isValidGuestCount(
   value: unknown,
@@ -56,7 +77,12 @@ export function isValidGuestCount(
 }
 
 /**
- * Ejecuta la lógica de getEffectiveLatestStart en el flujo del frontend.
+ * Obtiene la última llegada que respeta el cierre y deja transcurrir toda la reserva.
+ * Limita latestStartTime por closingTime menos durationMinutes y redondea hacia
+ * atrás a la rejilla anclada en openingTime, evitando generar horas intermedias.
+ *
+ * @param configuration - Horas locales y duraciones en minutos de la política.
+ * @returns Minuto local de la última llegada; null si los valores no permiten calcularla.
  */
 export function getEffectiveLatestStart(
   configuration = DEFAULT_RESTAURANT_CONFIGURATION.reservation,
@@ -85,7 +111,9 @@ export function getEffectiveLatestStart(
 }
 
 /**
- * Ejecuta la lógica de getEffectiveLatestStartTime en el flujo del frontend.
+ * Expone en HH:mm el límite de llegada calculado para mostrarlo en la interfaz.
+ * @param configuration - Política opcional; al omitirla se usan los valores iniciales.
+ * @returns Hora local alineada con la rejilla, o null si no hay un límite calculable.
  */
 export function getEffectiveLatestStartTime(
   configuration?: RestaurantConfiguration["reservation"],
@@ -98,7 +126,12 @@ export function getEffectiveLatestStartTime(
 }
 
 /**
- * Ejecuta la lógica de isValidReservationTimeValue en el flujo del frontend.
+ * Comprueba que una hora estricta pertenece a la rejilla y al horario efectivo.
+ * No evalúa su fecha, si ya pasó, su antelación ni su existencia durante un cambio DST.
+ *
+ * @param value - Hora local candidata sin validar.
+ * @param reservationConfiguration - Apertura, cierre, última llegada e intervalos.
+ * @returns true si cabe entre apertura y última llegada en un salto exacto de slotMinutes.
  */
 export function isValidReservationTimeValue(
   value: unknown,

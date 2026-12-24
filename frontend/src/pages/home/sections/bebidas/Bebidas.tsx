@@ -1,4 +1,10 @@
-/** Sección visual de bebidas con una secuencia de imágenes animada. */
+/**
+ * Compone la sección de bebidas de Home con tres imágenes de una copa.
+ * El CSS las superpone y anima su entrada cuando useScrollReveal activa data-visible.
+ * El contenedor ofrece una única descripción accesible para las tres imágenes
+ * decorativas, y los textos proceden de i18next.
+ * El botón de descubrimiento todavía no tiene manejador ni destino asociado.
+ */
 import { useTranslation } from "react-i18next";
 import { useScrollReveal } from "../../../../hooks/useScrollReveal";
 
@@ -10,7 +16,7 @@ import copa03 from "../../../../assets/bebidas/copa-03.png";
 
 import styles from "./Bebidas.module.css";
 
-/** Presenta imágenes, texto traducido y el acceso de descubrimiento de bebidas. */
+/** Devuelve la escena animada y sus textos; el control de descubrimiento aún no ejecuta una acción. */
 export default function Bebidas() {
   const { t } = useTranslation();
   const { sectionRef, isVisible } = useScrollReveal();

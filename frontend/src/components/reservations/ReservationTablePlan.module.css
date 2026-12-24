@@ -1,4 +1,11 @@
-/* Estilos del componente o sección reservada al flujo de reservas frontend. */
+/*
+ * Presenta el plano SVG interactivo de ReservationTablePlan y su leyenda.
+ * Colorea mesas y sillas según disponibilidad y selección calculadas en React.
+ * Los estados se aplican al grupo SVG para coordinar rellenos, marcas y foco.
+ * Las pestañas permiten mostrar una zona en móvil; el componente decide el recorte.
+ * El umbral móvil de 640 px coincide con la media query observada desde React.
+ * La preferencia de movimiento reducido desactiva las transiciones de color.
+ */
 
 /* Plano interactivo de mesas. */
 .plan {

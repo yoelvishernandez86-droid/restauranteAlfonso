@@ -1,13 +1,24 @@
-/** Presentación accesible de una categoría de platos de la carta. */
+/**
+ * Renderiza una categoría del catálogo recibido desde la página Carta.
+ * Relaciona el ancla de navegación con un título accesible y una lista de platos.
+ * Los importes ya llegan formateados y se muestran sin cálculos monetarios.
+ * La galería solo aparece si existe imagen principal y añade las complementarias;
+ * Carta.module.css decide su distribución y qué imágenes conservar en móvil.
+ */
 import styles from "./Carta.module.css";
 import type { CategoriaCarta } from "./carta.types";
 
 /** Categoría que se mostrará, incluidos platos y recursos gráficos opcionales. */
 type CartaCategoriaProps = {
+  /** Grupo completo que comparte identificador con la navegación de Carta. */
   categoria: CategoriaCarta;
 };
 
-/** Muestra los platos y, cuando existen, las imágenes de la categoría recibida. */
+/**
+ * Renderiza los platos y la galería opcional de una categoría sin transformar sus datos.
+ * @param props.categoria - Identificador, título, platos y recursos gráficos recibidos de Carta.
+ * @returns Sección enlazable; sin imagen principal omite también la galería complementaria.
+ */
 export default function CartaCategoria({
   categoria,
 }: CartaCategoriaProps) {
@@ -28,7 +39,7 @@ export default function CartaCategoria({
 
       <div className={styles.contenido}>
         <div className={styles.platos}>
-          {categoria.platos.map((plato) => (
+          {categoria.platos.map(/** Muestra el nombre y el precio de texto sin reinterpretar su unidad. */ (plato) => (
             <article key={plato.nombre} className={styles.plato}>
               <div className={styles.platoCabecera}>
                 <h3>{plato.nombre}</h3>
@@ -41,6 +52,7 @@ export default function CartaCategoria({
         {categoria.imagen && (
           <div className={styles.galeria}>
             {[categoria.imagen, ...(categoria.imagenesAdicionales ?? [])].map(
+              /** Numera las imágenes para sus textos alternativos dentro de la categoría. */
               (imagen, indice) => (
                 <img
                   key={imagen}

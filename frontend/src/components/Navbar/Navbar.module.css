@@ -1,4 +1,10 @@
-/* Enlaces de navegación, estado activo y presentación del menú móvil. */
+/*
+ * Define la lista de enlaces compartida por Header y MobileMenu.
+ * Los enlaces activos y hover muestran un realce del color principal.
+ * En pantallas compactas apila la lista y escalona su entrada cuando #mobile-menu
+ * pierde inert; :global conserva la referencia al id externo al CSS Module.
+ * Las transiciones se anulan ante la preferencia de movimiento reducido.
+ */
 /* Navegación de escritorio y estados de enlace */
 .list {
   display: flex;

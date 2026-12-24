@@ -1,4 +1,10 @@
-/* Fuentes del sitio, jerarquía tipográfica y escalas adaptables. */
+/*
+ * Carga las fuentes variables locales de los paquetes @fontsource-variable.
+ * Asigna Playfair Display a encabezados e Inter al texto mediante tokens de familia,
+ * sobrescribiendo las familias iniciales definidas en variables.css.
+ * Define jerarquía de encabezados, subtítulos y ajustes por ancho del viewport.
+ * Los tamaños y pesos compartidos se resuelven con la escala visual de variables.css.
+ */
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/playfair-display";
 

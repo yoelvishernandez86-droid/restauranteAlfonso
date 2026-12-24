@@ -1,4 +1,10 @@
-/* Cabecera fija, acciones de navegación y control del menú adaptable. */
+/*
+ * Presenta la cabecera sticky y el control animado del menú móvil de Header.
+ * La capa 100 mantiene la navegación por encima de la barra de categorías de Carta.
+ * A partir del diseño compacto oculta la navegación y el botón de escritorio;
+ * el umbral de 1024/1025 px coincide con el efecto matchMedia del componente.
+ * El icono refleja la clase active y desactiva transiciones con movimiento reducido.
+ */
 /* Estructura y control del menú */
 .header {
   position: sticky;

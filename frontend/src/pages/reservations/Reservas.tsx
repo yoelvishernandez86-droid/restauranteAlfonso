@@ -1,4 +1,12 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Coordina la reserva de comensales, fecha, hora, mesas y datos de contacto.
+ * Comparte una misma configuración con la fachada de reservation.service y
+ * reconcilia las elecciones al avanzar para descartar dependencias inválidas.
+ * reservationWizard concentra el estado; los componentes de cada paso reciben
+ * valores controlados y notifican selecciones sin reservar recursos por sí mismos.
+ * Los efectos gestionan reloj, foco y animaciones; el envío solo genera un código
+ * de demostración y no guarda datos ni comunica con Django.
+ */
 
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import type { FormEvent } from "react";
@@ -34,6 +42,7 @@ import {
 import type { ReservationStep } from "./reservationWizard";
 import styles from "./Reservas.module.css";
 
+/** Encabezado visible de cada etapa; el resultado simulado usa su propio título. */
 const STEP_TITLES: Record<ReservationStep, string> = {
   1: "¿Cuántas personas sois?",
   2: "¿Qué día quieres venir?",
@@ -42,15 +51,23 @@ const STEP_TITLES: Record<ReservationStep, string> = {
   5: "¿A nombre de quién?",
 };
 
+/** Milisegundos de salida; debe corresponder a step-exit en Reservas.module.css. */
 const EXIT_DURATION_MS = 150;
+/** Milisegundos de entrada; debe corresponder a step-enter en el mismo CSS Module. */
 const ENTER_DURATION_MS = 250;
 
 /**
- * Ejecuta la lógica de validateContact( en el flujo del frontend.
+ * Valida el contacto antes de consultar de nuevo la disponibilidad y enviar.
+ * Comprueba el nombre recortado (2–80 caracteres), el teléfono internacional
+ * y el máximo de 500 caracteres de observaciones; no modifica el borrador.
+ *
+ * @param draft - Valores introducidos por el cliente, todavía sin normalizar.
+ * @returns Mensajes por campo; un objeto vacío indica que el contacto es válido.
  */
 function validateContact(draft: ReservationDraft): ReservationFormErrors {
   const errors: ReservationFormErrors = {};
   const name = draft.name.trim();
+  // Se toleran separadores de presentación; la comprobación exige + y 7–15 dígitos.
   const normalizedPhone = draft.phone.replace(/[\s().-]/g, "");
 
   if (name.length < 2 || name.length > 80) {
@@ -70,13 +87,22 @@ function validateContact(draft: ReservationDraft): ReservationFormErrors {
 }
 
 /**
- * Ejecuta la lógica de Reservas en el flujo del frontend.
+ * Renderiza y controla el asistente y su pantalla de confirmación simulada.
+ * Mantiene un reloj local actualizado cada minuto para recalcular disponibilidad,
+ * además del estado del reducer y bloqueos síncronos para dobles interacciones.
+ *
+ * @param props - Propiedades de la página de reserva.
+ * @param props.configuration - Inventario y reglas compartidos por todas las consultas;
+ * se usan los valores predeterminados si no se proporciona. La fachada los valida.
+ * @returns Página con el paso activo o el código de simulación al finalizar.
+ * @throws {RangeError} Si la configuración recibida no supera la validación del servicio.
  */
 export default function Reservas({
   configuration = DEFAULT_RESTAURANT_CONFIGURATION,
 }: {
   configuration?: RestaurantConfiguration;
 }) {
+  // La identidad de la configuración mantiene estable la fachada entre renderizados.
   const reservationService = useMemo(
     () => createReservationService(configuration),
     [configuration],
@@ -87,6 +113,7 @@ export default function Reservas({
   );
   const [reference, setReference] = useState(() => new Date());
   const headingRef = useRef<HTMLHeadingElement>(null);
+  // Las refs bloquean un segundo evento antes de que React publique el nuevo estado.
   const transitionLock = useRef(false);
   const submissionLock = useRef(false);
   const today = getCanaryDateKey(reference, configuration.reservation.timeZone);
@@ -94,6 +121,7 @@ export default function Reservas({
   const { draft } = state;
   const interactionsDisabled = state.phase !== "ready";
 
+  // Identifica la ruta en la pestaña y restaura el título al abandonarla.
   useEffect(() => {
     const previousTitle = document.title;
     document.title = "Reserva tu mesa | Restaurante Alfonso";
@@ -103,11 +131,14 @@ export default function Reservas({
     };
   }, []);
 
+  // Refresca hoy/mañana y las franjas; elimina el intervalo al desmontar la página.
   useEffect(() => {
     const intervalId = window.setInterval(() => setReference(new Date()), 60_000);
     return () => window.clearInterval(intervalId);
   }, []);
 
+  // Coordina las fases del reducer con el CSS y respeta la preferencia de movimiento.
+  // Cada limpieza cancela el temporizador de la fase que deja de estar activa.
   useEffect(() => {
     if (state.phase === "exiting") {
       const duration = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -122,6 +153,7 @@ export default function Reservas({
     }
 
     if (state.phase === "entering") {
+      // El encabezado recibe el foco sin desplazar la página al cambiar de etapa.
       headingRef.current?.focus({ preventScroll: true });
       const duration = window.matchMedia("(prefers-reduced-motion: reduce)")
         .matches
@@ -135,12 +167,14 @@ export default function Reservas({
     }
   }, [state.phase, state.step]);
 
+  // Anuncia también el resultado final a quien navega con teclado o lector de pantalla.
   useEffect(() => {
     if (state.confirmationCode) {
       headingRef.current?.focus({ preventScroll: true });
     }
   }, [state.confirmationCode]);
 
+  // No se consulta una fecha sin comensales: ambos valores condicionan la asignación.
   const timeSlots = useMemo(
     () =>
       draft.date && draft.guestCount
@@ -149,10 +183,12 @@ export default function Reservas({
     [draft.date, draft.guestCount, reference, reservationService],
   );
 
+  // Los accesos rápidos se habilitan si al menos una franja admite al grupo completo.
   const dateOptionsAvailability = useMemo(() => {
     const guestCount = draft.guestCount;
     if (guestCount === null) return { today: false, tomorrow: false };
 
+    /** Indica si el día YYYY-MM-DD conserva alguna asignación automática para el grupo. */
     const hasAvailability = (date: string) =>
       reservationService.getAvailableTimeSlots(date, guestCount, { reference }).some(
         ({ status }) => status === "available",
@@ -164,6 +200,8 @@ export default function Reservas({
     };
   }, [draft.guestCount, reference, reservationService, today, tomorrow]);
 
+  // Plano y resúmenes derivan de la misma consulta; una mesa disponible puede necesitar
+  // agruparse con otras, por lo que su estado no equivale solo a «no ocupada».
   const availability = useMemo(
     () =>
       draft.date && draft.time && draft.guestCount
@@ -190,7 +228,10 @@ export default function Reservas({
   const automaticAssignment = availability?.automaticAssignment ?? null;
 
   /**
-   * Ejecuta la lógica de beginTransition( en el flujo del frontend.
+   * Solicita la salida del paso actual y bloquea eventos repetidos inmediatamente.
+   * El efecto de fase mostrará el destino al terminar la animación.
+   * @param targetStep - Etapa que se mostrará, entre 1 y 5.
+   * @param nextDraft - Borrador que se conserva al navegar; por defecto, el actual.
    */
   function beginTransition(
     targetStep: ReservationStep,
@@ -202,7 +243,9 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de updateSelection( en el flujo del frontend.
+   * Revisa las elecciones dependientes y avanza como máximo hasta contacto.
+   * @param nextDraft - Borrador con la nueva selección; el servicio elimina hora o
+   * preferencia si han dejado de ser compatibles con fecha, comensales y reloj.
    */
   function updateSelection(nextDraft: ReservationDraft) {
     const reconciledDraft = reservationService.reconcileReservationDraft(
@@ -214,7 +257,9 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de handleSelectDate( en el flujo del frontend.
+   * Acepta una fecha real YYYY-MM-DD que no sea anterior al día del restaurante.
+   * @param date - Día elegido desde un acceso rápido o desde el calendario.
+   * Esta guarda valida el día; la reconciliación y el siguiente paso resuelven horarios.
    */
   function handleSelectDate(date: string) {
     if (
@@ -225,7 +270,8 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de handleSelectTime( en el flujo del frontend.
+   * Avanza con una hora que siga habilitada en las franjas calculadas del día.
+   * @param time - Hora HH:mm; las opciones inexistentes u ocupadas se ignoran.
    */
   function handleSelectTime(time: string) {
     if (
@@ -240,7 +286,9 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de handleSelectTable( en el flujo del frontend.
+   * Revalida una elección automática o una mesa de referencia antes de avanzar.
+   * @param preference - Preferencia solicitada; una mesa específica debe formar
+   * parte de una agrupación válida para todos los comensales o se ignora el evento.
    */
   function handleSelectTable(preference: TablePreference) {
     if (!draft.date || !draft.time || !draft.guestCount) return;
@@ -260,7 +308,7 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de handleBack( en el flujo del frontend.
+   * Retrocede una etapa conservando el borrador; no actúa desde el primer paso.
    */
   function handleBack() {
     if (state.step === 1) return;
@@ -268,7 +316,12 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de async function handleSubmit( en el flujo del frontend.
+   * Impide el envío HTML, valida contacto y vuelve a comprobar la asignación.
+   * Mantiene un bloqueo síncrono durante el envío y publica errores o el código
+   * simulado mediante el reducer; captura los rechazos de submitMockReservation.
+   * Una excepción en la consulta previa de asignación queda fuera de ese try/catch.
+   * @param event - Evento submit del formulario de ReservationContactStep.
+   * @returns Promesa resuelta al terminar la simulación o mostrar una validación.
    */
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -309,6 +362,7 @@ export default function Reservas({
     dispatch({ type: "begin-submit" });
 
     try {
+      // La confirmación usa un instante nuevo: no confía en el último pulso del reloj.
       const result = await reservationService.submitMockReservation(draft, new Date());
       dispatch({
         type: "submit-success",
@@ -329,14 +383,15 @@ export default function Reservas({
   }
 
   /**
-   * Ejecuta la lógica de handleReviewAvailability( en el flujo del frontend.
+   * Regresa a las horas disponibles cuando el envío detecta una selección caducada.
    */
   function handleReviewAvailability() {
     beginTransition(3);
   }
 
   /**
-   * Ejecuta la lógica de handleRestart( en el flujo del frontend.
+   * Limpia el bloqueo de envío y reinicia el borrador y el asistente.
+   * Difiere el foco hasta que React vuelva a mostrar el primer paso.
    */
   function handleRestart() {
     submissionLock.current = false;
@@ -347,6 +402,7 @@ export default function Reservas({
     );
   }
 
+  // El resumen distingue la mesa elegida del conjunto que realmente necesita el grupo.
   const zoneLabel =
     assignment?.zone === "terraza" ? "Terraza" : "Interior";
   const tableList = assignment?.tableIds
@@ -439,7 +495,9 @@ export default function Reservas({
                     selectedCount={draft.guestCount}
                     maxGuests={configuration.reservation.maxGuests}
                     disabled={interactionsDisabled}
-                    onSelect={(guestCount) =>
+                    onSelect={
+                      /** Incorpora el tamaño del grupo y revisa sus elecciones dependientes. */
+                      (guestCount) =>
                       updateSelection({ ...draft, guestCount })
                     }
                   />
@@ -461,7 +519,9 @@ export default function Reservas({
                     selectedTime={draft.time}
                     disabled={interactionsDisabled}
                     onSelect={handleSelectTime}
-                    onChangeDate={() => beginTransition(2)}
+                    onChangeDate={
+                      /** Vuelve al día conservando el borrador para permitir su revisión. */
+                      () => beginTransition(2)}
                   />
                 )}
                 {state.step === 4 && (
@@ -471,7 +531,9 @@ export default function Reservas({
                     automaticAvailable={Boolean(automaticAssignment)}
                     disabled={interactionsDisabled}
                     onSelect={handleSelectTable}
-                    onChangeTime={() => beginTransition(3)}
+                    onChangeTime={
+                      /** Vuelve a las horas cuando el plano no ofrece una elección viable. */
+                      () => beginTransition(3)}
                   />
                 )}
                 {state.step === 5 && (
@@ -482,7 +544,9 @@ export default function Reservas({
                     disabled={interactionsDisabled}
                     isSubmitting={state.isSubmitting}
                     tableSummary={tableSummary}
-                    onChange={(field, value) =>
+                    onChange={
+                      /** Guarda un campo de contacto y elimina solo su error anterior. */
+                      (field, value) =>
                       dispatch({ type: "update-contact", field, value })
                     }
                     onSubmit={handleSubmit}

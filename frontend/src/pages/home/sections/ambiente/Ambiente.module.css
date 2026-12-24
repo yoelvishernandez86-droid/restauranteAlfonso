@@ -1,4 +1,10 @@
-/* Diseño editorial de ambiente con adaptación y aparición al desplazarse. */
+/*
+ * Distribuye la fotografía y el texto de la sección Ambiente de Home.
+ * La máscara suaviza los bordes de la imagen sin modificar el recurso importado.
+ * En pantallas de hasta 1024 px organiza el contenido en una sola columna.
+ * Los selectores data-visible responden al estado de useScrollReveal;
+ * las entradas de foto, título y subtítulo se escalonan solo si se permite movimiento.
+ */
 /* Fotografía y texto de presentación */
 .ambiente {
   display: grid;

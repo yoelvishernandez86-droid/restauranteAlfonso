@@ -1,4 +1,12 @@
-/** Pruebas TypeScript del comportamiento y las regresiones del frontend. */
+/**
+ * Verifica las reglas de reservas desde los cálculos físicos hasta el asistente.
+ * Usa una referencia temporal fija y reservas inyectadas para aislar las consultas
+ * del reloj real, además de casos de cambios estacionales en Atlantic/Canary.
+ * Las configuraciones alternativas prueban que el servicio no recurra a valores
+ * globales cuando recibe reglas propias de horario, aforo o asignación.
+ * Combina escenarios JSON, invariantes y un dominio acotado de 92.928 simulaciones;
+ * no ejecuta un navegador ni comprueba persistencia o concurrencia de un backend.
+ */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -52,12 +60,18 @@ import {
 // Fixture temporal fija: sirve como referencia estable para fechas, horas y zonas horarias.
 const reference = new Date("2026-03-28T10:00:00.000Z");
 const today = getCanaryDateKey(reference);
+/** Variante que permite comparar los mismos recursos sin cabeceras interiores. */
 const noIndoorHeadSeats = createRestaurantConfiguration({
   reservation: { allowIndoorHeadSeatsAsLastResort: false },
 });
 
 /**
- * Ejecuta la lógica de reservation( en el flujo del frontend.
+ * Crea una ocupación para los escenarios sin añadir validaciones ajenas al caso.
+ * @param startTime - Hora local de llegada HH:mm.
+ * @param guestCount - Sillas ocupadas durante la duración configurada.
+ * @param tableIds - Mesas bloqueadas; pueden representar ocupaciones controladas.
+ * @param date - Día local de la ocupación; por defecto, el de referencia.
+ * @returns Reserva simulada para inyectar en las operaciones del servicio.
  */
 function reservation(
   startTime: string,
@@ -69,7 +83,13 @@ function reservation(
 }
 
 /**
- * Ejecuta la lógica de assign( en el flujo del frontend.
+ * Consulta el servicio con un reloj fijo y sin mocks implícitos.
+ * @param time - Hora local a comprobar.
+ * @param guestCount - Tamaño del nuevo grupo; por defecto, dos personas.
+ * @param reservations - Ocupaciones explícitas; por defecto, ninguna.
+ * @param preference - Modo automático o mesa obligatoria.
+ * @param date - Día consultado; por defecto, el día de referencia.
+ * @returns Asignación calculada o null si las reglas impiden reservar.
  */
 function assign(
   time: string,
@@ -84,9 +104,12 @@ function assign(
   });
 }
 
-// Grupo de pruebas.
+/**
+ * Contrasta el inventario inicial y la disponibilidad temporal: llegadas por
+ * franja, aforo simultáneo, fronteras de ocupación y conservación del borrador.
+ * También comprueba bloqueos de transición y recuperación del estado de envío.
+ */
 describe("reglas de reservas", () => {
-  // Caso de regresión o simulación.
   it("configura exactamente 20 mesas y 42 sillas habituales", () => {
     assert.equal(RESTAURANT_TABLES.length, 20);
     assert.equal(
@@ -115,7 +138,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("calcula las capacidades correctas de una a diez mesas", () => {
     const capacities = [3, 6, 8, 10, 12, 14, 16, 18, 20, 22];
 
@@ -126,7 +148,6 @@ describe("reglas de reservas", () => {
     assert.throws(() => getTableCapacity(11), RangeError);
   });
 
-  // Caso de regresión o simulación.
   it("asigna el mínimo de mesas necesario para cada cantidad de personas", () => {
     const cases = [
       [3, 1],
@@ -147,7 +168,6 @@ describe("reglas de reservas", () => {
     }
   });
 
-  // Caso de regresión o simulación.
   it("usa intervalos de 30 minutos y limita el inicio a las 20:30", () => {
     const slots = getAvailableTimeSlots(today, 2, { reference });
 
@@ -161,7 +181,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("permite dos llegadas a las 19:00 y rechaza la tercera", () => {
     const existing = [
       reservation("19:00", 2, [1]),
@@ -172,14 +191,12 @@ describe("reglas de reservas", () => {
     assert.notEqual(assign("19:00", 2, existing.slice(0, 1)), null);
   });
 
-  // Caso de regresión o simulación.
   it("cuenta una reserva con varios comensales y mesas como una llegada", () => {
     const existing = [reservation("19:00", 12, [1, 2, 3, 4, 5])];
 
     assert.notEqual(assign("19:00", 2, existing), null);
   });
 
-  // Caso de regresión o simulación.
   it("permite llegadas nuevas en franjas posteriores mientras haya recursos", () => {
     const atNineteen = [
       reservation("19:00", 2, [1]),
@@ -212,7 +229,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("no cuenta llegadas de otra fecha en el límite de la franja", () => {
     const yesterday = addCalendarDays(today, -1);
 
@@ -225,7 +241,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("permite exactamente 42 sillas simultáneas y rechaza 43", () => {
     const existing = [
       reservation("18:30", 21, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]),
@@ -235,7 +250,6 @@ describe("reglas de reservas", () => {
     assert.equal(assign("19:30", 22, existing), null);
   });
 
-  // Caso de regresión o simulación.
   it("valida los horarios desde la configuración centralizada", () => {
     assert.equal(isValidReservationTime("11:30"), false);
     assert.equal(isValidReservationTime("12:00"), true);
@@ -246,7 +260,6 @@ describe("reglas de reservas", () => {
     assert.equal(assign("19:15", 2), null);
   });
 
-  // Caso de regresión o simulación.
   it("no suma reservas que se solapan con partes distintas del intervalo", () => {
     const existing = [
       reservation("18:00", 20, [1, 2, 3, 4, 5, 6, 7, 8, 9]),
@@ -256,7 +269,6 @@ describe("reglas de reservas", () => {
     assert.ok(assign("19:00", 1, existing));
   });
 
-  // Caso de regresión o simulación.
   it("agrupa mesas solo dentro de una zona e incluye la mesa seleccionada", () => {
     const selectedTable = assign("12:30", 4, [], {
       kind: "specific",
@@ -276,7 +288,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("permite volver a reservar una mesa justo al terminar sus 90 minutos", () => {
     const existing = [reservation("19:00", 2, [8])];
     const preference = { kind: "specific", tableId: 8 } as const;
@@ -288,7 +299,6 @@ describe("reglas de reservas", () => {
     assert.notEqual(assign("20:30", 2, existing, preference), null);
   });
 
-  // Caso de regresión o simulación.
   it("comprueba bloqueos anteriores y posteriores a la reserva solicitada", () => {
     const preference = { kind: "specific", tableId: 8 } as const;
 
@@ -302,7 +312,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("no deja que reservas de fechas diferentes bloqueen mesas", () => {
     const yesterday = addCalendarDays(today, -1);
 
@@ -314,7 +323,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("deshabilita las horas pasadas según la hora local de Canarias", () => {
     const afterNoon = new Date("2026-03-28T12:45:00.000Z");
     const slots = getAvailableTimeSlots(today, 2, { reference: afterNoon });
@@ -333,7 +341,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("calcula los días en Atlantic/Canary al cruzar la medianoche", () => {
     const afterCanaryMidnight = new Date("2026-03-29T23:30:00.000Z");
 
@@ -342,7 +349,6 @@ describe("reglas de reservas", () => {
     assert.equal(addCalendarDays("2026-03-28", 1), "2026-03-29");
   });
 
-  // Caso de regresión o simulación.
   it("conserva preferencias compatibles y elimina las que dejan de estarlo", () => {
     const compatibleDraft: ReservationDraft = {
       guestCount: 2,
@@ -370,7 +376,6 @@ describe("reglas de reservas", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("permite avanzar y retroceder manteniendo las selecciones", () => {
     const draft = {
       ...INITIAL_RESERVATION_STATE.draft,
@@ -399,7 +404,6 @@ describe("reglas de reservas", () => {
     assert.deepEqual(state.draft, draft);
   });
 
-  // Caso de regresión o simulación.
   it("ignora una segunda transición mientras la primera está activa", () => {
     const transitioning = reservationWizardReducer(INITIAL_RESERVATION_STATE, {
       type: "begin-transition",
@@ -415,7 +419,6 @@ describe("reglas de reservas", () => {
     assert.strictEqual(duplicate, transitioning);
   });
 
-  // Caso de regresión o simulación.
   it("libera el estado de envío cuando falla la simulación", () => {
     const submitting = reservationWizardReducer(INITIAL_RESERVATION_STATE, {
       type: "begin-submit",
@@ -430,12 +433,21 @@ describe("reglas de reservas", () => {
   });
 });
 
-// Grupo de pruebas.
+/**
+ * Fija las preferencias observables del motor: terraza, secuencias por origen,
+ * alternativas y cabeceras interiores únicamente como último recurso.
+ * Separa el rechazo de una preferencia específica de la búsqueda automática.
+ */
 describe("motor inteligente de asignación", () => {
   const allTableIds = RESTAURANT_TABLES.map((table) => table.id);
 
   /**
-   * Ejecuta la lógica de engine( en el flujo del frontend.
+   * Evalúa el motor físico sin calendario ni reservas existentes.
+   * @param guestCount - Comensales solicitados.
+   * @param preference - Origen obligatorio o asignación automática.
+   * @param freeTableIds - Mesas utilizables; por defecto, todo el inventario.
+   * @param allowIndoorHeadSeatsAsLastResort - Activa la variante con cabeceras.
+   * @returns Asignación o motivo de rechazo con una de las dos configuraciones.
    */
   function engine(
     guestCount: number,
@@ -454,7 +466,6 @@ describe("motor inteligente de asignación", () => {
     });
   }
 
-  // Caso de regresión o simulación.
   it("prioriza terraza y conserva mesas pequeñas de tres personas", () => {
     const automatic = engine(2);
     assert.equal(automatic.assignment?.zone, "terraza");
@@ -475,7 +486,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("aplica las agrupaciones confirmadas de la mesa 1", () => {
     assert.deepEqual(
       engine(4, { kind: "specific", tableId: 1 }).assignment?.tableIds,
@@ -503,7 +513,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("usa una alternativa determinista cuando la mesa 4 está ocupada", () => {
     const free = [
       1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
@@ -514,7 +523,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("aplica la preferencia de la mesa 2 para ocho personas", () => {
     assert.deepEqual(
       engine(8, { kind: "specific", tableId: 2 }).assignment?.tableIds,
@@ -522,7 +530,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("agrupa consecutivamente mesas interiores", () => {
     assert.deepEqual(
       engine(4, { kind: "specific", tableId: 11 }).assignment?.tableIds,
@@ -542,7 +549,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("solo utiliza cabeceras interiores cuando la solución convencional no existe", () => {
     const onlyTwoInterior = [11, 12];
     const five = engine(5, { kind: "specific", tableId: 11 }, onlyTwoInterior);
@@ -563,7 +569,6 @@ describe("motor inteligente de asignación", () => {
     assert.equal(disabled.assignment, null);
   });
 
-  // Caso de regresión o simulación.
   it("rechaza mezclar zonas y calcular 23 comensales", () => {
     assert.equal(engine(23).assignment, null);
     assert.deepEqual(
@@ -575,7 +580,6 @@ describe("motor inteligente de asignación", () => {
     }
   });
 
-  // Caso de regresión o simulación.
   it("calcula correctamente el mínimo de mesas de terraza", () => {
     const cases = [
       [1, 1],
@@ -604,7 +608,6 @@ describe("motor inteligente de asignación", () => {
     });
   });
 
-  // Caso de regresión o simulación.
   it("rechaza el límite de cabeceras y permite excepciones físicas válidas", () => {
     const cases = [
       [5, 2, 1, true],
@@ -638,7 +641,6 @@ describe("motor inteligente de asignación", () => {
     }
   });
 
-  // Caso de regresión o simulación.
   it("devuelve SLOT_FULL antes que una combinación inexistente", () => {
     const existing = [
       reservation("19:00", 2, [1]),
@@ -654,7 +656,6 @@ describe("motor inteligente de asignación", () => {
     assert.equal(result.reason, "SLOT_FULL");
   });
 
-  // Caso de regresión o simulación.
   it("diferencia los motivos de rechazo principales", () => {
     assert.equal(engine(23).reason, "INVALID_GUEST_COUNT");
     assert.equal(
@@ -667,7 +668,6 @@ describe("motor inteligente de asignación", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("nunca sustituye una mesa específica por otra zona", () => {
     const terraceOnly = engine(
       6,
@@ -685,7 +685,6 @@ describe("motor inteligente de asignación", () => {
     assert.equal(interiorExceptionBlocked.assignment, null);
   });
 
-  // Caso de regresión o simulación.
   it("corrige las agrupaciones automáticas y alternativas", () => {
     assert.deepEqual(
       engine(12, { kind: "automatic" }).assignment?.tableIds,
@@ -725,7 +724,10 @@ describe("motor inteligente de asignación", () => {
 });
 
 /**
- * Describe el tipo o contrato AssignmentScenario utilizado por el frontend.
+ * Contrato de los casos de assignmentScenarios.json, que no admite comentarios.
+ * input describe recursos libres y sillas ya ocupadas, sin cálculo temporal.
+ * Los casos exitosos usan expected; los rechazados usan reason. Cada prueba
+ * exige el resultado esperado, pero la lectura JSON no valida este tipo en runtime.
  */
 type AssignmentScenario = {
   name: string;
@@ -750,9 +752,12 @@ type AssignmentScenario = {
     | "INDOOR_EXCEPTION_NOT_ALLOWED";
 };
 
-// Grupo de pruebas.
+/**
+ * Prueba validación estricta, propagación de motivos y configuraciones inyectadas.
+ * Incluye horarios no alineados a horas exactas, cierre efectivo, aislamiento de
+ * instancias, aforo reducido, capacidades propias y cambios de horario estacional.
+ */
 describe("validación estricta y configuracion", () => {
-  // Caso de regresión o simulación.
   it("valida formatos estrictos de hora y fecha", () => {
     for (const time of [
       "",
@@ -798,12 +803,10 @@ describe("validación estricta y configuracion", () => {
     }
   });
 
-  // Caso de regresión o simulación.
   it("valida la configuración estructural del restaurante", () => {
     assert.deepEqual(validateRestaurantConfiguration(), []);
   });
 
-  // Caso de regresión o simulación.
   it("propaga INVALID_DATE e INVALID_TIME desde el servicio", () => {
     const invalidDate = getServiceTableAssignmentResult(
       "2026-02-30",
@@ -833,7 +836,6 @@ describe("validación estricta y configuracion", () => {
     assert.equal(pastTime.reason, "INVALID_TIME");
   });
 
-  // Caso de regresión o simulación.
   it("calcula la última hora efectiva desde cierre y duración", () => {
     const atTwentyTwo = createRestaurantConfiguration({
       reservation: {
@@ -871,7 +873,6 @@ describe("validación estricta y configuracion", () => {
     assert.equal(getEffectiveLatestStartTime(closing2115), "19:30");
   });
 
-  // Caso de regresión o simulación.
   it("aplica alternativas dinámicas y aisladas", () => {
     const fourSixEight = createRestaurantConfiguration({
       assignment: {
@@ -910,7 +911,6 @@ describe("validación estricta y configuracion", () => {
     assert.deepEqual(defaultResult.assignment?.tableIds, [1, 2, 8]);
   });
 
-  // Caso de regresión o simulación.
   it("genera horarios desde la configuración inyectada", () => {
     const configuration = createRestaurantConfiguration({
       reservation: {
@@ -929,7 +929,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("ancla los límites de llegadas al horario de apertura configurado", () => {
     const configuration = createRestaurantConfiguration({
       reservation: {
@@ -962,9 +961,9 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("aplica las prioridades, preferencias y secuencias de asignación inyectadas", () => {
     const assignment = DEFAULT_RESTAURANT_CONFIGURATION.assignment;
+    /** Crea un servicio variando solo las reglas que recibe cada comparación. */
     const serviceFor = (overrides: Partial<typeof assignment>) =>
       createReservationService(
         createRestaurantConfiguration({ assignment: overrides }),
@@ -1059,10 +1058,10 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("aplica el orden, la inversión y los pares configurados al agrupar", () => {
     const date = addCalendarDays(today, 1);
     const options = { reference, reservations: [] };
+    /** Liga cambios de orden o parejas a un servicio con el resto de defaults. */
     const serviceFor = (
       overrides: Partial<typeof DEFAULT_RESTAURANT_CONFIGURATION.assignment>,
     ) =>
@@ -1113,7 +1112,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("usa la zona horaria configurada al cargar reservas relativas", () => {
     const date = "2026-07-02";
     const referenceAtMidnightInCanary = new Date("2026-07-01T23:30:00.000Z");
@@ -1149,7 +1147,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("rechaza horas inexistentes y ambiguas en los cambios de hora de Canarias", () => {
     assert.equal(
       getZonedDateTimeTimestamp("2026-03-29", "01:30", "Atlantic/Canary"),
@@ -1169,8 +1166,9 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("omite horas DST inválidas y calcula antelación y solapamientos por instante", async () => {
+    // El horario nocturno hace visible el salto de primavera; los 90 minutos de
+    // ocupación son tiempo transcurrido, aunque el reloj local salte una hora.
     const configuration = createRestaurantConfiguration({
       reservation: {
         openingTime: "00:30",
@@ -1260,6 +1258,8 @@ describe("validación estricta y configuracion", () => {
       /disponibilidad ha cambiado/,
     );
 
+    // En otoño 01:00 y 01:30 tienen dos ocurrencias: se rechazan ambas en vez
+    // de escoger una implícitamente al consultar o confirmar la reserva.
     const fallConfiguration = createRestaurantConfiguration({
       reservation: {
         openingTime: "00:30",
@@ -1307,7 +1307,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("crea servicios aislados con configuraciones independientes", () => {
     const configuration21 = createRestaurantConfiguration({
       reservation: { closingTime: "21:00", durationMinutes: 90 },
@@ -1358,7 +1357,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("rechaza configuraciones incompatibles y capacidad por mesa insuficiente", () => {
     const impossibleGuestLimit = createRestaurantConfiguration({
       reservation: { maxGuests: 23 },
@@ -1406,8 +1404,9 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("mantiene configuración combinada en franjas, aforo y asignación", () => {
+    // Combinar cambios detecta fugas de defaults que una modificación aislada
+    // podría ocultar: horario, duración, antelación, llegadas, aforo y capacidad.
     const configuration = createRestaurantConfiguration({
       reservation: {
         openingTime: "13:00",
@@ -1499,7 +1498,6 @@ describe("validación estricta y configuracion", () => {
     assert.ok(freeAtDurationBoundary.assignment);
   });
 
-  // Caso de regresión o simulación.
   it("reconcilia y confirma usando la misma configuración inyectada", async () => {
     const configuration = createRestaurantConfiguration({
       reservation: {
@@ -1545,7 +1543,6 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("confirma con el mismo conjunto de reservas usado para disponibilidad", async () => {
     const service = createReservationService(DEFAULT_RESTAURANT_CONFIGURATION);
     const date = today;
@@ -1572,7 +1569,6 @@ describe("validación estricta y configuracion", () => {
     await service.submitMockReservation(draft, reference, []);
   });
 
-  // Caso de regresión o simulación.
   it("aplica capacidades de mesa personalizadas al motor de asignación", () => {
     const tables = RESTAURANT_TABLES.map((table) =>
       table.id === 1 ? { ...table, normalChairCount: 3 } : table,
@@ -1597,7 +1593,6 @@ describe("validación estricta y configuracion", () => {
     assert.equal(result.assignment?.tableIds[0], 1);
   });
 
-  // Caso de regresión o simulación.
   it("aplica los límites configurados de asientos y cabeceras", () => {
     const configuration = createRestaurantConfiguration({
       reservation: { maxGuests: 20 },
@@ -1624,7 +1619,6 @@ describe("validación estricta y configuracion", () => {
     assert.equal(result.assignment?.headSeatsUsed, 0);
   });
 
-  // Caso de regresión o simulación.
   it("respeta límites personalizados de comensales e intervalo horario", () => {
     const configuration = createRestaurantConfiguration({
       reservation: {
@@ -1656,8 +1650,9 @@ describe("validación estricta y configuracion", () => {
     );
   });
 
-  // Caso de regresión o simulación.
   it("mide escenarios representativos de asignación", () => {
+    // Es una medición informativa: no existe un umbral de latencia que haga
+    // fallar la suite y no sustituye a una prueba de carga del futuro backend.
     const iterations = 200;
     const durations: number[] = [];
     for (const guests of [1, 2, 3, 4, 6, 8, 12, 16, 20, 22]) {
@@ -1676,9 +1671,12 @@ describe("validación estricta y configuracion", () => {
   });
 });
 
-// Grupo de pruebas.
+/**
+ * Evita que el plano habilite una mesa que la selección específica rechazaría.
+ * Compara los servicios de datos del plano y asignación, sin renderizar React,
+ * con local vacío, terraza ocupada e interior ocupado: 3 × 22 × 20 = 1.320 casos.
+ */
 describe("integracion permanente del plano y servicios", () => {
-  // Caso de regresión o simulación.
   it("evalúa exactamente 1320 comprobaciones con ocupaciones controladas", () => {
     const tomorrow = addCalendarDays(today, 1);
     const referenceDate = new Date("2026-03-28T10:00:00.000Z");
@@ -1730,20 +1728,31 @@ describe("integracion permanente del plano y servicios", () => {
   });
 });
 
-// Grupo de pruebas.
+/**
+ * Compara la existencia de solución con un oráculo independiente de prioridades.
+ * Recorre exhaustivamente el producto de las muestras declaradas, no todos los
+ * subconjuntos posibles del local: 12 × 8 × 22 × 22 × 2 = 92.928 evaluaciones.
+ */
 describe("simulaciones exhaustivas de asignacion", () => {
+  // Cada bit 0..9 indica si está libre la mesa de terraza 1..10. Las doce
+  // muestras incluyen vacío, completo, extremos, parejas y huecos interiores.
   const terraceMasks = [0, 1, 2, 3, 7, 43, 173, 256, 512, 768, 1022, 1023];
+  // El interior se muestrea con prefijos libres de longitud variable desde 11.
   const interiorCounts = [0, 1, 2, 3, 4, 6, 8, 10];
 
   /**
-   * Ejecuta la lógica de physicalCapacity( en el flujo del frontend.
+   * Expresa la capacidad física inicial sin llamar al cálculo de producción.
+   * @param tableCount - Número positivo de mesas de una misma zona.
+   * @returns Tres plazas para una mesa o dos por mesa más dos cabeceras.
    */
   function physicalCapacity(tableCount: number): number {
     return tableCount === 1 ? 3 : tableCount * 2 + 2;
   }
 
   /**
-   * Ejecuta la lógica de terraceRequired( en el flujo del frontend.
+   * Calcula el mínimo de mesas de terraza con las reglas iniciales del oráculo.
+   * @param guestCount - Comensales de la simulación, entre 1 y 22.
+   * @returns Cantidad mínima que admite el grupo usando las cabeceras de terraza.
    */
   function terraceRequired(guestCount: number): number {
     if (guestCount <= 3) return 1;
@@ -1752,7 +1761,10 @@ describe("simulaciones exhaustivas de asignacion", () => {
   }
 
   /**
-   * Ejecuta la lógica de terraceExists( en el flujo del frontend.
+   * Determina si existe espacio de terraza sin imponer un orden preferente.
+   * @param terraceIds - Identificadores de mesas libres de terraza.
+   * @param guestCount - Tamaño del grupo simulado.
+   * @returns Si el número de mesas libres satisface el mínimo y la capacidad.
    */
   function terraceExists(
     terraceIds: readonly number[],
@@ -1765,7 +1777,15 @@ describe("simulaciones exhaustivas de asignacion", () => {
   }
 
   /**
-   * Ejecuta la lógica de referenceSolutionExists( en el flujo del frontend.
+   * Decide viabilidad por capacidad y zona sin reutilizar las búsquedas del motor.
+   * La preferencia específica debe estar libre; las cabeceras interiores solo
+   * sirven si no existe solución convencional ni alternativa de terraza.
+   * @param terraceIds - Mesas libres de terraza en esta muestra.
+   * @param interiorIds - Mesas libres de interior en esta muestra.
+   * @param guestCount - Comensales solicitados, sujetos al límite inicial de 22.
+   * @param preference - Elección automática o identificador obligatorio.
+   * @param exceptionAllowed - Permite evaluar cabeceras interiores como último recurso.
+   * @returns Si debe existir alguna asignación, sin predecir su orden concreto.
    */
   function referenceSolutionExists(
     terraceIds: readonly number[],
@@ -1837,7 +1857,6 @@ describe("simulaciones exhaustivas de asignacion", () => {
     return false;
   }
 
-  // Caso de regresión o simulación.
   it("evalúa exactamente 92928 combinaciones independientes", () => {
     let combinationsEvaluated = 0;
     const start = process.hrtime.bigint();
@@ -1857,6 +1876,8 @@ describe("simulaciones exhaustivas de asignacion", () => {
         const freeTableIds = [...terraceIds, ...interiorIds];
 
         for (let guestCount = 1; guestCount <= 22; guestCount += 1) {
+          // 22 preferencias: automática, las 20 mesas existentes y la mesa 21
+          // inexistente, que debe rechazarse incluso cuando haya recursos.
           const preferences: TablePreference[] = [
             { kind: "automatic" },
             ...Array.from({ length: 20 }, (_, index) => ({
@@ -1927,7 +1948,11 @@ describe("simulaciones exhaustivas de asignacion", () => {
   });
 });
 
-// Grupo de pruebas.
+/**
+ * Carga 17 escenarios externos y comprueba resultados exactos o motivos esperados.
+ * Añade invariantes de capacidad, unicidad y selección, además de estabilidad
+ * del conjunto asignado al invertir el orden de entrada de las mesas libres.
+ */
 describe("escenarios JSON y invariantes", () => {
   const scenarios = JSON.parse(
     readFileSync(
@@ -1937,7 +1962,6 @@ describe("escenarios JSON y invariantes", () => {
   ) as AssignmentScenario[];
 
   for (const scenario of scenarios) {
-    // Caso de regresión o simulación.
     it(`escenario JSON: ${scenario.name}`, () => {
       const result = getTableAssignmentResult({
         tables: RESTAURANT_TABLES,
@@ -1980,7 +2004,6 @@ describe("escenarios JSON y invariantes", () => {
     });
   }
 
-  // Caso de regresión o simulación.
   it("valida la capacidad física y el número de cabeceras", () => {
     assert.equal(getPhysicalTableCapacity(1), 3);
     assert.equal(getPhysicalTableCapacity(2), 6);
@@ -2025,7 +2048,6 @@ describe("escenarios JSON y invariantes", () => {
     }
   });
 
-  // Caso de regresión o simulación.
   it("evalúa ocupaciones parciales y alteraciones deterministas", () => {
     const configurations = [
       [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
@@ -2062,6 +2084,8 @@ describe("escenarios JSON y invariantes", () => {
             preference,
           });
           assert.deepEqual(freeTableIds, original);
+          // Se compara el conjunto ordenado: invertir la entrada no debe cambiar
+          // las mesas elegidas, aunque el orden de presentación no se exige aquí.
           assert.equal(
             result.assignment
               ? [...result.assignment.tableIds].sort((a, b) => a - b).join(",")

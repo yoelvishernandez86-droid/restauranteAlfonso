@@ -1,4 +1,11 @@
-/** Implementación propia del frontend cubierta por esta documentación. */
+/**
+ * Dibuja el plano SVG y permite señalar una mesa disponible con ratón o teclado.
+ * ReservationTableStep recibe del servicio la disponibilidad de cada mesa para
+ * el grupo completo; el plano no decide agrupaciones ni reserva recursos.
+ * Las coordenadas de las mesas proceden de la configuración; paredes y recortes
+ * del SVG representan la distribución actual mediante unidades del viewBox.
+ * En pantallas de hasta 640 px se muestra una zona cada vez con pestañas locales.
+ */
 
 import type {
   ReservationZone,
@@ -8,7 +15,9 @@ import { useEffect, useState } from "react";
 import styles from "./ReservationTablePlan.module.css";
 
 /**
- * Describe el tipo o contrato ReservationTablePlanProps utilizado por el frontend.
+ * tables combina inventario y viabilidad de asignación para la solicitud actual.
+ * selectedTableId identifica la mesa de referencia, no toda su agrupación.
+ * disabled bloquea selección y onSelect comunica el identificador elegido.
  */
 type ReservationTablePlanProps = {
   tables: TableAvailability[];
@@ -17,13 +26,18 @@ type ReservationTablePlanProps = {
   onSelect: (tableId: number) => void;
 };
 
+/** Orden de las pestañas; no determina la prioridad del motor, que favorece terraza. */
 const ZONES: { id: ReservationZone; label: string }[] = [
   { id: "interior", label: "Interior" },
   { id: "terraza", label: "Terraza" },
 ];
 
 /**
- * Ejecuta la lógica de ReservationTablePlan en el flujo del frontend.
+ * Renderiza mesas controladas y mantiene localmente tamaño de pantalla y zona visible.
+ * Una mesa específica debe ser viable como parte de una agrupación; available no
+ * significa solamente que esté desocupada. El foco excluye mesas ocultas o bloqueadas.
+ * @param props - Inventario disponible, selección, bloqueo opcional y notificación.
+ * @returns Plano con leyenda y, en móvil, selector de interior o terraza.
  */
 export default function ReservationTablePlan({
   tables,
@@ -36,19 +50,24 @@ export default function ReservationTablePlan({
       ? window.matchMedia("(max-width: 640px)").matches
       : false,
   );
+  // La zona inicial sigue la selección al montar; si no existe, abre la terraza.
   const [activeZone, setActiveZone] = useState<ReservationZone>(() => {
     const selected = tables.find((table) => table.id === selectedTableId);
     return selected?.zone ?? "terraza";
   });
 
+  // Mantiene el recorte SVG sincronizado con el mismo umbral de su CSS Module.
+  // Retira el listener al desmontar para no acumular suscripciones entre pasos.
   useEffect(() => {
     const query = window.matchMedia("(max-width: 640px)");
+    /** Copia el resultado actual de la media query al estado de presentación. */
     const update = () => setIsMobile(query.matches);
     update();
     query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
 
+  /** Cambia solo la zona visible en móvil; zone es interior o terraza. */
   const selectZone = (zone: ReservationZone) => setActiveZone(zone);
 
   return (
@@ -79,7 +98,9 @@ export default function ReservationTablePlan({
               key={id}
               type="button"
               aria-pressed={activeZone === id}
-              onClick={() => selectZone(id)}
+              onClick={
+                /** Cambia la pestaña móvil sin alterar la mesa elegida. */
+                () => selectZone(id)}
             >
               {label}
             </button>
@@ -118,7 +139,9 @@ export default function ReservationTablePlan({
         <path d="M200 320h48M656 152h48" stroke="#ff850c" strokeWidth="2" />
         <path d="M432 456h48m-8-8 8 8-8 8m-32-16-8 8 8 8" stroke="#aaa" strokeWidth="2" fill="none" />
 
-        {tables.map((table) => {
+        {tables.map(
+        /** Dibuja una mesa en sus coordenadas y aplica visibilidad, foco y disponibilidad. */
+        (table) => {
           const selected = table.id === selectedTableId;
           const unavailable = disabled || !table.available;
           const hidden = isMobile && table.zone !== activeZone;
@@ -143,10 +166,14 @@ export default function ReservationTablePlan({
               aria-disabled={unavailable}
               aria-pressed={selected}
               aria-label={`Mesa ${table.number}, ${table.zone === "terraza" ? "terraza" : "interior"}, ${state}`}
-              onClick={() => {
+              onClick={
+              /** Notifica la mesa solo si el plano y la asignación permiten elegirla. */
+              () => {
                 if (!unavailable) onSelect(table.id);
               }}
-              onKeyDown={(event) => {
+              onKeyDown={
+              /** Equivale al clic con Enter o espacio e impide el desplazamiento por espacio. */
+              (event) => {
                 if (
                   !unavailable &&
                   (event.key === "Enter" || event.key === " ")

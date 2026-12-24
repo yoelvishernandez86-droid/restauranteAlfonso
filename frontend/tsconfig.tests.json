@@ -1,6 +1,8 @@
 // Tipado de las pruebas y módulos de dominio ejecutados desde Node.js.
 // Hereda opciones del cliente, pero reemplaza los tipos globales por Node
-// y limita la inclusión a los archivos utilizados por el test runner.
+// y limita la inclusión al dominio, servicios, utilidades, reducer y pruebas.
+// npm test realiza esta comprobación antes de usar el test runner nativo.
+// No transforma el código: Node elimina los tipos al ejecutar los archivos .ts.
 {
   "extends": "./tsconfig.app.json",
   "compilerOptions": {

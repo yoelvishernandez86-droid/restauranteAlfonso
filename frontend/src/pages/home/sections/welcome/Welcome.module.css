@@ -1,1 +1,7 @@
-/* Hoja de estilos vacía de una sección de bienvenida sin implementación. */
+/*
+ * Reserva los estilos de una sección Welcome todavía sin componente implementado.
+ * No contiene selectores, declaraciones ni reglas activas en esta fase.
+ * Home no importa esta hoja ni incluye Welcome en la composición de inicio.
+ * Las secciones visibles disponen de sus propios CSS Modules junto a sus componentes.
+ * Cualquier estilo futuro requerirá conectar expresamente ese componente y su hoja.
+ */

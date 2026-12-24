@@ -1,3 +1,8 @@
+# Omite dependencias, compilaciones, entornos locales y archivos de desarrollo.
+# Agrupa las exclusiones del cliente Vite y de la estructura futura de Django.
+# Los patrones de entorno mantienen .env.example como posible contrato compartido.
+# Los recursos de usuario y archivos estáticos generados no se versionan aquí.
+# backend/.gitignore complementa estas reglas para sus carpetas de medios.
 # ==========================
 # FRONTEND - React + Vite
 # ==========================
