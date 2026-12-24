@@ -1,5 +1,10 @@
 # Informe de revisión de la documentación
 
+Este documento conserva el registro de la revisión exclusivamente documental
+realizada en `20a7d03`. Las secciones hasta su inventario describen aquel trabajo
+y sus resultados históricos. La sección final, «Correcciones funcionales
+posteriores», registra la solución y las pruebas añadidas después sobre esa base.
+
 Revisión realizada el 24 de diciembre de 2026 sobre la base `f1b9b85`.
 El alcance es exclusivamente documental: no se modifica lógica, nombres,
 reglas, valores de configuración, dependencias, JSX renderizado ni diseño.
@@ -111,7 +116,10 @@ nombre ya describía el comportamiento.
 
 ## Problemas funcionales y límites observados
 
-Ninguno de estos comportamientos se ha corregido durante la documentación.
+Ninguno de estos comportamientos se corrigió durante la tarea documental de
+`20a7d03`. Los cuatro primeros se han corregido posteriormente con regresiones
+automatizadas; su causa, solución y evidencia figuran al final de este informe.
+Los restantes continúan pendientes y no forman parte de esa corrección.
 
 | Ubicación | Comprobación y consecuencia |
 | --- | --- |
@@ -295,3 +303,130 @@ informe nuevo. Los archivos revisados sin cambios aparecen en la tabla anterior.
 - [frontend/tsconfig.json](../frontend/tsconfig.json)
 - [frontend/tsconfig.node.json](../frontend/tsconfig.node.json)
 - [frontend/tsconfig.tests.json](../frontend/tsconfig.tests.json)
+
+## Correcciones funcionales posteriores: consolidación del paso uno
+
+Trabajo posterior sobre la base `20a7d03`, el 24 de diciembre de 2026. Su alcance
+es resolver exclusivamente los cuatro defectos del motor indicados en el registro
+histórico. Se mantienen los valores predeterminados del restaurante, las reglas
+de prioridad, el diseño, las dependencias y la primera fase de desarrollo.
+
+### Causas, soluciones y regresiones
+
+| Defecto | Causa exacta | Corrección y evidencia permanente |
+| --- | --- | --- |
+| Agrupaciones interiores | La búsqueda convencional probaba solo `ceil(guestCount / seatsPerTable)`, aunque las sillas reales no alcanzaran. La excepción también calculaba cabeceras y su cota superior suponiendo mesas homogéneas. | `getTableAssignmentResult` amplía los tamaños convencionales hasta agotar las mesas libres. Solo después considera excepciones por tamaño ascendente y valida sus cabeceras reales. La regresión «agrupa 11, 12 y 13 cuando la mesa 11 tiene una silla» exige incluir la mesa seleccionada; las 19 pruebas de `tableAssignment.regression.test.ts` cubren además automático, prioridades, sillas, configuraciones y excepciones. |
+| Referencias temporales contradictorias | Las consultas capturaban una referencia, pero `getBookings` podía leer otra. El resumen recalculaba el motivo con opciones originales y podía generar otros mocks. El código de confirmación consultaba `Date.now()` por separado. | Las operaciones capturan una referencia o respetan la explícita; `getBookings` exige recibirla. Resumen y reconciliación reutilizan las ocupaciones ya resueltas. La confirmación deriva el código de su propia referencia. Las 22 pruebas de `reservationClock.regression.test.ts` controlan el reloj sin esperas y contrastan disponibilidad, asignación, rechazo, reconciliación y confirmación. |
+| Fecha civil desplazada en zonas extremas | La etiqueta interpretaba los campos civiles como un instante al mediodía UTC y lo convertía a otra zona. En Kiritimati ese instante ya pertenecía al día siguiente. | `formatReservationDate` valida fecha y zona, pero presenta sus campos civiles mediante una representación y un formato ambos UTC. La zona sigue interpretando horas locales cuando se solicitan instantes, no etiquetas civiles. Hay 48 combinaciones de ocho fechas y seis zonas, más un día omitido en Samoa y una zona inválida, en `reservationDate.regression.test.ts`. |
+| Años anteriores al 100 | `Date.UTC` reinterpretaba los años bajos como 1900–1999; las claves tampoco completaban las cuatro cifras del año. Además, las conversiones antiguas necesitaban preservar los segundos del offset y distinguir muestras anteriores a la era común. | El helper `createUtcCalendarDate` usa `setUTCFullYear`; aritmética y calendario lo reutilizan. Las claves completan el año, el validador usa reglas gregorianas y la conversión conserva segundos y era. Las regresiones fijan suma, resta, mes, año, bisiestos, diferencias, UTC e históricos IANA, incluido el inicio del año 1. |
+
+La búsqueda interior reutiliza `interiorCandidates` y `validateAssignment`.
+Dentro de cada tamaño conserva recorrido, inversión por origen y desempates;
+la primera solución del menor tamaño válido gana. El recorrido convencional
+completo precede a cualquier excepción, aunque esta pudiera usar menos mesas.
+La excepción requiere la bandera activa, respeta la alternativa de terraza y
+solo devuelve candidatos que realmente usan cabeceras. No cambia la búsqueda
+de terraza ni permite mezclar zonas o ignorar una mesa específica.
+
+Los mocks no consultan un reloj auxiliar: `getMockReservations` ya capturaba
+una sola referencia por invocación, y el servicio ahora se la propaga siempre.
+`createReservationService` conserva la configuración y resuelve el tiempo en
+cada llamada; no fija un instante para toda la vida del formulario. Una reserva
+válida a las 11:30 con 30 minutos de antelación puede dejar de serlo un milisegundo
+más tarde, y una confirmación posterior debe rechazarla. Ese comportamiento se
+comprueba aparte de la coherencia interna de una consulta.
+
+`HH:mm` sigue representando una hora local sin segundos de entrada; la conversión
+elige su segundo cero. Se siguen rechazando huecos y horas repetidas durante DST.
+Las fechas civiles admitidas mantienen su día incluso si la zona omitió esa fecha
+completa; ello no convierte una hora local inexistente en una reserva válida.
+
+### Funciones y archivos modificados
+
+| Archivo | Cambio concreto |
+| --- | --- |
+| `frontend/src/services/tableAssignmentEngine.ts` | Búsqueda progresiva convencional y excepcional en `getTableAssignmentResult`; JSDoc de esa función y de `getInteriorRequiredTables`. No se añade otro generador de combinaciones. |
+| `frontend/src/services/reservation.service.ts` | Referencia resuelta en `getAvailableTables`, `getAvailableTimeSlots`, `getReservationAvailability`, `getTableAssignment` y `getTableAssignmentResult`; contrato obligatorio de referencia en `getBookings`; fuente de ocupación compartida en `reconcileReservationDraft`; código de `submitMockReservation` derivado del mismo instante; documentación de `createReservationService`. |
+| `frontend/src/mocks/reservations.ts` | JSDoc de `getMockReservations` actualizado para expresar captura única y referencia propagada. No cambian los registros simulados. |
+| `frontend/src/utils/reservationDate.ts` | Nuevo `createUtcCalendarDate`; cambios en `getDateTimeParts`, `getZonedDateTimeTimestamp`, `formatDateKey`, `addCalendarDays`, `addCalendarMonths`, `getDateDifferenceInDays` y `formatReservationDate`. `DateTimeParts` incorpora segundos. |
+| `frontend/src/utils/reservationValidation.ts` | `isValidReservationDateKey` calcula los días de mes mediante las reglas bisiestas gregorianas. El rango de entrada permanece igual. |
+| `frontend/src/components/reservations/ReservationCalendar.tsx` | Reutiliza el helper para día de semana, longitud de mes y etiqueta, y conserva las cuatro cifras del año al comparar meses. No cambia estilos ni distribución. |
+| `frontend/tests/tableAssignment.regression.test.ts` | 19 regresiones físicas y de prioridades. |
+| `frontend/tests/reservationClock.regression.test.ts` | 22 regresiones temporales y de coherencia entre operaciones e instancias. |
+| `frontend/tests/reservationDate.regression.test.ts` | 64 regresiones de fechas civiles, años bajos y cambios estacionales. |
+| `frontend/package.json` | El script de pruebas descubre `tests/*.test.ts` para incluir las tres suites nuevas. No se modifican dependencias ni versiones. |
+| `docs/reservation-engine.md` | Describe la búsqueda progresiva, referencia por operación, fechas civiles, años bajos y nuevas suites. |
+| `docs/documentation-review.md` | Conserva la revisión histórica y añade esta actualización de causas, correcciones y evidencia. |
+
+No se elimina ni modifica la suite original de 76 pruebas ni sus escenarios JSON.
+El archivo de configuración del restaurante y el lock conservan su contenido.
+
+### Pruebas que fallaron antes y pasan después
+
+Cada defecto tuvo una regresión ejecutada antes de modificar su implementación.
+Las cifras siguientes corresponden a ejecuciones directas, con resultados
+individuales de las pruebas, sin sumar una simulación interna como una prueba nueva.
+
+| Suite o grupo | Antes de corregir | Después de corregir |
+| --- | --- | --- |
+| Agrupación interior: 19 regresiones | 11 correctas, 8 fallidas. El caso 11–12–13 rechazaba la reserva; otras pérdidas afectaban capacidades normales y cabeceras reales. | 19 correctas; el caso principal devuelve `[11,12,13]`, sin cabeceras y conservando la mesa 11. |
+| Reloj e integración: 22 regresiones | 10 correctas, 12 fallidas: 11 por lecturas o referencias temporales y una por el caso interior de integración. | 22 correctas, sin lecturas auxiliares ni contradicción del resumen. |
+| Formato civil: 50 regresiones iniciales | 41 correctas, 9 fallidas: las ocho fechas de Kiritimati y el día civil omitido de Samoa. | 50 correctas. `2026-03-28` muestra el sábado 28 en las seis zonas solicitadas. |
+| Años bajos: 8 regresiones iniciales | Una correcta y 7 fallidas en claves, aritmética, formato y conversión. | Las ocho correctas; se añaden otras dos para la cuadrícula UTC y el cruce al año astronómico cero. |
+| Límites de calendario y DST: 4 regresiones | 4 correctas. | 4 correctas; no se debilita la política de rechazo de horas inexistentes o ambiguas. |
+
+La suite final de fechas tiene 64 casos: los 62 iniciales más dos que verifican
+el helper y el cruce de era. Las tres suites nuevas reúnen 105 pruebas; junto con
+las 76 existentes, el conjunto contiene 181 pruebas en 12 grupos.
+Los registros de las ejecuciones rojas y verdes se conservaron durante el trabajo
+fuera del repositorio; las pruebas permanentes contienen los escenarios reproducibles.
+
+La suite original sigue incluyendo 92.928 evaluaciones de asignación, 1.320
+comparaciones entre plano y servicio y 17 escenarios JSON. Esas comprobaciones
+se ejecutan dentro de los casos existentes; no se cuentan de nuevo como 94.265
+pruebas independientes ni sustituyen las regresiones específicas.
+
+### Auditoría de coherencia y verificaciones finales
+
+El flujo interior de integración usa una configuración heterogénea, ocupaciones
+de ambas zonas y una mesa específica. Compara las marcas de cada mesa con una
+solicitud concreta, comprueba la franja, conserva el borrador reconciliado y
+confirma con la misma referencia y ocupación. Una consulta posterior produce
+el mismo resultado, porque confirmar no persiste ni modifica los mocks.
+
+Los fixtures congelados descubren escrituras en inventario, reglas, reservas
+y borrador. Se clonan antes de congelarlos para no congelar las referencias
+compartidas de la configuración predeterminada. Otra prueba usa dos fachadas con
+horarios, zonas y antelación distintos, e intenta sustituir su configuración por
+`options.configuration`: cada instancia conserva su configuración efectiva.
+
+| Comprobación coordinada | Resultado |
+| --- | --- |
+| `npm test` con las cuatro suites y comprobación de tipos | Correcto. |
+| Conteo del conjunto | 181 pruebas en 12 grupos. |
+| ESLint | Pendiente de la ejecución final coordinada. |
+| TypeScript de los tres contextos | Pendiente de la ejecución final coordinada. |
+| Compilación de producción | Pendiente de la ejecución final coordinada. |
+| Matriz de zonas horarias del proceso | Pendiente de la ejecución final coordinada. |
+| Valores originales de configuración y dependencias | Sin cambios funcionales; verificación final de Git pendiente. |
+| `git diff --check` | Pendiente de la ejecución final coordinada. |
+
+### Alcance pendiente y criterio de cierre
+
+Las rutas sin vistas, botones sin acción, traducción parcial y observaciones CSS
+continúan pendientes: están fuera de estos cuatro defectos y no se corrigieron.
+La confirmación sigue siendo simulada y su código no tiene garantía de unicidad;
+dos confirmaciones con la misma referencia pueden compartir código.
+La fábrica conserva referencias de arrays conforme al contrato documentado;
+las operaciones comprobadas no las modifican ni comparten un reloj entre servicios.
+
+El contrato de entrada de fechas continúa siendo 0001–9999. La aritmética puede
+normalizar un desplazamiento que salga de ese dominio hacia el año 0 o 10000;
+esta tarea no amplía el contrato para aceptar esos resultados como nuevas entradas.
+Las regresiones históricas se ejecutan con los datos IANA/ICU disponibles en Node;
+no implementan una base de zonas horarias propia.
+
+Las regresiones específicas demuestran la corrección de los cuatro defectos.
+El veredicto definitivo de preparación del paso uno queda condicionado a terminar
+satisfactoriamente las verificaciones coordinadas anteriores. No se implementan
+Django, persistencia, autenticación ni concurrencia durante esta consolidación.

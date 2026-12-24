@@ -11,6 +11,7 @@ import { useState } from "react";
 
 import {
   addCalendarMonths,
+  createUtcCalendarDate,
   formatDateKey,
   formatReservationDate,
 } from "../../utils/reservationDate";
@@ -35,7 +36,7 @@ const WEEKDAYS = ["L", "M", "X", "J", "V", "S", "D"];
 /**
  * Extrae el mes de una clave de fecha ya validada por el flujo de reserva.
  * @param dateKey - Día YYYY-MM-DD seleccionado o actual.
- * @returns Año y mes con índice 0–11, como requiere Date.UTC.
+ * @returns Año completo y mes con índice 0–11, como requiere createUtcCalendarDate.
  */
 function getInitialMonth(dateKey: string) {
   const [year, month] = dateKey.split("-").map(Number);
@@ -60,20 +61,18 @@ export default function ReservationCalendar({
     getInitialMonth(selectedDate ?? today),
   );
   const todayMonth = today.slice(0, 7);
-  const displayedMonth = `${month.year}-${String(month.month + 1).padStart(2, "0")}`;
+  const displayedMonth = formatDateKey(month.year, month.month + 1, 1).slice(0, 7);
   // getUTCDay empieza en domingo; el desplazamiento alinea el lunes con la columna 0.
   const firstWeekday =
-    (new Date(Date.UTC(month.year, month.month, 1)).getUTCDay() + 6) % 7;
-  const daysInMonth = new Date(
-    Date.UTC(month.year, month.month + 1, 0),
-  ).getUTCDate();
+    (createUtcCalendarDate(month.year, month.month, 1).getUTCDay() + 6) % 7;
+  const daysInMonth = createUtcCalendarDate(month.year, month.month + 1, 0).getUTCDate();
   // Las celdas vacías completan la primera y última semana sin crear fechas vecinas.
   const cellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
   const monthLabel = new Intl.DateTimeFormat("es-ES", {
     month: "long",
     year: "numeric",
     timeZone: "UTC",
-  }).format(new Date(Date.UTC(month.year, month.month, 1, 12)));
+  }).format(createUtcCalendarDate(month.year, month.month, 1));
 
   /**
    * Desplaza el mes visible, resolviendo también el cambio de año.

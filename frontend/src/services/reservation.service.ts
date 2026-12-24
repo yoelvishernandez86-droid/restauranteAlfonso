@@ -4,6 +4,8 @@
  * y delega las agrupaciones físicas en tableAssignmentEngine.
  * Las consultas, la reconciliación del borrador y la confirmación simulada pueden
  * compartir una configuración mediante createReservationService.
+ * Cada operación captura una referencia temporal y la propaga también a los mocks;
+ * una operación posterior vuelve a consultar el reloj si no recibe reference.
  * No comunica con Django ni registra reservas: confirmar solo vuelve a comprobar
  * los recursos y produce un código de demostración.
  */
@@ -87,6 +89,7 @@ const RESERVATION_ZONES: readonly ReservationZone[] = ["terraza", "interior"];
  * Cada método conserva la firma de la función homónima, salvo que la
  * configuración queda fijada y prevalece sobre options.configuration.
  * Conserva la referencia recibida; no crea una copia profunda ni la congela.
+ * La referencia temporal se resuelve por invocación, nunca al crear la fachada.
  *
  * @param configuration - Recursos, horarios y reglas usados en todo el flujo.
  * @returns Fachada de consultas, reconciliación y confirmación simulada.
@@ -282,13 +285,14 @@ export function getTableCapacity(
 /**
  * Elige la fuente de ocupación sin acceder a una API ni modificar los registros.
  * @param date - Día local consultado en formato YYYY-MM-DD.
- * @param options - Reservas inyectadas o referencia para calcular los mocks relativos.
+ * @param options - Reservas inyectadas y referencia ya resuelta por la operación pública.
  * @param configuration - Aporta la zona horaria del día de referencia.
  * @returns El conjunto inyectado, incluso si está vacío, o los mocks del día.
+ * No consulta el reloj: sus consumidores deben propagar su mismo reference.
  */
 function getBookings(
   date: string,
-  { reference = new Date(), reservations }: AvailabilityOptions,
+  { reference, reservations }: AvailabilityOptions & { reference: Date },
   configuration: RestaurantConfiguration,
 ): readonly MockReservation[] {
   return reservations ??
@@ -659,6 +663,7 @@ export function getAvailableTables(
 ): TableAvailability[] {
   const configuration =
     options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  const reference = options.reference ?? new Date();
   if (
     !isValidReservationDateKey(date) ||
     !isValidGuestCount(guestCount, configuration.reservation)
@@ -666,10 +671,9 @@ export function getAvailableTables(
     return [];
   }
   if (!isValidReservationTimeValue(time, configuration.reservation)) return [];
-  const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options, configuration),
+    getBookings(date, { reference, reservations: options.reservations }, configuration),
     reference,
     configuration,
   );
@@ -699,6 +703,8 @@ export function getAvailableTables(
 /**
  * Reúne los datos que la página necesita para el plano y el resumen de selección.
  * Prueba cada mesa como origen y obtiene propuestas automática y solicitada.
+ * El plano y el motivo detallado comparten el instante y las ocupaciones resueltos
+ * al comenzar la consulta, aunque el reloj real cruce una frontera durante el cálculo.
  * @param date - Fecha local YYYY-MM-DD seleccionada en el asistente.
  * @param time - Hora local HH:mm que se desea comprobar.
  * @param guestCount - Número de comensales solicitado.
@@ -716,6 +722,7 @@ export function getReservationAvailability(
 ) {
   const configuration =
     options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  const reference = options.reference ?? new Date();
   if (
     !isValidReservationDateKey(date) ||
     !isValidGuestCount(guestCount, configuration.reservation)
@@ -740,10 +747,10 @@ export function getReservationAvailability(
       requestedAssignment: null,
     };
   }
-  const reference = options.reference ?? new Date();
+  const reservations = getBookings(date, { reference, reservations: options.reservations }, configuration);
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options, configuration),
+    reservations,
     reference,
     configuration,
   );
@@ -775,7 +782,7 @@ export function getReservationAvailability(
       time,
       guestCount,
       preference,
-      { ...options, configuration },
+      { reference, reservations, configuration },
     ).reason,
     automaticAssignment: getTableAssignmentFromSnapshot(
       snapshot,
@@ -811,6 +818,7 @@ export function getTableAssignment(
 ): TableAssignment | null {
   const configuration =
     options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  const reference = options.reference ?? new Date();
   if (
     !isValidReservationDateKey(date) ||
     !isValidGuestCount(guestCount, configuration.reservation)
@@ -818,10 +826,9 @@ export function getTableAssignment(
     return null;
   }
   if (!isValidReservationTimeValue(time, configuration.reservation)) return null;
-  const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options, configuration),
+    getBookings(date, { reference, reservations: options.reservations }, configuration),
     reference,
     configuration,
   );
@@ -861,6 +868,7 @@ export function getTableAssignmentResult(
 ): TableAssignmentResult {
   const configuration =
     options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  const reference = options.reference ?? new Date();
   if (!isValidGuestCount(guestCount, configuration.reservation)) {
     return { assignment: null, reason: "INVALID_GUEST_COUNT" };
   }
@@ -871,10 +879,9 @@ export function getTableAssignmentResult(
     return { assignment: null, reason: "INVALID_TIME" };
   }
 
-  const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options, configuration),
+    getBookings(date, { reference, reservations: options.reservations }, configuration),
     reference,
     configuration,
   );
@@ -920,6 +927,7 @@ export function getTableAssignmentResult(
  * Cada estado exige una asignación automática posible para todo el intervalo;
  * las horas pasadas, sin aforo o ambiguas se mantienen con estado unavailable.
  * El contexto de reservas se construye una vez y se reutiliza entre franjas.
+ * La referencia capturada también determina el día local de los mocks.
  * @param date - Día local consultado en formato YYYY-MM-DD.
  * @param guestCount - Número de comensales para el que se busca disponibilidad.
  * @param options - Referencia, ocupaciones y configuración opcionales.
@@ -933,16 +941,16 @@ export function getAvailableTimeSlots(
 ): TimeSlotAvailability[] {
   const configuration =
     options.configuration ?? DEFAULT_RESTAURANT_CONFIGURATION;
+  const reference = options.reference ?? new Date();
   if (
     !isValidReservationDateKey(date) ||
     !isValidGuestCount(guestCount, configuration.reservation)
   ) {
     return [];
   }
-  const reference = options.reference ?? new Date();
   const context = createAvailabilityContext(
     date,
-    getBookings(date, options, configuration),
+    getBookings(date, { reference, reservations: options.reservations }, configuration),
     reference,
     configuration,
   );
@@ -988,6 +996,8 @@ export function getAvailableTimeSlots(
  * Sin día o comensales borra hora y preferencia; sin disponibilidad horaria borra
  * ambas, y si solo falla la agrupación conserva la hora y elimina la preferencia.
  * Los datos de contacto permanecen intactos y no se validan en esta operación.
+ * Las comprobaciones de hora y mesa comparten una única fuente de ocupaciones
+ * y el mismo reference, que se captura una vez si el llamador lo omite.
  * @param draft - Borrador temporal que se desea conservar en lo posible.
  * @param reference - Instante de evaluación; por defecto, el actual.
  * @param configuration - Reglas compartidas con las consultas de disponibilidad.
@@ -1006,12 +1016,14 @@ export function reconcileReservationDraft(
     return { ...draft, time: null, tablePreference: null };
   }
 
+  const bookings = getBookings(draft.date, { reference, reservations }, configuration);
+
   const timeStillAvailable =
     draft.time !== null &&
     getAvailableTimeSlots(draft.date, draft.guestCount, {
       reference,
       configuration,
-      reservations,
+      reservations: bookings,
     }).some(
       (slot) => slot.time === draft.time && slot.status !== "unavailable",
     );
@@ -1029,7 +1041,7 @@ export function reconcileReservationDraft(
     draft.time,
     draft.guestCount,
     draft.tablePreference,
-    { reference, configuration, reservations },
+    { reference, configuration, reservations: bookings },
   );
 
   return assignment.assignment
@@ -1045,7 +1057,8 @@ export function reconcileReservationDraft(
  * @param reference - Instante usado para revalidar antelación y disponibilidad.
  * @param configuration - Configuración aplicada también en el resto del flujo.
  * @param reservations - Ocupaciones opcionales compartidas con las consultas.
- * @returns Promesa con un código ALF-SIM derivado del reloj real mediante Date.now.
+ * @returns Promesa con un código ALF-SIM derivado de reference, el mismo instante
+ * usado para revalidar. Es un identificador de demostración sin garantía de unicidad.
  * @throws {Error} Rechaza la promesa si faltan datos o la selección no es reservable.
  * @throws {RangeError} Rechaza si una reserva existente tiene una hora inválida.
  */
@@ -1086,6 +1099,6 @@ export async function submitMockReservation(
   }
 
   return {
-    confirmationCode: `ALF-SIM-${Date.now().toString(36).toUpperCase()}`,
+    confirmationCode: `ALF-SIM-${reference.getTime().toString(36).toUpperCase()}`,
   };
 }

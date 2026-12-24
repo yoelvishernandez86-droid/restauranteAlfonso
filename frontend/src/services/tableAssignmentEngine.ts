@@ -69,7 +69,8 @@ export function getTerraceRequiredTables(
 }
 
 /**
- * Obtiene el mínimo interior convencional, sin utilizar asientos de cabecera.
+ * Obtiene el mínimo teórico interior sin cabeceras, suponiendo seatsPerTable por mesa.
+ * El inventario con menos sillas habituales puede exigir agrupaciones mayores.
  * @param guestCount - Número entero de personas del grupo.
  * @param assignmentConfig - Configuración que define los asientos normales por mesa.
  * @param maxGuests - Límite operativo del grupo, inicial si se omite.
@@ -605,7 +606,9 @@ function failure(reason: TableAssignmentReason): TableAssignmentResult {
 /**
  * Decide una asignación física determinista o explica por qué no puede producirla.
  * Una mesa específica debe mantenerse en su zona. En automático se prefiere terraza;
- * el interior usa asientos normales antes de considerar la excepción de cabeceras.
+ * el interior amplía desde el mínimo teórico hasta encontrar capacidad normal real.
+ * Solo tras agotar esos tamaños permite cabeceras reales como último recurso,
+ * probando primero las agrupaciones excepcionales de menor tamaño.
  * No calcula horas ni modifica mesas, reservas o configuración del llamador.
  * @param input - Grupo, preferencia, mesas libres, sillas ocupadas y configuración opcional.
  * @returns Asignación completa o un motivo de rechazo, nunca ambos a la vez.
@@ -771,7 +774,8 @@ export function getTableAssignmentResult(
     }
   }
 
-  // El interior intenta primero sentar a todos sin cabeceras, aunque requiera más mesas.
+  // El mínimo presupone seatsPerTable por mesa. Con inventario heterogéneo puede
+  // necesitar ampliarse, manteniendo el orden de prioridad dentro de cada tamaño.
   const conventionalRequired = getInteriorRequiredTables(
     guestCount,
     assignmentConfig,
@@ -780,10 +784,14 @@ export function getTableAssignmentResult(
   const freeInterior = tables.filter(
     (table) => table.zone === "interior" && free.has(table.id),
   );
-  if (freeInterior.length >= conventionalRequired) {
+  for (
+    let tableCount = conventionalRequired;
+    tableCount <= freeInterior.length;
+    tableCount += 1
+  ) {
     const candidates = interiorCandidates(
       freeInterior,
-      conventionalRequired,
+      tableCount,
       preference.kind === "specific" && selected?.zone === "interior"
         ? origin
         : null,
@@ -826,26 +834,20 @@ export function getTableAssignmentResult(
     }
   }
 
-  // Solo tras fallar las alternativas previas se permite ahorrar mesas con cabeceras interiores.
-  if (
-    reservationConfig.allowIndoorHeadSeatsAsLastResort &&
-    conventionalRequired > 1
-  ) {
+  // Solo después de agotar las plazas normales se admiten cabeceras. Su necesidad
+  // depende de las sillas reales: también puede existir en el mínimo teórico o
+  // en tamaños mayores, por lo que validateAssignment comprueba cada candidato.
+  if (reservationConfig.allowIndoorHeadSeatsAsLastResort) {
     for (
       let tableCount = 1;
-      tableCount < conventionalRequired;
+      tableCount <= freeInterior.length;
       tableCount += 1
     ) {
-      const headSeatsUsed =
-        guestCount - tableCount * assignmentConfig.seatsPerTable;
       if (
-        headSeatsUsed < 1 ||
-        headSeatsUsed > getHeadSeatsLimit(tableCount, assignmentConfig) ||
         guestCount > getPhysicalTableCapacity(tableCount, assignmentConfig)
       ) {
         continue;
       }
-      if (freeInterior.length < tableCount) continue;
 
       const candidates = interiorCandidates(
         freeInterior,
@@ -868,7 +870,9 @@ export function getTableAssignmentResult(
           reservationConfig.totalChairs,
           assignmentConfig,
         );
-        if (assignment) return { assignment, reason: null };
+        if (assignment && assignment.headSeatsUsed > 0) {
+          return { assignment, reason: null };
+        }
       }
     }
   }

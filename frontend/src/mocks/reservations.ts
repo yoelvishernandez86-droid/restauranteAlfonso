@@ -46,6 +46,7 @@ export const MOCK_RESERVATIONS: RelativeMockReservation[] = [
  *
  * @param date - Fecha consultada en formato YYYY-MM-DD, validada por el servicio.
  * @param reference - Instante utilizado para determinar el día local de referencia.
+ * Al omitirlo se captura una vez; el servicio siempre entrega el de su operación.
  * @param timeZone - Zona IANA; al omitirla se usa la configuración inicial.
  * @returns Reservas simuladas de ese día, o [] si no hay desplazamientos coincidentes.
  * @throws {RangeError} Si reference o timeZone no son válidos para Intl.

@@ -20,6 +20,9 @@ Todavía no existen peticiones a Django ni almacenamiento de nuevas reservas.
 | `frontend/src/pages/reservations/Reservas.tsx` | Coordinación de la interfaz, validación de contacto y llamadas al servicio. |
 | `frontend/src/components/reservations/` | Selectores, calendario, plano, progreso y formulario de contacto controlados por la página. |
 | `frontend/tests/reservation.service.test.ts` | Reglas, configuraciones alternativas, integración e invariantes. |
+| `frontend/tests/tableAssignment.regression.test.ts` | Capacidades interiores heterogéneas, ampliación de agrupaciones y prioridades. |
+| `frontend/tests/reservationClock.regression.test.ts` | Reloj controlado, referencia única y coherencia de consulta, reconciliación y confirmación. |
+| `frontend/tests/reservationDate.regression.test.ts` | Fechas civiles, años 1–99, offsets históricos y cambios estacionales. |
 | `frontend/tests/assignmentScenarios.json` | 17 entradas y resultados físicos de referencia sin dependencias de React. |
 
 La página crea una fachada mediante `createReservationService(configuration)`.
@@ -27,6 +30,14 @@ Así las franjas, el plano, la reconciliación y la confirmación usan las misma
 reglas. El servicio toma las reservas inyectadas en `options.reservations` o,
 cuando se omiten, los mocks relativos. Un array vacío significa explícitamente
 que no hay reservas, por lo que también desactiva esos mocks.
+
+Cada operación pública toma `reference` al comenzar, o captura `new Date()` una
+sola vez cuando no se proporciona. Esa misma referencia determina el día local,
+los mocks, la antelación, el plano, las asignaciones y el motivo de rechazo.
+Las consultas compuestas resuelven también sus ocupaciones una vez y las
+reutilizan en sus comprobaciones internas. La fachada conserva configuración,
+pero no conserva un reloj entre llamadas: otra consulta o confirmación puede
+evaluar un instante posterior.
 
 Cada consulta conserva solo las ocupaciones de la fecha solicitada, convierte
 sus llegadas a instantes absolutos y calcula su final con la duración configurada.
@@ -90,9 +101,17 @@ zona; no obliga a que sea la única mesa del grupo. Si no puede incluirse, la
 asignación no se sustituye silenciosamente por otra mesa o zona.
 
 En modo automático, el motor intenta terraza antes de interior convencional.
-El interior convencional requiere `ceil(guestCount / seatsPerTable)` mesas y no
-utiliza cabeceras. Si no hay solución convencional, se pueden probar menos mesas
-interiores con cabeceras, respetando los límites físicos y la bandera de excepción.
+El interior convencional comienza por `ceil(guestCount / seatsPerTable)` mesas
+y no utiliza cabeceras. Si las plazas normales reales no bastan, amplía el tamaño
+de la agrupación hasta encontrar la primera solución válida o agotar las mesas
+libres. Para cada tamaño conserva las prioridades interiores configuradas.
+Por eso el resultado usa el menor número de mesas entre las soluciones
+convencionales, aunque una excepción con cabeceras pudiera usar menos.
+Si no hay solución convencional, la excepción recorre los tamaños desde una
+mesa y acepta el primero válido con cabeceras reales, respetando los límites
+físicos y la bandera de excepción. En inventarios heterogéneos puede necesitar
+tantas mesas como el mínimo teórico convencional o incluso más; la necesidad
+de cabeceras se calcula con las plazas normales reales del candidato.
 Cuando se pide una mesa interior concreta, una solución posible en terraza impide
 usar esa excepción; el resultado es `INDOOR_EXCEPTION_NOT_ALLOWED`.
 
@@ -134,11 +153,28 @@ El último inicio efectivo es el mínimo entre `latestStartTime` y
 que comienza en la apertura. La validación horaria aislada no demuestra que la
 fecha y hora representen un instante reservable.
 
+Una fecha civil (`YYYY-MM-DD`) describe campos de calendario, no un instante.
+`formatReservationDate` valida esos campos y la zona recibida, pero formatea una
+representación auxiliar UTC también en UTC: cambiar de zona no puede convertir
+el 28 en el 29 ni eliminar del rótulo un día que una zona haya omitido.
+La zona sí interviene al convertir una fecha y una hora local a un instante.
+
+`createUtcCalendarDate` construye la representación auxiliar con `setUTCFullYear`
+para conservar los años 1–99. Días, meses, diferencias y cuadrícula del calendario
+reutilizan esa construcción. Las claves conservan cuatro cifras de año y el
+validador aplica las reglas bisiestas gregorianas sin la reinterpretación de
+`Date.UTC` para años bajos. El contrato de entrada continúa admitiendo los años
+0001–9999; no se ha recortado para evitar los casos históricos.
+
 `getZonedDateTimeTimestamp` exige que una fecha y hora locales se correspondan
 con un único instante en la zona IANA configurada. Las horas inexistentes del
 salto de primavera y las ambiguas del cambio de otoño quedan indisponibles. No
 se desplazan ni se elige una ocurrencia implícitamente. La antelación mínima y
 la duración se comparan como tiempo absoluto, incluso al cruzar estos cambios.
+La conversión conserva además los segundos de los offsets históricos de la zona;
+`HH:mm` representa el segundo cero de ese minuto local. Las muestras que caen
+antes del año 1 reconstruyen la era que informa `Intl` para no confundir el año
+astronómico cero con un año positivo.
 
 La ocupación usa intervalos semiabiertos `[inicio, fin)`: una mesa se libera
 exactamente al final de la reserva. Para las sillas se recortan los intervalos
@@ -190,8 +226,9 @@ incompleto puede devolverse como copia aunque sus campos no cambien de valor.
 La validación de nombre, teléfono y observaciones pertenece actualmente a
 `Reservas.tsx`. `submitMockReservation` comprueba la selección reservable y sus
 recursos, pero no vuelve a validar el contacto. Su código `ALF-SIM-…` se deriva
-de `Date.now()`, no del instante `reference` de las consultas. Confirmar no añade
-una ocupación al mock ni impide repetir la misma reserva.
+del mismo `reference.getTime()` utilizado para revalidar, sin una segunda lectura
+del reloj. Es un código de demostración sin garantía de unicidad. Confirmar no
+añade una ocupación al mock ni impide repetir la misma reserva.
 
 ## Motivos de rechazo y precedencia
 
@@ -282,9 +319,11 @@ npm run build
 ```
 
 `npm test` comprueba los tipos del proyecto de pruebas y ejecuta el runner nativo
-de Node sobre `reservation.service.test.ts`. Sus seis grupos cubren reglas
-iniciales, preferencias, configuración, integración de los servicios del plano,
-simulaciones e invariantes de escenarios externos.
+de Node sobre `tests/*.test.ts`. La suite original `reservation.service.test.ts`
+mantiene sus seis grupos de reglas iniciales, preferencias, configuración,
+integración de los servicios del plano, simulaciones e invariantes externos.
+Las tres suites de regresión adicionales comprueban los cuatro defectos
+registrados en el [informe de documentación](documentation-review.md).
 
 La integración compara `table.available` con el resultado de solicitar esa mesa
 para 3 ocupaciones controladas × 22 tamaños de grupo × 20 mesas = 1.320 casos.
@@ -303,6 +342,20 @@ Los 17 escenarios JSON fijan resultados exactos y códigos de rechazo. Otras
 pruebas comprueban estabilidad al invertir el orden de entrada, límites de aforo,
 reservas consecutivas y cambios de horario. La medición de tiempos incluida
 no establece un umbral de rendimiento ni representa una prueba de carga.
+
+Las regresiones del reloj sustituyen `Date` temporalmente y restauran su valor
+al terminar: no usan esperas reales. Comprueban una lectura implícita por
+operación y ninguna con referencia explícita, cruces de antelación, medianoche
+y franja, además de confirmaciones posteriores con un instante actualizado.
+Un flujo de integración contrasta plano, asignación específica, franjas,
+reconciliación y confirmación con la misma configuración y ocupación; los datos
+congelados y las fachadas distintas comprueban ausencia de mutaciones o interferencias.
+
+Las regresiones de fechas cubren Atlantic/Canary, Europe/Madrid,
+Pacific/Kiritimati, Pacific/Honolulu, America/Havana y UTC, con días próximos a
+cambios estacionales, mes y año. Incluyen bisiestos, años 1–99, offsets históricos
+con segundos y el rechazo previo de horas inexistentes o ambiguas. Las fechas
+civiles y los instantes locales tienen comprobaciones separadas.
 
 ## Límite de la fase e integración futura
 

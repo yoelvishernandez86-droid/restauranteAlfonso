@@ -39,7 +39,8 @@ export function parseReservationTime(value: unknown): ParsedReservationTime {
 }
 
 /**
- * Comprueba el formato YYYY-MM-DD y los días reales del mes, incluidos bisiestos.
+ * Comprueba el formato YYYY-MM-DD y los días del calendario gregoriano, incluidos
+ * bisiestos. El cálculo aritmético evita reinterpretar años 1–99 mediante Date.UTC.
  * No aplica horarios, antelación ni límites respecto al día actual.
  *
  * @param value - Posible clave de fecha local, todavía sin validar.
@@ -52,7 +53,8 @@ export function isValidReservationDateKey(value: unknown): value is string {
 
   const [year, month, day] = value.split("-").map(Number);
   if (year < 1 || month < 1 || month > 12 || day < 1) return false;
-  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const isLeapYear = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, isLeapYear ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
   return day <= daysInMonth;
 }
 
