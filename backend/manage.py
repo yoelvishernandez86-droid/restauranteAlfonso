@@ -1,7 +1,19 @@
-"""
-Reserva el punto de entrada de los comandos administrativos de Django.
-La carpeta backend aún contiene únicamente estructura y documentación.
-Este módulo no importa Django ni ejecuta comandos al iniciarse.
-Deberá conectarse con config.settings cuando se implemente el servidor.
-Las reservas actuales se simulan íntegramente en el frontend.
-"""
+#!/usr/bin/env python
+"""Ejecuta comandos Django, con desarrollo como entorno local predeterminado."""
+
+import os
+import sys
+
+from config.env import load_environment
+
+
+def main():
+    load_environment()
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
+    from django.core.management import execute_from_command_line
+
+    execute_from_command_line(sys.argv)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,3 @@
-# Reserva las dependencias del futuro despliegue del backend.
-# No incluye base.txt ni instala Django o un servidor ASGI/WSGI todavía.
-# Los ajustes de producción y las entradas de servidor siguen sin implementación.
-# Este archivo conserva únicamente la separación prevista entre entornos.
-# La compilación operativa actual corresponde al frontend con npm run build.
+-r base.txt
+# Servidor WSGI multiplataforma. HTTPS se termina en el servidor frontal.
+waitress==3.0.2

@@ -1,7 +1,9 @@
-"""
-Reserva la composición de rutas HTTP del futuro backend Django.
-No contiene urlpatterns ni incluye rutas de los paquetes de apps.
-Los servicios del cliente siguen utilizando cálculos y datos locales.
-Las rutas visibles /, /carta y /reservas se definen en frontend/src/App.tsx.
-Los endpoints de reservas y demás dominios quedan para otra fase.
-"""
+"""Rutas técnicas del paso 2.2; todavía no publica endpoints de reservas."""
+
+from django.urls import path
+
+from core.health import HealthView
+
+urlpatterns = [
+    path("api/health/", HealthView.as_view(), name="health"),
+]

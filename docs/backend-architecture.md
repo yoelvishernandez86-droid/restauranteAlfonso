@@ -1,7 +1,8 @@
 # Arquitectura del backend de reservas — paso 2.1
 
-Estado: propuesta para revisión y aprobación, sin implementación. Fecha: 25 de
-diciembre de 2026. Base analizada: `cf807c3`.
+Estado: arquitectura del paso 2.1 aprobada. Fecha del diseño: 25 de diciembre de
+2026. Base analizada: `cf807c3`. El paso 2.2 materializa el arranque técnico;
+sus versiones y comandos se recogen en la [guía del backend](backend-setup.md).
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,
@@ -9,12 +10,14 @@ la asignación de recursos, los permisos y la escritura pertenecerán al servido
 El motor TypeScript del paso 1 sirve como referencia de comportamiento y pruebas
 durante su traslado progresivo a Python.
 
-Este documento es el único entregable implementado en el paso 2.1. No instala
-dependencias, crea modelos o migraciones, conecta endpoints, modifica el frontend
-ni cambia reglas del motor. Las entidades, rutas y carpetas que se proponen a
-continuación todavía no existen como funcionalidad. Los paneles, las cuentas de
-clientes, las recompensas, las estadísticas y la ocupación física se diseñan como
-puntos de extensión, sin desarrollarlos anticipadamente.
+Este documento fue el único entregable del paso 2.1, exclusivamente documental.
+Su inventario describe esa base histórica. El paso 2.2 añade Django operativo,
+PostgreSQL, DRF, usuario personalizado mínimo, migraciones y comprobación técnica;
+no implementa todavía las entidades ni rutas de negocio propuestas a
+continuación. Los paneles, las cuentas de clientes, las recompensas, las
+estadísticas y la ocupación física se diseñan como puntos de extensión, sin
+desarrollarlos anticipadamente. El frontend y las reglas del motor del paso 1
+mantienen su comportamiento.
 
 ## 1. Base real del repositorio
 
@@ -242,9 +245,10 @@ de clientes por adelantado. Django recomienda tomar esa decisión al iniciar el
 proyecto y exige situar el modelo intercambiable en su primera migración.
 [Referencia oficial](https://docs.djangoproject.com/en/5.2/topics/auth/customizing/#using-a-custom-user-model-when-starting-a-project).
 
-Las versiones concretas de Python, Django, DRF, driver y PostgreSQL se elegirán
-en el arranque técnico, verificando soporte y compatibilidad en ese momento.
-Las versiones de documentación enlazadas no constituyen dependencias instaladas.
+El paso 2.2 fija las versiones de Python, Django, DRF, driver y PostgreSQL,
+justificadas en la [guía del backend](backend-setup.md#versiones-y-reproducibilidad).
+Las versiones de documentación enlazadas en este diseño no constituyen por sí
+solas dependencias instaladas.
 
 ## 5. Modelos conceptuales y relaciones
 
@@ -910,8 +914,9 @@ Los escenarios deben comprobar el estado final confirmado, no solo códigos HTTP
 
 ## 14. Etapas siguientes propuestas
 
-La numeración posterior a 2.1 es orientativa y se aprobará con este diseño. Cada
-etapa debe terminar con un resultado verificable antes de pasar a la siguiente.
+La secuencia del diseño aprobado se amplía con el paso 2.8 de pruebas integrales
+y auditoría final. Cada etapa debe terminar con un resultado verificable antes
+de pasar a la siguiente.
 
 | Etapa | Alcance y salida revisable |
 | --- | --- |
@@ -921,6 +926,7 @@ etapa debe terminar con un resultado verificable antes de pasar a la siguiente.
 | 2.5 — API de reservas | DRF público, configuración, disponibilidad y creación confirmada. Contratos y errores documentados. Salida: reserva persistida sin registro y conflicto concurrente resuelto correctamente. |
 | 2.6 — Integración web | Implementar adaptador en puntos existentes y conectar asistente/pie a la configuración del servidor. Salida: reserva real completa, recuperación ante conflicto y retirada de la autoridad local/mocks en producción. |
 | 2.7 — Operación del personal | Sesión y permisos, API manual/telefónica, llegadas/ausencias y edición. Panel del camarero y botón «Reservar mesa» en una entrega propia, después de validar la API. |
+| 2.8 — Pruebas integrales y auditoría final | Verificar de extremo a extremo las funcionalidades entregadas: contratos web/API, permisos, persistencia, configuración e integridad concurrente en PostgreSQL. Revisar seguridad, instrucciones de despliegue y documentación; registrar riesgos y trabajo fuera de alcance antes del cierre. No adelanta funciones aún no implementadas. |
 | Posteriores, con alcance separado | Cuentas y autoservicio, historial personal y contador de ausencias; panel del encargado y configuración; ocupación física táctil; estadísticas; puntos y recompensas. No se presuponen implementaciones simultáneas. |
 
 La autenticación mínima necesaria para personal y la reserva de `AUTH_USER_MODEL`
@@ -938,8 +944,8 @@ etapas futuras, sin bloquear la entrega documental del paso 2.1.
 
 | Decisión o riesgo | Propuesta y momento de resolver |
 | --- | --- |
-| Versiones y despliegue | Verificar compatibilidad, soporte, `btree_gist`, zona horaria y entorno PostgreSQL en 2.2. No deducir versiones instaladas de las referencias de este documento. |
-| Modelo de usuario y sesión | Resolver `AUTH_USER_MODEL` antes de primeras migraciones; sesión y permisos antes de operaciones de personal. Registro, recuperación y perfiles de clientes permanecen como producto futuro. |
+| Versiones y despliegue | Selección fijada en el paso 2.2 y documentada en la guía del backend. Mantener sus actualizaciones de seguridad y comprobar el entorno de despliegue real antes de publicarlo; no deducir versiones instaladas de las referencias de este diseño. |
+| Modelo de usuario y sesión | El paso 2.2 establece `accounts.User` antes de primeras migraciones y la base de autenticación de DRF. Los permisos operativos, registro, recuperación y perfiles de clientes permanecen como producto futuro. |
 | Primer inicio y antelación | La diferencia ya está identificada: añadir primer inicio 13:00 separado de apertura y 60 minutos online después de comprobar paridad actual. No cambiar el paso 1. |
 | Llegadas y ausencias | Aprobar margen de llegada, instante a partir del que marcar ausencia, cómputo de cupo por estado y permisos de corrección. Propuesta inicial: ausencia manual desde el inicio y cupo contado para confirmed/arrived/completed; sin penalizaciones automáticas. |
 | Edición/cancelación del cliente | Aprobar plazos y campos editables antes de autoservicio. La autorización propia no supone poder reabrir estados terminales o saltarse disponibilidad. |
@@ -953,7 +959,7 @@ etapas futuras, sin bloquear la entrega documental del paso 2.1.
 | Ocupación real | Fijar estimación, margen, consulta futura de ocupaciones abiertas, registro de sobrepasos/conflictos, cupo para llegadas sin reserva y liberación parcial antes de construirla. La observación física debe poder registrar un sobrepaso sin violar la exclusión de compromisos ni borrar la reserva siguiente. |
 | Recompensas y estadísticas | Reglas y agregados pendientes. Derivarlos de reservas/eventos cuando se aborde cada función; no añadir reglas o contadores anticipados. |
 
-El paso 2.1 queda listo para revisar el reparto de responsabilidades, los modelos
-conceptuales, la preservación de condiciones, el protocolo de concurrencia y la
-secuencia de migración. La aprobación de este documento precederá a instalar y
-desarrollar el backend; no está implícita en su redacción.
+El diseño del paso 2.1 está aprobado como referencia del desarrollo. El paso 2.2
+implementa únicamente el arranque técnico descrito; el motor Python, los modelos
+de negocio, la API de reservas y la integración web seguirán las etapas y
+criterios de revisión anteriores.

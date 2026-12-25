@@ -3,14 +3,21 @@
 Aplicación del Restaurante Alfonso, construida con React, TypeScript y Vite.
 Actualmente ofrece inicio, carta y un asistente de reservas con cálculo local de
 disponibilidad. El contacto y la confirmación son una demostración: no se guardan
-reservas ni se envían datos a un servidor.
+reservas ni se envían datos desde React al servidor. El paso 2.2 incorpora un
+backend Django con Django REST Framework y PostgreSQL, un usuario personalizado
+mínimo y un endpoint técnico de comprobación. El motor seguirá en TypeScript
+hasta su portado en el paso 2.3.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
 textos propios en español, por lo que la traducción todavía es parcial.
 
 Para empezar a mantener el proyecto, lee este recorrido y después la
-[guía del motor de reservas](docs/reservation-engine.md). El
+[guía del motor de reservas](docs/reservation-engine.md), la
+[arquitectura aprobada del backend](docs/backend-architecture.md) y la
+[guía técnica del entorno Django](docs/backend-setup.md). El
+[informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
+decisiones, pruebas ejecutadas y limitaciones de esta entrega. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
 las verificaciones y los problemas funcionales observados sin corregir.
 
@@ -19,8 +26,13 @@ las verificaciones y los problemas funcionales observados sin corregir.
 - Para las dependencias fijadas en el lock actual: Node.js 22 desde 22.13.0,
   o Node.js 24 o superior. La revisión se ha validado con Node.js 22.22.2.
 - npm.
+- Python 3.14.11 para el backend; las versiones fijadas y su justificación están en
+  la [guía del backend](docs/backend-setup.md#versiones-y-reproducibilidad).
+- PostgreSQL y Docker Compose v2 para el entorno local descrito aquí. En Windows
+  puede utilizarse Docker Desktop con integración de WSL 2. También es posible
+  configurar un servidor PostgreSQL equivalente mediante las mismas variables.
 
-## Desarrollo y validación
+## Desarrollo y validación del frontend
 
 Desde la carpeta `frontend`:
 
@@ -39,8 +51,111 @@ pruebas. `npx tsc -b` comprueba los tres contextos TypeScript y `npm run build`
 repite esa comprobación antes de empaquetar el cliente.
 
 La aplicación de producción se genera en `frontend/dist`; `npm run preview`
-permite servir esa compilación localmente. El backend aún no tiene un comando
-de arranque operativo ni dependencias declaradas.
+permite servir esa compilación localmente. El arranque del frontend permanece
+independiente del backend durante este paso.
+
+## Preparación del backend
+
+Los comandos siguientes parten de la raíz del repositorio. Usa el bloque
+correspondiente a tu sistema y ejecuta los comandos posteriores desde `backend`.
+Se utiliza el ejecutable del entorno virtual directamente; no hace falta activar
+el entorno ni cambiar la política de ejecución de PowerShell.
+
+### Linux y macOS
+
+```bash
+cd backend
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements/development.txt
+cp .env.example .env
+.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(64)); print(secrets.token_urlsafe(32))"
+```
+
+### Windows y PowerShell
+
+```powershell
+Set-Location backend
+py -3.14 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements/development.txt
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(64)); print(secrets.token_urlsafe(32))"
+```
+
+La copia de `.env.example` corresponde a una instalación nueva. Si ya tienes un
+`.env` configurado, conserva sus secretos y añade únicamente las variables que
+falten. En el repositorio inicial puede existir un `.env` vacío que debe
+completarse con el ejemplo. Comprueba con el ejecutable elegido y `--version`
+que estás utilizando Python 3.14.11.
+
+Edita `backend/.env`: asigna la primera cadena generada a `DJANGO_SECRET_KEY` y la
+segunda a `POSTGRES_PASSWORD`. El ejemplo deja ambos valores vacíos para que cada
+instalación use secretos propios. Revisa también `DJANGO_SETTINGS_MODULE`,
+`DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `POSTGRES_DB`, `POSTGRES_USER`,
+`POSTGRES_HOST` y `POSTGRES_PORT`. El ejemplo utiliza desarrollo local,
+`127.0.0.1` y el puerto `5432`; no contiene credenciales de producción.
+Los archivos `.env` y `.venv` están excluidos de Git. Las variables del proceso
+tienen prioridad sobre el archivo `.env`.
+
+### PostgreSQL, migraciones y servidor
+
+Con Docker en ejecución, desde `backend`:
+
+```bash
+docker compose config --quiet
+docker compose up -d --wait db
+```
+
+Compose publica PostgreSQL solo en `127.0.0.1` y conserva sus datos en un volumen
+local. El nombre de usuario y contraseña de inicialización se aplican al crear
+ese volumen por primera vez: editar `.env` después no cambia automáticamente
+las credenciales de una base de datos ya inicializada.
+
+En Linux o macOS:
+
+```bash
+.venv/bin/python manage.py check
+.venv/bin/python manage.py migrate
+.venv/bin/python manage.py makemigrations --check --dry-run
+.venv/bin/python manage.py test
+.venv/bin/python manage.py runserver
+```
+
+En PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py check
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py makemigrations --check --dry-run
+.\.venv\Scripts\python.exe manage.py test
+.\.venv\Scripts\python.exe manage.py runserver
+```
+
+Las primeras migraciones crean el usuario personalizado `accounts.User` y
+habilitan `btree_gist`. El usuario PostgreSQL local necesita permiso para crear
+la base de pruebas; en un servidor gestionado, un administrador debe preparar
+también la extensión y los permisos necesarios. No existe alternativa automática
+a SQLite. `manage.py test` utiliza una base PostgreSQL de pruebas separada.
+
+En otra terminal, comprueba el servidor:
+
+```bash
+curl --fail http://127.0.0.1:8000/api/health/
+```
+
+En PowerShell:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/health/
+```
+
+Con PostgreSQL accesible responde `{"status":"ok","database":"ok"}`. Si la
+comprobación de base de datos falla devuelve `503` con un mensaje genérico, sin
+credenciales ni detalles de conexión. Es un endpoint técnico público; el resto
+de la API exige autenticación por defecto y todavía no hay endpoints de reservas.
+
+Para detener PostgreSQL conservando los datos, usa `docker compose down` desde
+`backend`. La configuración de producción y las comprobaciones adicionales se
+explican en la [guía del backend](docs/backend-setup.md).
 
 ## Arranque y arquitectura del cliente
 
@@ -77,7 +192,7 @@ primero `localStorage` (`alfonso-language`) y después el idioma del navegador.
 | Disponibilidad temporal | `reservation.service.ts` convierte horas a instantes, detecta solapamientos, limita llegadas y sillas, y llama al motor físico. |
 | Estado del formulario | `Reservas.tsx` coordina consultas y eventos; `reservationWizard.ts` concentra el borrador, los pasos, errores y fases visuales. |
 | Servicios futuros | `api.ts` y los servicios de carta, reseñas y camareros son marcadores. Sus tipos, mocks y hooks asociados tampoco implementan acceso a datos. |
-| Servidor | `backend` reserva paquetes para Django; no implementa persistencia, autenticación, modelos, vistas o endpoints. |
+| Servidor | Django operativo con PostgreSQL, DRF restringido por defecto, usuario personalizado mínimo, migraciones y `/api/health/`. Las reservas aún no se persisten. |
 
 El formulario avanza por comensales, fecha, hora, mesa y contacto. Al aceptar una
 selección, el servicio reconcilia el borrador: descarta hora o mesa cuando ya no
@@ -110,15 +225,21 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
 - `frontend/src/styles`: estilos globales, tipografía, variables y utilidades.
 - `frontend/src/assets`: imágenes, ilustraciones y otros recursos visuales.
 - `frontend/tests`: suite nativa de Node y escenarios JSON de asignación.
-- `docs`: funcionamiento del motor e informe de revisión documental.
-- `backend`: estructura inicial para Django organizada en `config`, `core` y
-  `apps`. Sus módulos Python contienen sólo documentación; aún no implementan
-  ajustes, rutas, permisos, utilidades, validadores, modelos ni endpoints.
+- `docs`: motor, arquitectura aprobada, preparación del backend e informe
+  histórico de revisión documental.
+- `backend/config`: ajustes comunes, desarrollo y producción, rutas y entradas
+  ASGI/WSGI.
+- `backend/core`: comprobación técnica, extensión PostgreSQL y pruebas de
+  infraestructura; los módulos de utilidades y permisos de negocio siguen
+  reservados para etapas futuras.
+- `backend/apps/accounts`: usuario mínimo basado en `AbstractUser` y su
+  migración inicial.
+- `backend/requirements`: dependencias fijadas por entorno.
+- `.github/workflows`: comprobaciones del frontend y del backend con PostgreSQL.
 
-Los subpaquetes de `backend/apps` reservan cuentas, carta, QR, reservas, reseñas,
-personal y mesas. `backend/core` reserva permisos, utilidades y validadores;
-`config` separa ajustes por entorno, rutas y entradas ASGI/WSGI. Esa estructura
-no implica que Django pueda arrancar todavía.
+Los subpaquetes de carta, QR, reservas, reseñas, personal y mesas mantienen su
+estructura existente sin modelos ni endpoints operativos. El paso 2.2 no añade
+roles de negocio, registro de clientes, paneles o conexión con React.
 
 ## Configuración y contratos
 
@@ -135,9 +256,9 @@ no implica que Django pueda arrancar todavía.
   escenarios JSON de reservas se describen y verifican desde
   `frontend/tests/reservation.service.test.ts`, porque JSON estricto no admite
   comentarios.
-- `backend/requirements/` reserva archivos por entorno para dependencias, pero
-  actualmente solo contiene comentarios y no declara paquetes. Los módulos de
-  settings también son marcadores.
+- `backend/requirements/base.txt` fija las dependencias comunes; desarrollo y
+  producción incluyen esa base. Los ajustes leen variables de entorno y
+  mantienen `Atlantic/Canary` con fechas conscientes de zona horaria.
 
 Los manifiestos JSON estrictos, las dependencias, los recursos visuales y los
 artefactos compilados no llevan comentarios inline: su propósito se documenta
@@ -154,4 +275,13 @@ subconjuntos físicos posibles ni renderiza el navegador.
 
 La futura integración con Django deberá volver a validar entradas y confirmar
 disponibilidad y escritura de forma atómica. Los contratos actuales y los
-escenarios de prueba sirven para preparar ese trabajo; esta fase no lo implementa.
+escenarios de prueba sirven para preparar ese trabajo; el arranque técnico del
+paso 2.2 no lo implementa. Las pruebas nuevas de Django comprueban arranque,
+PostgreSQL real, migraciones, usuario activo y salud del servidor. GitHub Actions
+ejecuta esas comprobaciones con su propio servicio PostgreSQL y conserva lint,
+pruebas y compilación del frontend.
+
+La planificación de la [arquitectura](docs/backend-architecture.md#14-etapas-siguientes-propuestas)
+incluye el paso **2.8: pruebas integrales y auditoría final**, que comprobará el
+flujo completo, permisos, persistencia, concurrencia y preparación de despliegue
+después de las entregas correspondientes.
