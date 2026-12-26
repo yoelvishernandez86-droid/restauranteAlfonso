@@ -5,8 +5,9 @@ Actualmente ofrece inicio, carta y un asistente de reservas con cálculo local d
 disponibilidad. El contacto y la confirmación son una demostración: no se guardan
 reservas ni se envían datos desde React al servidor. El paso 2.2 incorpora un
 backend Django con Django REST Framework y PostgreSQL, un usuario personalizado
-mínimo y un endpoint técnico de comprobación. El motor seguirá en TypeScript
-hasta su portado en el paso 2.3.
+mínimo y un endpoint técnico de comprobación. El paso 2.3 incorpora el motor
+Python puro de reservas, con equivalencia comprobada frente al motor TypeScript.
+React conserva su motor local hasta la etapa de integración.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
@@ -16,8 +17,11 @@ Para empezar a mantener el proyecto, lee este recorrido y después la
 [guía del motor de reservas](docs/reservation-engine.md), la
 [arquitectura aprobada del backend](docs/backend-architecture.md) y la
 [guía técnica del entorno Django](docs/backend-setup.md). El
+[motor Python](docs/reservation-engine-python.md) documenta los contratos del
+dominio y las diferencias aprobadas; el [informe del paso 2.3](docs/backend-step-2.3-report.md)
+recoge su validación. El
 [informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
-decisiones, pruebas ejecutadas y limitaciones de esta entrega. El
+decisiones, pruebas ejecutadas y limitaciones del arranque técnico. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
 las verificaciones y los problemas funcionales observados sin corregir.
 
@@ -192,6 +196,7 @@ primero `localStorage` (`alfonso-language`) y después el idioma del navegador.
 | Disponibilidad temporal | `reservation.service.ts` convierte horas a instantes, detecta solapamientos, limita llegadas y sillas, y llama al motor físico. |
 | Estado del formulario | `Reservas.tsx` coordina consultas y eventos; `reservationWizard.ts` concentra el borrador, los pasos, errores y fases visuales. |
 | Servicios futuros | `api.ts` y los servicios de carta, reseñas y camareros son marcadores. Sus tipos, mocks y hooks asociados tampoco implementan acceso a datos. |
+| Dominio Python | `backend/apps/reservations/domain` implementa configuración, asignación, fechas y disponibilidad con entradas explícitas e inmutables, sin ORM ni HTTP. |
 | Servidor | Django operativo con PostgreSQL, DRF restringido por defecto, usuario personalizado mínimo, migraciones y `/api/health/`. Las reservas aún no se persisten. |
 
 El formulario avanza por comensales, fecha, hora, mesa y contacto. Al aceptar una
@@ -234,12 +239,15 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
   reservados para etapas futuras.
 - `backend/apps/accounts`: usuario mínimo basado en `AbstractUser` y su
   migración inicial.
+- `backend/apps/reservations/domain`: motor Python físico y temporal puro.
+- `backend/apps/reservations/tests`: reglas, garantías temporales y equivalencia
+  con el motor TypeScript conservado.
 - `backend/requirements`: dependencias fijadas por entorno.
 - `.github/workflows`: comprobaciones del frontend y del backend con PostgreSQL.
 
 Los subpaquetes de carta, QR, reservas, reseñas, personal y mesas mantienen su
-estructura existente sin modelos ni endpoints operativos. El paso 2.2 no añade
-roles de negocio, registro de clientes, paneles o conexión con React.
+estructura sin modelos ni endpoints de negocio. El dominio Python de reservas
+no añade persistencia, roles de negocio, registro, paneles o conexión con React.
 
 ## Configuración y contratos
 
@@ -275,11 +283,25 @@ subconjuntos físicos posibles ni renderiza el navegador.
 
 La futura integración con Django deberá volver a validar entradas y confirmar
 disponibilidad y escritura de forma atómica. Los contratos actuales y los
-escenarios de prueba sirven para preparar ese trabajo; el arranque técnico del
-paso 2.2 no lo implementa. Las pruebas nuevas de Django comprueban arranque,
+escenarios de prueba sirven para preparar ese trabajo. El paso 2.3 comprueba
+asignaciones, rechazos, disponibilidad y fechas contra TypeScript con la
+configuración original; prueba por separado las políticas nuevas aprobadas.
+Las pruebas de Django comprueban arranque,
 PostgreSQL real, migraciones, usuario activo y salud del servidor. GitHub Actions
 ejecuta esas comprobaciones con su propio servicio PostgreSQL y conserva lint,
-pruebas y compilación del frontend.
+pruebas y compilación del frontend. También ejecuta el dominio Python aislado en
+Linux y Windows, con datos IANA fijados y Node para la comparación diferencial.
+
+Desde `backend`, las pruebas puras se ejecutan sin configuración de Django ni
+base de datos:
+
+```bash
+python -m unittest discover -s apps/reservations/tests -t . -v
+```
+
+Usa Python del entorno virtual preparado anteriormente. La equivalencia necesita
+también el Node indicado en requisitos; el puente ejecuta el código TypeScript
+original sin instalar dependencias del frontend.
 
 La planificación de la [arquitectura](docs/backend-architecture.md#14-etapas-siguientes-propuestas)
 incluye el paso **2.8: pruebas integrales y auditoría final**, que comprobará el

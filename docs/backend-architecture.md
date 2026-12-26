@@ -3,6 +3,10 @@
 Estado: arquitectura del paso 2.1 aprobada. Fecha del diseño: 25 de diciembre de
 2026. Base analizada: `cf807c3`. El paso 2.2 materializa el arranque técnico;
 sus versiones y comandos se recogen en la [guía del backend](backend-setup.md).
+El paso 2.3 materializa el motor puro y las diferencias aquí aprobadas; sus
+contratos y validación se documentan en la [guía Python](reservation-engine-python.md)
+y el [informe del paso 2.3](backend-step-2.3-report.md). El inventario y los
+modelos propuestos de este diseño conservan su contexto histórico.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,

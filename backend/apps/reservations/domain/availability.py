@@ -1,0 +1,241 @@
+"""Disponibilidad pura: una configuración, ocupaciones y referencia explícitas.
+
+No consulta relojes, mocks, usuarios ni almacenamiento. Las reservas existentes
+son compromisos absolutos y nunca se recalculan con la duración activa.
+"""
+
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Sequence
+
+from .assignment import get_table_assignment_result as assign_tables
+from .configuration import (
+    ReservationConfiguration, RestaurantConfiguration, assert_valid_configuration,
+    get_physical_table_capacity,
+)
+from .dates import (
+    format_time, get_effective_latest_start, get_local_date_key, get_local_minute_of_day,
+    is_integer, is_valid_guest_count, is_valid_reservation_date_key,
+    is_valid_reservation_time_value, local_datetime_to_instant, parse_reservation_time,
+    to_epoch_microseconds,
+)
+from .types import (
+    ONLINE_POLICY, AssignmentReason, ExistingReservation, ReservationAvailability,
+    ReservationPolicy, TableAssignment, TableAssignmentResult, TableAvailability,
+    TablePreference, TimeSlotAvailability,
+)
+
+
+@dataclass(frozen=True)
+class _Interval:
+    start: int
+    end: int
+    guest_count: int
+    table_ids: tuple[int, ...]
+    arrival_date: str | None
+    arrival_minute: int | None
+
+
+@dataclass(frozen=True)
+class _Context:
+    configuration: RestaurantConfiguration
+    intervals: tuple[_Interval, ...]
+    reference: datetime
+    policy: ReservationPolicy
+
+
+def _create_context(configuration, reservations, reference, policy) -> _Context:
+    assert_valid_configuration(configuration)
+    to_epoch_microseconds(reference)
+    if not isinstance(policy, ReservationPolicy):
+        raise ValueError("La política efectiva debe proporcionarla el servidor.")
+    intervals = []
+    for booking in tuple(reservations):
+        if not isinstance(booking, ExistingReservation):
+            raise ValueError("Se requieren ocupaciones con intervalos absolutos individuales.")
+        try:
+            arrival_date = get_local_date_key(booking.start_at, configuration.reservation.time_zone)
+            arrival_minute = get_local_minute_of_day(booking.start_at, configuration.reservation.time_zone)
+        except (OverflowError, ValueError):
+            # Una llegada fuera del calendario admitido puede ocupar parte de
+            # su frontera; sigue contando sillas y mesas aunque no su franja.
+            arrival_date, arrival_minute = None, None
+        intervals.append(_Interval(
+            to_epoch_microseconds(booking.start_at), to_epoch_microseconds(booking.end_at),
+            booking.guest_count, booking.table_ids, arrival_date, arrival_minute,
+        ))
+    return _Context(configuration, tuple(intervals), reference, policy)
+
+
+def overlaps(first_start: int, first_end: int, second_start: int, second_end: int) -> bool:
+    """Intervalos absolutos semiabiertos; extremos en una misma unidad temporal."""
+    return first_start < second_end and second_start < first_end
+
+
+def get_arrival_slot_bounds(arrival_minute: int, configuration: ReservationConfiguration) -> tuple[int, int]:
+    opening = parse_reservation_time(configuration.opening_time)
+    slot_minutes = int(configuration.slot_minutes)
+    start = opening + ((arrival_minute - opening) // slot_minutes) * slot_minutes
+    return start, start + slot_minutes
+
+
+def _input_reason(date, time, guest_count, context: _Context) -> AssignmentReason | None:
+    r = context.configuration.reservation
+    if not is_valid_guest_count(guest_count, r):
+        return "INVALID_GUEST_COUNT"
+    if not is_valid_reservation_date_key(date):
+        return "INVALID_DATE"
+    if not is_valid_reservation_time_value(time, r):
+        return "INVALID_TIME"
+    return None
+
+
+def _candidate(date, time, guest_count, context: _Context) -> tuple[AssignmentReason | None, tuple[int, ...]]:
+    reason = _input_reason(date, time, guest_count, context)
+    if reason:
+        return reason, ()
+    configuration, reference = context.configuration, context.reference
+    r = configuration.reservation
+    today = get_local_date_key(reference, r.time_zone)
+    minute = parse_reservation_time(time)
+    if date < today or (date == today and minute <= get_local_minute_of_day(reference, r.time_zone)):
+        return "INVALID_TIME", ()
+    instant = local_datetime_to_instant(date, time, r.time_zone)
+    if instant is None:
+        return "INVALID_TIME", ()
+    start = to_epoch_microseconds(instant)
+    advance = 0 if context.policy.bypass_minimum_advance else int(r.minimum_advance_minutes)
+    if start - to_epoch_microseconds(reference) < advance * 60_000_000:
+        return "INVALID_TIME", ()
+    end = start + int(r.duration_minutes) * 60_000_000
+    slot_start, slot_end = get_arrival_slot_bounds(minute, r)
+    arrivals = sum(
+        interval.arrival_date == date and interval.arrival_minute is not None
+        and slot_start <= interval.arrival_minute < slot_end
+        for interval in context.intervals
+    )
+    if arrivals >= r.max_reservations_per_slot:
+        return "SLOT_FULL", ()
+    # Eventos recortados a la ventana; entradas y salidas simultáneas se
+    # compensan antes de comprobar el pico global compartido entre zonas.
+    events: dict[int, int] = {}
+    busy_ids: set[int] = set()
+    for interval in context.intervals:
+        if not overlaps(start, end, interval.start, interval.end):
+            continue
+        left, right = max(start, interval.start), min(end, interval.end)
+        events[left] = events.get(left, 0) + interval.guest_count
+        events[right] = events.get(right, 0) - interval.guest_count
+        busy_ids.update(interval.table_ids)
+    occupied = 0
+    if guest_count > r.total_chairs:
+        return "INSUFFICIENT_CHAIRS", ()
+    for timestamp in sorted(events):
+        occupied += events[timestamp]
+        if timestamp < end and occupied + guest_count > r.total_chairs:
+            return "INSUFFICIENT_CHAIRS", ()
+    return None, tuple(table.id for table in configuration.tables if table.id not in busy_ids)
+
+
+def _result(date, time, guest_count, preference, context) -> TableAssignmentResult:
+    reason, free_ids = _candidate(date, time, guest_count, context)
+    if reason:
+        return TableAssignmentResult(reason=reason)
+    return assign_tables(
+        configuration=context.configuration, free_table_ids=free_ids,
+        guest_count=guest_count, preference=preference,
+    )
+
+
+def get_assignment_result(
+    date: str, time: str, guest_count: int, preference: TablePreference, *,
+    configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
+    reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+) -> TableAssignmentResult:
+    """Precedencia: grupo → fecha → hora → cupo → sillas → motor físico."""
+    context = _create_context(configuration, reservations, reference, policy)
+    return _result(date, time, guest_count, preference, context)
+
+
+def get_table_assignment(
+    date: str, time: str, guest_count: int, preference: TablePreference, *,
+    configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
+    reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+) -> TableAssignment | None:
+    return get_assignment_result(
+        date, time, guest_count, preference, configuration=configuration,
+        reservations=reservations, reference=reference, policy=policy,
+    ).assignment
+
+
+def _tables(guest_count, free_ids, context) -> tuple[TableAvailability, ...]:
+    return tuple(TableAvailability(
+        id=t.id, number=t.number, zone=t.zone, x=t.x, y=t.y, normal_chair_count=t.normal_chair_count,
+        available=assign_tables(
+            configuration=context.configuration, free_table_ids=free_ids,
+            guest_count=guest_count, preference=TablePreference("specific", t.id),
+        ).assignment is not None,
+    ) for t in context.configuration.tables)
+
+
+def get_available_tables(
+    date: str, time: str, guest_count: int, *,
+    configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
+    reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+) -> tuple[TableAvailability, ...]:
+    context = _create_context(configuration, reservations, reference, policy)
+    if _input_reason(date, time, guest_count, context):
+        return ()
+    _, free_ids = _candidate(date, time, guest_count, context)
+    return _tables(guest_count, free_ids, context)
+
+
+def get_time_slots(
+    date: str, guest_count: int, *, configuration: RestaurantConfiguration,
+    reservations: Sequence[ExistingReservation], reference: datetime,
+    policy: ReservationPolicy = ONLINE_POLICY,
+) -> tuple[TimeSlotAvailability, ...]:
+    context = _create_context(configuration, reservations, reference, policy)
+    r = configuration.reservation
+    if not is_valid_reservation_date_key(date) or not is_valid_guest_count(guest_count, r):
+        return ()
+    opening = parse_reservation_time(r.opening_time)
+    first = parse_reservation_time(r.first_reservation_time)
+    latest = get_effective_latest_start(r)
+    if latest is None:
+        return ()
+    # Ancla en apertura aunque el umbral del primer inicio sea independiente.
+    slot_minutes = int(r.slot_minutes)
+    first_slot = opening + ((max(opening, first) - opening + slot_minutes - 1) // slot_minutes) * slot_minutes
+    return tuple(TimeSlotAvailability(
+        time=format_time(minute),
+        status="available" if _result(date, format_time(minute), guest_count, TablePreference(), context).assignment else "unavailable",
+    ) for minute in range(first_slot, latest + 1, slot_minutes))
+
+
+def get_reservation_availability(
+    date: str, time: str, guest_count: int, preference: TablePreference, *,
+    configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
+    reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+) -> ReservationAvailability:
+    context = _create_context(configuration, reservations, reference, policy)
+    reason, free_ids = _candidate(date, time, guest_count, context)
+    if reason:
+        tables = tuple(TableAvailability(
+            id=t.id, number=t.number, zone=t.zone, x=t.x, y=t.y,
+            normal_chair_count=t.normal_chair_count, available=False,
+        ) for t in configuration.tables)
+        return ReservationAvailability(tables, reason, None, None)
+    requested = assign_tables(configuration=configuration, free_table_ids=free_ids, guest_count=guest_count, preference=preference)
+    automatic = assign_tables(configuration=configuration, free_table_ids=free_ids, guest_count=guest_count, preference=TablePreference())
+    return ReservationAvailability(_tables(guest_count, free_ids, context), requested.reason, automatic.assignment, requested.assignment)
+
+
+def get_table_capacity(table_count: int, configuration: RestaurantConfiguration) -> int:
+    largest_zone = max(sum(t.zone == zone for t in configuration.tables) for zone in ("terraza", "interior"))
+    if not is_integer(table_count) or not 1 <= table_count <= largest_zone:
+        raise ValueError("El número de mesas está fuera del rango disponible.")
+    return get_physical_table_capacity(table_count, configuration.assignment)
+
+
+get_available_time_slots = get_time_slots

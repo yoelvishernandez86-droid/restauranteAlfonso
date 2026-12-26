@@ -1,9 +1,10 @@
-# Backend Django: entorno y decisiones del paso 2.2
+# Backend Django: entorno y decisiones técnicas
 
 El backend utiliza la estructura existente `backend/config`, `backend/core` y
 `backend/apps`. Incorpora Django, Django REST Framework (DRF), PostgreSQL,
-usuario intercambiable mínimo y comprobación técnica. El motor de reservas sigue
-en TypeScript y React todavía no realiza llamadas al servidor. La
+usuario intercambiable mínimo y comprobación técnica. El paso 2.3 añade un
+[motor Python puro](reservation-engine-python.md); React conserva el motor
+TypeScript y todavía no realiza llamadas al servidor. La
 [arquitectura aprobada](backend-architecture.md) define las etapas posteriores;
 el [README](../README.md#preparación-del-backend) contiene el recorrido de arranque
 para Linux, macOS y Windows con PowerShell.
@@ -173,6 +174,21 @@ La existencia del workflow no equivale a una ejecución aprobada en GitHub. La
 validación local y cualquier limitación del entorno deben constar en el informe
 de entrega del paso 2.2, por separado de las verificaciones históricas del paso 1.
 
+Desde el paso 2.3, el runner Django descubre también las pruebas puras del dominio.
+Estas pueden ejecutarse por separado sin variables de Django ni PostgreSQL:
+
+```bash
+python -m unittest discover -s apps/reservations/tests -t . -v
+```
+
+Necesitan Python y los requisitos fijados, además de Node.js 22.22.2 para la
+comparación con TypeScript. El puente usa el runtime nativo de Node; no importa
+React ni requiere instalar `node_modules`. El job adicional `reservation-domain`
+ejecuta estas pruebas en Linux y Windows. El dominio lee los recursos IANA del
+paquete `tzdata==2026.6` directamente, evitando depender de `/usr/share/zoneinfo`
+o de la base del sistema operativo. CI fija además `PYTHONTZPATH` vacío para
+las utilidades de `zoneinfo` utilizadas fuera de ese cargador.
+
 ## Producción
 
 Instala `requirements/production.txt` en un entorno virtual y proporciona las
@@ -233,8 +249,9 @@ elegido y fijado en su etapa correspondiente; Waitress utiliza WSGI.
 
 ## Continuación del proyecto
 
-El paso 2.3 portará el motor puro y sus contratos a Python. Las entidades de
-reservas, mesas u ocupaciones, la API de reservas y la conexión React/Django se
-realizarán en sus etapas aprobadas. El paso 2.8 añadirá pruebas integrales y
+El paso 2.3 implementa el motor puro y sus contratos en Python, sin cambiar el
+motor TypeScript. Las entidades de reservas, mesas u ocupaciones, la API de
+reservas y la conexión React/Django se realizarán en sus etapas aprobadas.
+El paso 2.8 añadirá pruebas integrales y
 auditoría final sobre las funciones entregadas; no es motivo para incorporar
 esos módulos anticipadamente en el arranque técnico.
