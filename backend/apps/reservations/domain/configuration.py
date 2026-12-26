@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 from zoneinfo import ZoneInfoNotFoundError
 
-from .dates import get_effective_latest_start, get_time_zone, is_integer, parse_reservation_time
+from .dates import get_configured_latest_start, get_time_zone, is_integer, parse_reservation_time
 from .types import RestaurantTable
 
 
@@ -128,6 +128,8 @@ def validate_restaurant_configuration(configuration: RestaurantConfiguration) ->
     errors: list[str] = []
     if len({t.id for t in tables}) != len(tables):
         errors.append("uniqueTableIds")
+    if len({t.number for t in tables}) != len(tables):
+        errors.append("uniqueTableNumbers")
     for t in tables:
         if not is_integer(t.normal_chair_count) or t.normal_chair_count < 1:
             errors.append(f"table{t.id}ChairCount")
@@ -192,10 +194,10 @@ def validate_restaurant_configuration(configuration: RestaurantConfiguration) ->
         errors.append("latestStartClosing")
     if latest is not None and opening is not None and latest < opening:
         errors.append("latestStartOpening")
-    if opening is not None and closing is not None and is_integer(r.duration_minutes) and r.duration_minutes > closing - opening:
-        errors.append("durationOutsideOpeningHours")
-    effective = get_effective_latest_start(r)
-    if first is None or opening is None or effective is None or not opening <= first <= effective:
+    # La factibilidad de la duración depende de la fecha y de los instantes
+    # reales de inicio/cierre; la diferencia civil no sirve durante cambios DST.
+    configured_latest = get_configured_latest_start(r)
+    if first is None or opening is None or configured_latest is None or not opening <= first <= configured_latest:
         errors.append("firstReservationTime")
     capacity_valid = not (
         any(not is_integer(v) or v <= 0 for v in (a.seats_per_table, a.single_table_capacity))

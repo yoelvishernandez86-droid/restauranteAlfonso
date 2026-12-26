@@ -667,3 +667,97 @@ class DateTypeScriptParityTests(unittest.TestCase):
             epoch_ms("2026-11-01T05:30:00+00:00"),
             epoch_ms("2027-01-01T16:00:00+00:00"),
         ])
+
+
+class AbsoluteClosingTypeScriptDifferencesTests(unittest.TestCase):
+    """Explicit approved corrections to the historical TS wall-clock cutoff.
+
+    These fixtures preserve both results. They do not loosen or skip the
+    migration equivalence tests above, nor modify the TypeScript reference.
+    """
+
+    def test_corrected_closing_results_are_explicit_differences(self):
+        from apps.reservations.tests.test_closing_time import night_configuration
+
+        spring = night_configuration()
+        fall = night_configuration(close="02:00", latest="01:45")
+        non_unique = night_configuration(close="01:30", latest="01:15", duration=30)
+        first_late = replace(fall, reservation=replace(
+            fall.reservation, first_reservation_time="00:45",
+        ))
+        longer = night_configuration(close="02:00", latest="01:45", duration=120)
+        longer = replace(longer, reservation=replace(
+            longer.reservation, opening_time="00:30", first_reservation_time="00:30",
+        ))
+        configurations = [spring, fall, non_unique, first_late, longer]
+        definitions = (
+            (0, "2027-03-28", "00:30", True, True),
+            (0, "2027-03-28", "00:45", True, False),
+            (1, "2027-10-31", "00:45", False, True),
+            (1, "2027-10-31", "01:00", False, False),
+            (2, "2027-03-28", "00:00", True, False),
+            (2, "2027-10-31", "00:00", True, False),
+            (3, "2027-10-31", "00:45", False, True),
+            (4, "2027-10-31", "00:30", False, True),
+            (4, "2027-10-30", "00:30", False, False),
+        )
+        cases = [{
+            "operation": "availability", "configurationIndex": configuration_index,
+            "date": date, "time": time, "guestCount": 2,
+            "preference": {"kind": "automatic"}, "reservations": [],
+            "reference": (datetime.fromisoformat(f"{date}T08:00:00+00:00")
+                          - timedelta(days=1)).isoformat(),
+        } for configuration_index, date, time, _, _ in definitions]
+        original = oracle({
+            "cases": cases,
+            "configurations": [configuration_wire(c) for c in configurations],
+        })
+        accepted = {"assignment": {
+            "zone": "terraza", "tableIds": [1], "guestCount": 2,
+            "requiredTables": 1, "headSeatsUsed": 0,
+            "isExceptional": False, "assignmentMode": "automatic",
+        }, "reason": None}
+        rejected = {"assignment": None, "reason": "INVALID_TIME"}
+        for index, (case, definition) in enumerate(zip(cases, definitions)):
+            _, _, _, ts_accepts, python_accepts = definition
+            with self.subTest(case=case):
+                self.assertEqual(original[index], accepted if ts_accepts else rejected)
+                self.assertEqual(wire(temporal(case, configurations[case["configurationIndex"]])),
+                                 accepted if python_accepts else rejected)
+        self.assertEqual(sum(ts != py for _, _, _, ts, py in definitions), 6)
+
+    def test_corrected_closing_slot_offers_preserve_the_old_reference(self):
+        from apps.reservations.tests.test_closing_time import night_configuration
+
+        configurations = [
+            night_configuration(),
+            night_configuration(close="02:00", latest="01:45"),
+            night_configuration(close="01:30", latest="01:15", duration=30),
+        ]
+        cases = [{
+            "operation": "slots", "configurationIndex": index,
+            "date": date, "guestCount": 2, "reservations": [],
+            "reference": (datetime.fromisoformat(f"{date}T08:00:00+00:00")
+                          - timedelta(days=1)).isoformat(),
+        } for index, date in (
+            (0, "2027-03-28"), (1, "2027-10-31"),
+            (2, "2027-03-28"), (2, "2027-10-31"),
+        )]
+        original = oracle({
+            "cases": cases,
+            "configurations": [configuration_wire(c) for c in configurations],
+        })
+        first_three = [{"time": time, "status": "available"}
+                       for time in ("00:00", "00:15", "00:30")]
+        first_four = first_three + [{"time": "00:45", "status": "available"}]
+        self.assertEqual(original, [
+            first_four + [{"time": time, "status": "unavailable"}
+                          for time in ("01:00", "01:15", "01:30")],
+            first_three,
+            first_four + [{"time": "01:00", "status": "unavailable"}],
+            first_four + [{"time": "01:00", "status": "unavailable"}],
+        ])
+        self.assertEqual([
+            wire(temporal(case, configurations[case["configurationIndex"]]))
+            for case in cases
+        ], [first_three, first_four, [], []])

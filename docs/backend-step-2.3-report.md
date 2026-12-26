@@ -101,9 +101,49 @@ versiones distintas de toda la base IANA.
 
 También se hacen efectivas las restricciones del esquema tipado aprobado:
 instantáneas inmutables, parejas de exactamente dos IDs no repetidos, números
-visibles positivos, banderas booleanas y orígenes de preferencias existentes.
+visibles positivos y únicos, banderas booleanas y orígenes de preferencias existentes.
 Son comprobaciones estructurales; no incorporan nuevas prioridades de negocio.
 Las diferencias están identificadas en una tabla específica de la guía Python.
+
+## Correcciones de la auditoría del paso 2.3
+
+La revisión posterior detectó que restar una duración absoluta a la hora civil
+de cierre no determina correctamente el último inicio en los días de cambio de
+horario. Se corrige el cálculo por fecha: cada candidato se convierte a su único
+instante, su final se calcula sumando la duración absoluta completa y se compara
+con el instante de cierre de ese mismo día. El límite de cuadrícula y el último
+inicio configurado se conservan; no se cambia la duración ni se escoge una
+ocurrencia ambigua para hacer encajar el intervalo.
+
+Cuando el cierre local de una fecha es ambiguo o inexistente, la política
+adoptada es que ese día no se puede reservar: las solicitudes devuelven
+`INVALID_TIME` y la consulta de franjas queda vacía. Esta condición afecta
+también al personal autorizado; la excepción de antelación no modifica el
+horario, los cambios estacionales ni la duración. Las reservas existentes
+conservan sus intervalos absolutos individuales y no se recalculan.
+
+`get_effective_latest_start(configuration, date)` e
+`is_valid_reservation_time_value(value, configuration, date)` requieren ahora
+la fecha para ofrecer una respuesta definitiva.
+`get_configured_latest_start(configuration)` calcula solo el límite configurado
+de cuadrícula, y `get_reservation_interval(date, time, configuration)` produce
+el intervalo absoluto válido o `None`. La validación estructural deja de
+rechazar configuraciones basándose en `duración > cierre civil − apertura` o
+en `primer inicio > cierre civil − duración`: una misma configuración puede
+ser viable en un día largo de otoño y no tener inicios disponibles en otro día.
+Se mantienen duración positiva, horarios coherentes y el límite de primer
+inicio respecto al último inicio configurado de la cuadrícula.
+
+Estas correcciones producen diferencias temporales explícitas respecto al motor
+TypeScript en configuraciones de prueba que atraviesan cambios estacionales.
+Se comprueban como regresiones propias y se mantienen las comparaciones de
+equivalencia donde los resultados deben coincidir. La configuración habitual
+de Alfonso y las prioridades de asignación conservan sus resultados.
+
+La auditoría también exige unicidad de la numeración visible de las mesas,
+además de los IDs físicos: duplicar `number` con IDs distintos añade el
+diagnóstico `uniqueTableNumbers` y se rechaza al construir o utilizar esa
+configuración. No se renumera el inventario ni se altera la asignación.
 
 ## Validación ejecutada
 

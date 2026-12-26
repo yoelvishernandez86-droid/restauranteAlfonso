@@ -41,11 +41,13 @@ y valida el resultado. `validate_restaurant_configuration(...)` devuelve
 diagnósticos y `assert_valid_configuration(...)` los convierte en `ValueError`.
 
 El esquema también comprueba que las parejas tengan exactamente dos IDs sin
-duplicados, los números visibles sean positivos, las banderas sean booleanos y
+duplicados, los números visibles sean positivos y únicos, las banderas sean booleanos y
 los orígenes de las preferencias de ocho personas pertenezcan a la terraza.
 Estas comprobaciones hacen efectivo el esquema tipado aprobado; no cambian
 prioridades ni permiten recursos adicionales. Los diagnósticos históricos de
 configuración conservan sus nombres cuando les corresponde la misma condición.
+Una numeración visible duplicada devuelve el diagnóstico `uniqueTableNumbers`,
+independientemente de que los IDs físicos sigan siendo distintos.
 
 `TablePreference()` solicita asignación automática.
 `TablePreference(kind="specific", table_id=1)` obliga a incluir esa mesa y su
@@ -154,13 +156,36 @@ sin espacios, segundos ni normalización silenciosa. No se ha añadido un
 horizonte máximo de reserva.
 
 La cuadrícula de inicios permanece anclada en la apertura. Se descartan los
-inicios anteriores a la primera reserva permitida. El último inicio es el mínimo
-entre el configurado y `cierre − duración`, ajustado hacia abajo a la cuadrícula.
-Un cambio de duración o de hora de apertura no desplaza incorrectamente esa
-alineación.
-La primera hora es un umbral: si no coincide con la cuadrícula, se ofrece la
-primera franja posterior. La configuración exige que ese umbral esté entre la
-apertura y el último inicio efectivo.
+inicios anteriores a la primera reserva permitida y posteriores al último inicio
+configurado. La primera hora es un umbral: si no coincide con la cuadrícula, se
+ofrece la primera franja posterior.
+
+El límite definitivo depende de la fecha. Se convierte la hora de cierre de ese
+día a su único instante y cada candidato debe cumplir
+`fin absoluto = inicio absoluto + duración` y `fin absoluto ≤ cierre absoluto`.
+El último inicio efectivo es la última franja que respeta esas condiciones.
+No se resta la duración a una hora civil para decidir el límite: un día de
+cambio de horario puede tener más o menos tiempo transcurrido entre apertura y
+cierre. La duración nunca se acorta ni alarga para hacer encajar una reserva.
+
+`get_configured_latest_start(configuration)` calcula únicamente el límite de
+cuadrícula establecido por la configuración. Los helpers definitivos
+`get_effective_latest_start(configuration, date)` e
+`is_valid_reservation_time_value(value, configuration, date)` requieren la fecha.
+`get_reservation_interval(date, time, configuration)` devuelve el par de
+microsegundos absolutos o `None` cuando la selección no cabe en ese día.
+
+La configuración valida duración positiva y que el umbral del primer inicio no
+exceda el último inicio configurado de la cuadrícula. La factibilidad respecto a
+cierre y duración se resuelve al consultar una fecha: una configuración puede no
+tener inicios posibles en un día y sí tenerlos en otro. Esa ausencia se representa
+como disponibilidad vacía, sin convertirla en un error estructural de configuración.
+
+Si el cierre de una fecha es ambiguo o inexistente, el día completo queda fuera
+de reserva: se devuelve `INVALID_TIME` para una solicitud y ninguna franja en la
+consulta del día. No se escoge una ocurrencia mediante `fold` ni se desplaza el
+cierre. El personal conserva esta restricción; su excepción sigue afectando
+únicamente a la antelación mínima.
 
 La zona IANA inicial es `Atlantic/Canary`, independiente de la zona local del
 equipo. Las horas inexistentes y ambiguas se rechazan, sin elegir silenciosamente
@@ -214,14 +239,19 @@ indisponibilidad ordinaria del restaurante.
 | Antelación online | 0 minutos | 60 minutos. |
 | Operación autorizada del personal | Sin política de actor | Puede omitir solo antelación mínima; conserva todas las demás restricciones. |
 | Intervalos existentes | El final se reconstruye usando la duración consultada | Cada compromiso trae sus extremos absolutos y conserva sus condiciones. |
+| Cierre al cambiar de horario | Límite civil `cierre − duración` | Límite calculado para cada fecha con duración y cierre absolutos; día no reservable si el cierre no tiene un instante único. |
+| Numeración visible | No valida duplicados de `number` | Numeración positiva y única, con diagnóstico `uniqueTableNumbers`. |
 | Dependencias | Puede capturar reloj y utilizar mocks si se omiten | Referencia temporal, ocupaciones y configuración explícitas; no hay reloj ni mocks implícitos. |
 | Inmutabilidad | Arrays `readonly` y fachada por referencia | Datos capturados en estructuras inmutables en tiempo de ejecución. |
 | Zona horaria | Base IANA del runtime `Intl` | Paquete `tzdata` fijado y cargado directamente para reproducibilidad. |
 | Interfaz | Borrador, contacto y confirmación de demostración | Solo cálculo de dominio; no genera códigos `ALF-SIM`, envíos, contactos o persistencia. |
 
 Las primeras cuatro diferencias responden a decisiones expresas de la
-arquitectura. Las restantes delimitan el motor puro y refuerzan su contrato sin
-cambiar las reglas de asignación. La configuración de paridad conserva 12:00 y
+arquitectura. El cierre absoluto y la unicidad visible corrigen las omisiones
+detectadas en la auditoría del paso 2.3: hacen efectivas las restricciones de
+duración/cierre e identidad del inventario sin introducir prioridades nuevas.
+Las restantes delimitan el motor puro y refuerzan su contrato sin cambiar las
+reglas de asignación. La configuración de paridad conserva 12:00 y
 cero minutos para demostrar primero la equivalencia del comportamiento anterior.
 Las pruebas nuevas activan después los valores aprobados. No se ha modificado el
 motor TypeScript, la configuración que utiliza React ni sus pruebas.

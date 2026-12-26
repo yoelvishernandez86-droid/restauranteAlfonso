@@ -19,9 +19,35 @@ class ConfigurationTests(unittest.TestCase):
         for configuration in (DEFAULT, LEGACY):
             self.assertEqual(validate_restaurant_configuration(configuration), ())
         self.assertEqual(len(DEFAULT.tables), 20)
+        self.assertEqual([t.number for t in DEFAULT.tables], list(range(1, 21)))
         self.assertEqual(sum(t.normal_chair_count for t in DEFAULT.tables), 42)
         self.assertEqual([t.id for t in DEFAULT.tables if t.zone == "terraza"], list(range(1, 11)))
         self.assertEqual([t.normal_chair_count for t in DEFAULT.tables if t.id in (9, 10)], [3, 3])
+
+    def test_visible_table_numbers_are_unique_across_the_entire_restaurant(self):
+        # Distinct physical IDs cannot share a displayed number, including when
+        # their tables belong to different zones of the same restaurant.
+        for origin_id, duplicate_id in ((1, 2), (11, 12), (1, 11)):
+            with self.subTest(origin_id=origin_id, duplicate_id=duplicate_id):
+                original_number = next(t.number for t in DEFAULT.tables if t.id == origin_id)
+                tables = tuple(replace(t, number=original_number) if t.id == duplicate_id else t
+                               for t in DEFAULT.tables)
+                configuration = replace(DEFAULT, tables=tables)
+                self.assertEqual(validate_restaurant_configuration(configuration), ("uniqueTableNumbers",))
+                with self.assertRaisesRegex(ValueError, "uniqueTableNumbers"):
+                    create_restaurant_configuration(tables=tables)
+        self.assertEqual(validate_restaurant_configuration(create_restaurant_configuration()), ())
+        self.assertEqual([t.number for t in DEFAULT.tables], list(range(1, 21)))
+
+    def test_visible_number_and_physical_id_unicity_have_distinct_diagnostics(self):
+        tables = tuple(replace(t, id=1) if t.id == 2 else t for t in DEFAULT.tables)
+        errors = validate_restaurant_configuration(replace(DEFAULT, tables=tables))
+        self.assertIn("uniqueTableIds", errors)
+        self.assertNotIn("uniqueTableNumbers", errors)
+        duplicated = tuple(replace(t, id=1, number=1) if t.id == 2 else t for t in DEFAULT.tables)
+        errors = validate_restaurant_configuration(replace(DEFAULT, tables=duplicated))
+        self.assertIn("uniqueTableIds", errors)
+        self.assertIn("uniqueTableNumbers", errors)
 
     def test_factory_detaches_all_mutable_input_collections(self):
         priorities = list(range(10, 0, -1))

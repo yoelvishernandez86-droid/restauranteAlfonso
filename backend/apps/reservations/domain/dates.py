@@ -194,29 +194,69 @@ def is_valid_guest_count(value: object, configuration: "ReservationConfiguration
     return is_integer(value) and 1 <= value <= configuration.max_guests
 
 
-def get_effective_latest_start(configuration: "ReservationConfiguration") -> int | None:
+def get_configured_latest_start(configuration: "ReservationConfiguration") -> int | None:
+    """Último punto de cuadrícula configurado, sin inferir duración civil.
+
+    Este límite estructural no demuestra que una reserva quepa en una fecha.
+    """
     opening = parse_reservation_time(configuration.opening_time)
     latest = parse_reservation_time(configuration.latest_start_time)
     closing = parse_reservation_time(configuration.closing_time)
     if (
         opening is None or latest is None or closing is None
         or not is_integer(configuration.slot_minutes) or configuration.slot_minutes <= 0
+    ):
+        return None
+    effective = min(latest, closing)
+    if effective < opening:
+        return None
+    return effective - (effective - opening) % int(configuration.slot_minutes)
+
+
+def get_reservation_interval(
+    date: str, time: str, configuration: "ReservationConfiguration",
+) -> tuple[int, int] | None:
+    """Intervalo absoluto candidato si respeta horario y cierre único del día.
+
+    La duración conserva sus minutos absolutos incluso durante un cambio DST.
+    Un cierre local ambiguo o inexistente impide reservar ese día: no se elige
+    ningún fold ni se desplaza el cierre silenciosamente.
+    """
+    minute = parse_reservation_time(time)
+    opening = parse_reservation_time(configuration.opening_time)
+    first = parse_reservation_time(configuration.first_reservation_time)
+    latest = get_configured_latest_start(configuration)
+    if (
+        minute is None or opening is None or first is None or latest is None
+        or not max(opening, first) <= minute <= latest
+        or (minute - opening) % int(configuration.slot_minutes) != 0
         or not is_integer(configuration.duration_minutes) or configuration.duration_minutes <= 0
     ):
         return None
-    effective = min(latest, closing - configuration.duration_minutes)
-    if effective < opening:
+    start = local_datetime_to_instant(date, time, configuration.time_zone)
+    closing = local_datetime_to_instant(date, configuration.closing_time, configuration.time_zone)
+    if start is None or closing is None:
         return None
-    return int(effective - (effective - opening) % configuration.slot_minutes)
+    start_us = to_epoch_microseconds(start)
+    end_us = start_us + int(configuration.duration_minutes) * 60_000_000
+    return (start_us, end_us) if end_us <= to_epoch_microseconds(closing) else None
 
 
-def is_valid_reservation_time_value(value: object, configuration: "ReservationConfiguration") -> bool:
-    minute = parse_reservation_time(value)
+def get_effective_latest_start(configuration: "ReservationConfiguration", date: str) -> int | None:
+    """Último inicio único de esa fecha cuyo final absoluto no supera el cierre."""
     opening = parse_reservation_time(configuration.opening_time)
     first = parse_reservation_time(configuration.first_reservation_time)
-    latest = get_effective_latest_start(configuration)
-    return (
-        minute is not None and opening is not None and first is not None and latest is not None
-        and max(opening, first) <= minute <= latest
-        and (minute - opening) % configuration.slot_minutes == 0
-    )
+    latest = get_configured_latest_start(configuration)
+    if opening is None or first is None or latest is None or not is_valid_reservation_date_key(date):
+        return None
+    for minute in range(latest, max(opening, first) - 1, -int(configuration.slot_minutes)):
+        if get_reservation_interval(date, format_time(minute), configuration) is not None:
+            return minute
+    return None
+
+
+def is_valid_reservation_time_value(
+    value: object, configuration: "ReservationConfiguration", date: str,
+) -> bool:
+    """Validación fechada, con cuadrícula civil y duración/cierre absolutos."""
+    return get_reservation_interval(date, value, configuration) is not None

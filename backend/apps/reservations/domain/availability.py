@@ -15,8 +15,9 @@ from .configuration import (
 )
 from .dates import (
     format_time, get_effective_latest_start, get_local_date_key, get_local_minute_of_day,
+    get_reservation_interval,
     is_integer, is_valid_guest_count, is_valid_reservation_date_key,
-    is_valid_reservation_time_value, local_datetime_to_instant, parse_reservation_time,
+    parse_reservation_time,
     to_epoch_microseconds,
 )
 from .types import (
@@ -85,7 +86,14 @@ def _input_reason(date, time, guest_count, context: _Context) -> AssignmentReaso
         return "INVALID_GUEST_COUNT"
     if not is_valid_reservation_date_key(date):
         return "INVALID_DATE"
-    if not is_valid_reservation_time_value(time, r):
+    minute = parse_reservation_time(time)
+    opening = parse_reservation_time(r.opening_time)
+    first = parse_reservation_time(r.first_reservation_time)
+    latest = get_effective_latest_start(r, date)
+    if (
+        minute is None or latest is None or not max(opening, first) <= minute <= latest
+        or (minute - opening) % int(r.slot_minutes) != 0
+    ):
         return "INVALID_TIME"
     return None
 
@@ -100,14 +108,13 @@ def _candidate(date, time, guest_count, context: _Context) -> tuple[AssignmentRe
     minute = parse_reservation_time(time)
     if date < today or (date == today and minute <= get_local_minute_of_day(reference, r.time_zone)):
         return "INVALID_TIME", ()
-    instant = local_datetime_to_instant(date, time, r.time_zone)
-    if instant is None:
+    interval = get_reservation_interval(date, time, r)
+    if interval is None:
         return "INVALID_TIME", ()
-    start = to_epoch_microseconds(instant)
+    start, end = interval
     advance = 0 if context.policy.bypass_minimum_advance else int(r.minimum_advance_minutes)
     if start - to_epoch_microseconds(reference) < advance * 60_000_000:
         return "INVALID_TIME", ()
-    end = start + int(r.duration_minutes) * 60_000_000
     slot_start, slot_end = get_arrival_slot_bounds(minute, r)
     arrivals = sum(
         interval.arrival_date == date and interval.arrival_minute is not None
@@ -201,7 +208,7 @@ def get_time_slots(
         return ()
     opening = parse_reservation_time(r.opening_time)
     first = parse_reservation_time(r.first_reservation_time)
-    latest = get_effective_latest_start(r)
+    latest = get_effective_latest_start(r, date)
     if latest is None:
         return ()
     # Ancla en apertura aunque el umbral del primer inicio sea independiente.
