@@ -22,7 +22,9 @@ from apps.reservations.domain.availability import (
     get_available_tables,
     get_time_slots,
 )
-from apps.reservations.domain.configuration import LEGACY_RESTAURANT_CONFIGURATION
+from apps.reservations.domain.configuration import (
+    LEGACY_RESTAURANT_CONFIGURATION, validate_restaurant_configuration,
+)
 from apps.reservations.domain.dates import (
     get_local_date_key, get_local_minute_of_day, get_zoned_datetime_timestamp,
     local_datetime_to_instant,
@@ -672,8 +674,9 @@ class DateTypeScriptParityTests(unittest.TestCase):
 class AbsoluteClosingTypeScriptDifferencesTests(unittest.TestCase):
     """Explicit approved corrections to the historical TS wall-clock cutoff.
 
-    These fixtures preserve both results. They do not loosen or skip the
-    migration equivalence tests above, nor modify the TypeScript reference.
+    These fixtures preserve both results, including structural rejections of
+    unusable recurrences. They do not loosen or skip the migration equivalence
+    tests above, nor modify the TypeScript reference.
     """
 
     def test_corrected_closing_results_are_explicit_differences(self):
@@ -691,15 +694,15 @@ class AbsoluteClosingTypeScriptDifferencesTests(unittest.TestCase):
         ))
         configurations = [spring, fall, non_unique, first_late, longer]
         definitions = (
-            (0, "2027-03-28", "00:30", True, True),
-            (0, "2027-03-28", "00:45", True, False),
-            (1, "2027-10-31", "00:45", False, True),
-            (1, "2027-10-31", "01:00", False, False),
-            (2, "2027-03-28", "00:00", True, False),
-            (2, "2027-10-31", "00:00", True, False),
-            (3, "2027-10-31", "00:45", False, True),
-            (4, "2027-10-31", "00:30", False, True),
-            (4, "2027-10-30", "00:30", False, False),
+            (0, "2027-03-28", "00:30", True, True, None),
+            (0, "2027-03-28", "00:45", True, False, None),
+            (1, "2027-10-31", "00:45", False, True, None),
+            (1, "2027-10-31", "01:00", False, False, None),
+            (2, "2027-03-28", "00:00", True, False, None),
+            (2, "2027-10-31", "00:00", True, False, None),
+            (3, "2027-10-31", "00:45", False, None, "firstReservationTime"),
+            (4, "2027-10-31", "00:30", False, None, "durationOutsideOpeningHours"),
+            (4, "2027-10-30", "00:30", False, None, "durationOutsideOpeningHours"),
         )
         cases = [{
             "operation": "availability", "configurationIndex": configuration_index,
@@ -707,7 +710,7 @@ class AbsoluteClosingTypeScriptDifferencesTests(unittest.TestCase):
             "preference": {"kind": "automatic"}, "reservations": [],
             "reference": (datetime.fromisoformat(f"{date}T08:00:00+00:00")
                           - timedelta(days=1)).isoformat(),
-        } for configuration_index, date, time, _, _ in definitions]
+        } for configuration_index, date, time, _, _, _ in definitions]
         original = oracle({
             "cases": cases,
             "configurations": [configuration_wire(c) for c in configurations],
@@ -719,12 +722,20 @@ class AbsoluteClosingTypeScriptDifferencesTests(unittest.TestCase):
         }, "reason": None}
         rejected = {"assignment": None, "reason": "INVALID_TIME"}
         for index, (case, definition) in enumerate(zip(cases, definitions)):
-            _, _, _, ts_accepts, python_accepts = definition
+            _, _, _, ts_accepts, python_accepts, configuration_error = definition
             with self.subTest(case=case):
                 self.assertEqual(original[index], accepted if ts_accepts else rejected)
-                self.assertEqual(wire(temporal(case, configurations[case["configurationIndex"]])),
-                                 accepted if python_accepts else rejected)
-        self.assertEqual(sum(ts != py for _, _, _, ts, py in definitions), 6)
+                configuration = configurations[case["configurationIndex"]]
+                if configuration_error is not None:
+                    self.assertIn(configuration_error, validate_restaurant_configuration(configuration))
+                    with self.assertRaisesRegex(ValueError, configuration_error):
+                        temporal(case, configuration)
+                else:
+                    self.assertEqual(wire(temporal(case, configuration)),
+                                     accepted if python_accepts else rejected)
+        self.assertEqual(len(definitions), 9)
+        self.assertEqual(sum(ts != py for _, _, _, ts, py, error in definitions if error is None), 4)
+        self.assertEqual(sum(error is not None for *_, error in definitions), 3)
 
     def test_corrected_closing_slot_offers_preserve_the_old_reference(self):
         from apps.reservations.tests.test_closing_time import night_configuration

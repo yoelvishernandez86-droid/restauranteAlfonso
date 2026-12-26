@@ -213,6 +213,26 @@ def get_configured_latest_start(configuration: "ReservationConfiguration") -> in
     return effective - (effective - opening) % int(configuration.slot_minutes)
 
 
+def get_ordinary_latest_start(configuration: "ReservationConfiguration") -> int | None:
+    """Última franja de un día sin transición, para validar el horario recurrente.
+
+    Comprueba que la duración cabe en la ventana civil ordinaria. No limita
+    los candidatos de una fecha concreta: esos usan inicio y cierre absolutos.
+    """
+    opening = parse_reservation_time(configuration.opening_time)
+    closing = parse_reservation_time(configuration.closing_time)
+    latest = get_configured_latest_start(configuration)
+    if (
+        opening is None or closing is None or latest is None
+        or not is_integer(configuration.duration_minutes) or configuration.duration_minutes <= 0
+    ):
+        return None
+    effective = min(latest, closing - int(configuration.duration_minutes))
+    if effective < opening:
+        return None
+    return effective - (effective - opening) % int(configuration.slot_minutes)
+
+
 def get_reservation_interval(
     date: str, time: str, configuration: "ReservationConfiguration",
 ) -> tuple[int, int] | None:

@@ -136,12 +136,35 @@ class ConfigurationTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 configuration = replace(DEFAULT, reservation=replace(DEFAULT.reservation, **changes))
                 self.assertIn(error, validate_restaurant_configuration(configuration))
+                with self.assertRaisesRegex(ValueError, error):
+                    create_restaurant_configuration(reservation=changes)
         # Un umbral no alineado no desplaza la cuadrícula anclada en apertura.
         r = replace(DEFAULT.reservation, first_reservation_time="13:10")
         self.assertEqual(validate_restaurant_configuration(replace(DEFAULT, reservation=r)), ())
-        self.assertFalse(is_valid_reservation_time_value("13:10", r))
-        self.assertFalse(is_valid_reservation_time_value("13:00", r))
-        self.assertTrue(is_valid_reservation_time_value("13:30", r))
+        self.assertFalse(is_valid_reservation_time_value("13:10", r, "2026-12-27"))
+        self.assertFalse(is_valid_reservation_time_value("13:00", r, "2026-12-27"))
+        self.assertTrue(is_valid_reservation_time_value("13:30", r, "2026-12-27"))
+
+    def test_recurring_first_start_requires_an_ordinary_grid_slot(self):
+        # A first-start threshold can leave time before closing but no full
+        # duration on the opening-anchored grid. Equality at the limit is valid.
+        for first, valid in (("20:00", True), ("20:01", False), ("20:10", False)):
+            changes = dict(closing_time="21:50", latest_start_time="21:30",
+                           duration_minutes=100, first_reservation_time=first)
+            configuration = replace(DEFAULT, reservation=replace(DEFAULT.reservation, **changes))
+            with self.subTest(first=first):
+                if valid:
+                    self.assertEqual(validate_restaurant_configuration(configuration), ())
+                    self.assertEqual(create_restaurant_configuration(reservation=changes), configuration)
+                else:
+                    self.assertEqual(validate_restaurant_configuration(configuration), ("firstReservationTime",))
+                    with self.assertRaisesRegex(ValueError, "firstReservationTime"):
+                        create_restaurant_configuration(reservation=changes)
+        # The complete ordinary opening window can be booked from its opening.
+        full_window = create_restaurant_configuration(
+            base=LEGACY, reservation={"duration_minutes": 600},
+        )
+        self.assertEqual(get_effective_latest_start(full_window.reservation, "2026-12-27"), 12 * 60)
 
     def test_invalid_inventory_ids_coordinates_chairs_and_stock(self):
         cases = (
@@ -216,4 +239,4 @@ class ConfigurationTests(unittest.TestCase):
         for changes in ({"slot_minutes": 0}, {"duration_minutes": True},
                         {"duration_minutes": 601}, {"closing_time": "bad"}):
             with self.subTest(changes=changes):
-                self.assertIsNone(get_effective_latest_start(replace(DEFAULT.reservation, **changes)))
+                self.assertIsNone(get_effective_latest_start(replace(DEFAULT.reservation, **changes), "2026-12-27"))

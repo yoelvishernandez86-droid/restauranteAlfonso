@@ -127,12 +127,26 @@ conservan sus intervalos absolutos individuales y no se recalculan.
 la fecha para ofrecer una respuesta definitiva.
 `get_configured_latest_start(configuration)` calcula solo el límite configurado
 de cuadrícula, y `get_reservation_interval(date, time, configuration)` produce
-el intervalo absoluto válido o `None`. La validación estructural deja de
-rechazar configuraciones basándose en `duración > cierre civil − apertura` o
-en `primer inicio > cierre civil − duración`: una misma configuración puede
-ser viable en un día largo de otoño y no tener inicios disponibles en otro día.
-Se mantienen duración positiva, horarios coherentes y el límite de primer
-inicio respecto al último inicio configurado de la cuadrícula.
+el intervalo absoluto válido o `None`. La validación estructural utiliza
+`get_ordinary_latest_start(configuration)`, independiente de fecha y zona, para
+asegurar que el horario recurrente admite al menos una franja completa en un
+día ordinario. Se restauran `durationOutsideOpeningHours` para una duración que
+excede la ventana civil de apertura a cierre y `firstReservationTime` cuando
+el umbral inicial no deja ninguna franja completa de la cuadrícula. El cálculo
+fechado conserva sus intervalos absolutos y puede ofrecer inicios adicionales
+en otoño para una configuración recurrente válida.
+
+Las dos pruebas que aceptaban configuraciones viables exclusivamente durante
+el cambio de otoño ahora comprueban su rechazo estructural, tanto en la fábrica
+como en las cinco consultas públicas, en días ordinarios y de cambio de hora,
+con ambas políticas. Se conservan los nueve casos diferenciales temporales:
+seis consultas con configuraciones válidas (cuatro diferencias respecto a
+TypeScript) y tres casos que ahora exigen un error de configuración. No se
+eliminan pruebas ni escenarios del oráculo original. Las llamadas antiguas a
+los helpers fechados reciben ahora una fecha ordinaria explícita y conservan
+sus aserciones de duración, cuadrícula y primer inicio. Las nuevas comprobaciones
+separan el límite ordinario del fechado y cubren una configuración válida que
+carece de franjas durante el salto de primavera.
 
 Estas correcciones producen diferencias temporales explícitas respecto al motor
 TypeScript en configuraciones de prueba que atraviesan cambios estacionales.
@@ -145,7 +159,10 @@ además de los IDs físicos: duplicar `number` con IDs distintos añade el
 diagnóstico `uniqueTableNumbers` y se rechaza al construir o utilizar esa
 configuración. No se renumera el inventario ni se altera la asignación.
 
-## Validación ejecutada
+## Validación inicial del paso 2.3
+
+Los resultados de esta sección corresponden a la implementación inicial
+`47a03c3`. La validación de la corrección posterior se registra por separado.
 
 Se preparó un runtime aislado de Python **3.14.11** en `/tmp`, con requisitos de
 desarrollo y producción fijados. El entorno virtual previo enlazaba un runtime
@@ -190,6 +207,32 @@ se detuvo el clúster temporal y se eliminaron sus datos y credenciales; se
 conservaron el runtime de revisión y los logs de resultados. El archivo `.env`
 y el entorno `.venv` del usuario no se modificaron.
 
+## Validación de la corrección de regresiones
+
+La reproducción del estado `83be9d9` ejecutó 99 pruebas de dominio y terminó
+con dos fallos de validación estructural y 18 errores por llamadas sin fecha.
+La suite corregida conserva todos los escenarios anteriores y añade cuatro
+métodos de prueba; las dos pruebas de configuraciones exclusivas de otoño
+comprueban ahora su rechazo, conforme al contrato recurrente aprobado.
+
+Se compiló Python **3.14.11** y PostgreSQL **17.12** en `/tmp`, con dependencias
+fijadas y `btree_gist`. La suite Django utilizó un clúster nuevo, credenciales
+aleatorias y un puerto local libre. Tras la ejecución se detuvo el servidor y
+se eliminaron sus datos y credenciales. `.env` y `.venv` permanecen intactos.
+
+| Comprobación de esta corrección | Resultado local |
+| --- | --- |
+| Dominio aislado, sin Django ni base de datos | **103 pruebas aprobadas**, cero fallos, errores u omisiones. |
+| Suite completa Django con PostgreSQL real | **123 pruebas aprobadas**: 103 de dominio y las 20 existentes, cero fallos, errores u omisiones. |
+| Dependencias, checks de Django, migraciones y ausencia de cambios de esquema | Correcto. |
+| Producción: `check --deploy --fail-level WARNING` | Correcto con el mismo perfil HSTS de CI. |
+| Frontend: lint, cuatro archivos de pruebas, tipos y build | Correcto; sin cambios en el frontend. |
+| Integridad del alcance y `git diff --check` | Correcto; sin cambios de workflows, modelos, migraciones, ajustes o rutas. |
+
+El dominio aislado terminó en **29,286 segundos** y la suite Django en
+**24,908 segundos**. La verificación remota de los cuatro trabajos se consulta
+en [CI de la rama de corrección](https://github.com/yoelvishernandez86-droid/restauranteAlfonso/actions?query=branch%3Afix%2Fstep-2.3-recurring-validation).
+
 ## Integración continua
 
 El trabajo de frontend conserva instalación desde lock, lint, comprobación de
@@ -223,9 +266,9 @@ permisos, capturar el reloj definitivo, aplicar la transacción común y persist
 el resultado respetando las condiciones confirmadas.
 
 Docker Compose no se ejecutó porque el equipo carece de Docker; se verificó
-su YAML y se validó Django contra PostgreSQL 17.12 real. GitHub Actions y la
-matriz Windows se han preparado pero no se han ejecutado remotamente desde esta
-entrega. Sus resultados no se presentan como aprobados. La concurrencia real de
+su YAML y se validó Django contra PostgreSQL 17.12 real. La validación inicial
+no incluyó ejecución remota de GitHub Actions ni de la matriz Windows.
+La concurrencia real de
 reservas y la integridad transaccional se comprobarán con la persistencia del
 paso 2.4 y la auditoría posterior, conforme a la arquitectura.
 

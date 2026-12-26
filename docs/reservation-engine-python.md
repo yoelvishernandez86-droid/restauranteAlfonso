@@ -169,17 +169,29 @@ cambio de horario puede tener más o menos tiempo transcurrido entre apertura y
 cierre. La duración nunca se acorta ni alarga para hacer encajar una reserva.
 
 `get_configured_latest_start(configuration)` calcula únicamente el límite de
-cuadrícula establecido por la configuración. Los helpers definitivos
+cuadrícula establecido por la configuración, sin descontar duración.
+`get_ordinary_latest_start(configuration)` aplica además la duración civil y
+calcula la última franja de un día sin transición; se utiliza para validar el
+horario recurrente. Los helpers de disponibilidad
 `get_effective_latest_start(configuration, date)` e
 `is_valid_reservation_time_value(value, configuration, date)` requieren la fecha.
 `get_reservation_interval(date, time, configuration)` devuelve el par de
 microsegundos absolutos o `None` cuando la selección no cabe en ese día.
 
-La configuración valida duración positiva y que el umbral del primer inicio no
-exceda el último inicio configurado de la cuadrícula. La factibilidad respecto a
-cierre y duración se resuelve al consultar una fecha: una configuración puede no
-tener inicios posibles en un día y sí tenerlos en otro. Esa ausencia se representa
-como disponibilidad vacía, sin convertirla en un error estructural de configuración.
+La validación estructural es independiente de la fecha consultada. Conserva los
+diagnósticos `durationOutsideOpeningHours` si la duración excede la ventana civil
+de apertura a cierre, y `firstReservationTime` si desde el umbral inicial no cabe
+ninguna franja completa de la cuadrícula en un día ordinario. La igualdad en el
+límite es válida. Una configuración que solo permitiría reservar gracias a la
+hora adicional de otoño se rechaza al construirla y al utilizarla; esa modalidad
+excepcional no está aprobada.
+
+Una configuración recurrente válida puede quedarse sin franjas en una fecha
+concreta por el salto de primavera o por un cierre ambiguo o inexistente. Esto
+se representa como disponibilidad vacía, sin invalidar el horario recurrente.
+El límite ordinario nunca recorta el cálculo fechado: en otoño pueden aparecer
+inicios posteriores a ese límite cuando sean únicos y terminen antes del cierre
+absoluto. Así se conservan ambas garantías de forma independiente.
 
 Si el cierre de una fecha es ambiguo o inexistente, el día completo queda fuera
 de reserva: se devuelve `INVALID_TIME` para una solicitud y ninguna franja en la

@@ -6,7 +6,7 @@ from types import MappingProxyType
 from typing import Mapping, Sequence
 from zoneinfo import ZoneInfoNotFoundError
 
-from .dates import get_configured_latest_start, get_time_zone, is_integer, parse_reservation_time
+from .dates import get_ordinary_latest_start, get_time_zone, is_integer, parse_reservation_time
 from .types import RestaurantTable
 
 
@@ -194,10 +194,12 @@ def validate_restaurant_configuration(configuration: RestaurantConfiguration) ->
         errors.append("latestStartClosing")
     if latest is not None and opening is not None and latest < opening:
         errors.append("latestStartOpening")
-    # La factibilidad de la duración depende de la fecha y de los instantes
-    # reales de inicio/cierre; la diferencia civil no sirve durante cambios DST.
-    configured_latest = get_configured_latest_start(r)
-    if first is None or opening is None or configured_latest is None or not opening <= first <= configured_latest:
+    # El horario recurrente debe admitir al menos una franja en un día ordinario.
+    # La disponibilidad fechada se calcula aparte con intervalos absolutos.
+    if opening is not None and closing is not None and is_integer(r.duration_minutes) and r.duration_minutes > closing - opening:
+        errors.append("durationOutsideOpeningHours")
+    ordinary_latest = get_ordinary_latest_start(r)
+    if first is None or opening is None or ordinary_latest is None or not opening <= first <= ordinary_latest:
         errors.append("firstReservationTime")
     capacity_valid = not (
         any(not is_integer(v) or v <= 0 for v in (a.seats_per_table, a.single_table_capacity))

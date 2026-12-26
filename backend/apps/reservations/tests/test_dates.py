@@ -26,7 +26,7 @@ from apps.reservations.domain.availability import get_assignment_result, get_tim
 from apps.reservations.domain.dates import (
     add_calendar_days, format_time, get_date_difference_in_days,
     get_effective_latest_start, get_local_date_key, get_local_minute_of_day,
-    get_time_zone, get_zoned_datetime_timestamp, is_integer,
+    get_ordinary_latest_start, get_time_zone, get_zoned_datetime_timestamp, is_integer,
     is_valid_reservation_date_key, is_valid_reservation_time_value,
     local_datetime_to_instant, parse_reservation_time, to_epoch_microseconds,
 )
@@ -124,6 +124,7 @@ class CivilCalendarTests(TestCase):
 
     def test_latest_start_uses_duration_and_opening_grid(self):
         legacy = LEGACY_RESTAURANT_CONFIGURATION.reservation
+        date = "2026-12-27"
         cases = (({}, 20 * 60 + 30), ({"closing_time": "21:00"}, 19 * 60 + 30),
                  ({"closing_time": "21:15"}, 19 * 60 + 30),
                  ({"latest_start_time": "20:20"}, 20 * 60),
@@ -131,22 +132,34 @@ class CivilCalendarTests(TestCase):
                    "closing_time": "21:00"}, 19 * 60 + 15))
         for overrides, expected in cases:
             with self.subTest(overrides=overrides):
-                self.assertEqual(get_effective_latest_start(replace(legacy, **overrides)), expected)
+                self.assertEqual(get_effective_latest_start(replace(legacy, **overrides), date), expected)
+                self.assertEqual(get_ordinary_latest_start(replace(legacy, **overrides)), expected)
         for overrides in ({"slot_minutes": 0}, {"slot_minutes": 1.5}, {"duration_minutes": 0},
                           {"duration_minutes": -1}, {"duration_minutes": 1000},
                           {"opening_time": "bad"}, {"latest_start_time": "25:00"}):
             with self.subTest(overrides=overrides):
-                self.assertIsNone(get_effective_latest_start(replace(legacy, **overrides)))
-        self.assertTrue(is_valid_reservation_time_value("12:00", legacy))
+                self.assertIsNone(get_effective_latest_start(replace(legacy, **overrides), date))
+                self.assertIsNone(get_ordinary_latest_start(replace(legacy, **overrides)))
+        self.assertTrue(is_valid_reservation_time_value("12:00", legacy, date))
         current = DEFAULT_RESTAURANT_CONFIGURATION.reservation
-        self.assertFalse(is_valid_reservation_time_value("12:00", current))
-        self.assertTrue(is_valid_reservation_time_value("13:00", current))
-        self.assertTrue(is_valid_reservation_time_value("20:30", current))
-        self.assertFalse(is_valid_reservation_time_value("21:00", current))
+        self.assertFalse(is_valid_reservation_time_value("12:00", current, date))
+        self.assertTrue(is_valid_reservation_time_value("13:00", current, date))
+        self.assertTrue(is_valid_reservation_time_value("20:30", current, date))
+        self.assertFalse(is_valid_reservation_time_value("21:00", current, date))
         custom = replace(current, opening_time="12:15", first_reservation_time="13:10")
-        self.assertFalse(is_valid_reservation_time_value("12:45", custom))
-        self.assertTrue(is_valid_reservation_time_value("13:15", custom))
-        self.assertFalse(is_valid_reservation_time_value("13:30", custom))
+        self.assertFalse(is_valid_reservation_time_value("12:45", custom, date))
+        self.assertTrue(is_valid_reservation_time_value("13:15", custom, date))
+        self.assertFalse(is_valid_reservation_time_value("13:30", custom, date))
+
+    def test_dated_time_helpers_reject_invalid_dates_and_zones(self):
+        r = DEFAULT_RESTAURANT_CONFIGURATION.reservation
+        for date in (None, "", "2026-02-29", "2026-12-27\n", "0000-01-01", "10000-01-01"):
+            with self.subTest(date=date):
+                self.assertIsNone(get_effective_latest_start(r, date))
+                self.assertFalse(is_valid_reservation_time_value("13:00", r, date))
+        invalid_zone = replace(r, time_zone="Unknown/Zone")
+        self.assertIsNone(get_effective_latest_start(invalid_zone, "2026-12-27"))
+        self.assertFalse(is_valid_reservation_time_value("13:00", invalid_zone, "2026-12-27"))
 
 
 class ZonedInstantTests(TestCase):

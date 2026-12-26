@@ -11,10 +11,17 @@ import unittest
 
 from apps.reservations.domain.availability import (
     get_assignment_result, get_available_tables, get_reservation_availability,
-    get_time_slots,
+    get_table_assignment, get_time_slots,
 )
-from apps.reservations.domain.configuration import LEGACY_RESTAURANT_CONFIGURATION
-from apps.reservations.domain.dates import local_datetime_to_instant, to_epoch_microseconds
+from apps.reservations.domain.configuration import (
+    LEGACY_RESTAURANT_CONFIGURATION, create_restaurant_configuration,
+    validate_restaurant_configuration,
+)
+from apps.reservations.domain.dates import (
+    get_configured_latest_start, get_effective_latest_start, get_ordinary_latest_start,
+    get_reservation_interval, is_valid_reservation_time_value,
+    local_datetime_to_instant, to_epoch_microseconds,
+)
 from apps.reservations.domain.types import (
     AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, ExistingReservation, TablePreference,
 )
@@ -37,6 +44,25 @@ def dependencies(date, configuration, **overrides):
 
 
 class AbsoluteClosingTimeTests(unittest.TestCase):
+    def assert_configuration_rejected(self, configuration, error, times):
+        self.assertIn(error, validate_restaurant_configuration(configuration))
+        with self.assertRaisesRegex(ValueError, error):
+            create_restaurant_configuration(base=configuration)
+        for date in ("2027-10-30", "2027-10-31"):
+            for policy in (ONLINE_POLICY, AUTHORIZED_STAFF_POLICY):
+                options = dependencies(date, configuration, policy=policy)
+                for time in times:
+                    for query, args in (
+                        (get_assignment_result, (date, time, 2, TablePreference())),
+                        (get_table_assignment, (date, time, 2, TablePreference())),
+                        (get_available_tables, (date, time, 2)),
+                        (get_reservation_availability, (date, time, 2, TablePreference())),
+                        (get_time_slots, (date, 2)),
+                    ):
+                        with self.subTest(date=date, policy=policy, time=time, query=query.__name__):
+                            with self.assertRaisesRegex(ValueError, error):
+                                query(*args, **options)
+
     def assert_rejected_by_all_queries(self, date, time, options):
         selected = TablePreference()
         result = get_assignment_result(date, time, 2, selected, **options)
@@ -186,41 +212,66 @@ class AbsoluteClosingTimeTests(unittest.TestCase):
                     self.assertIsNotNone(start)
                     self.assertLessEqual(start + timedelta(minutes=90), closing)
 
-    def test_fall_first_start_after_old_civil_cutoff_is_a_valid_configuration(self):
-        date = "2027-10-31"
+    def test_fall_first_start_without_an_ordinary_slot_is_rejected(self):
         configuration = night_configuration(close="02:00", latest="01:45")
         configuration = replace(configuration, reservation=replace(
             configuration.reservation, first_reservation_time="00:45",
         ))
-        options = dependencies(date, configuration)
-        self.assertIsNotNone(get_assignment_result(
-            date, "00:45", 2, TablePreference(), **options,
-        ).assignment)
-        self.assert_rejected_by_all_queries(date, "00:30", options)
-        slots = get_time_slots(date, 2, **options)
-        self.assertTrue(slots)
-        self.assertEqual(slots[0].time, "00:45")
-        self.assertEqual(slots[0].status, "available")
+        # An extra fall hour cannot make an otherwise unusable recurrence valid.
+        self.assertEqual(validate_restaurant_configuration(configuration), ("firstReservationTime",))
+        self.assert_configuration_rejected(configuration, "firstReservationTime", ("00:30", "00:45"))
 
-    def test_duration_may_fit_fall_absolute_window_while_exceeding_civil_window(self):
+    def test_duration_exceeding_ordinary_window_is_rejected_even_in_fall(self):
         configuration = night_configuration(close="02:00", latest="01:45", duration=120)
         configuration = replace(configuration, reservation=replace(
             configuration.reservation, opening_time="00:30", first_reservation_time="00:30",
         ))
-        fall_options = dependencies("2027-10-31", configuration)
-        self.assertIsNotNone(get_assignment_result(
-            "2027-10-31", "00:30", 2, TablePreference(), **fall_options,
-        ).assignment)
-        self.assertIsNotNone(get_assignment_result(
-            "2027-10-31", "00:45", 2, TablePreference(), **fall_options,
-        ).assignment)
-        # The same configuration has no feasible start on an ordinary date;
-        # validation cannot reject it globally using civil-time subtraction.
-        ordinary_options = dependencies("2027-10-30", configuration)
-        self.assert_rejected_by_all_queries("2027-10-30", "00:30", ordinary_options)
-        self.assertFalse(any(slot.status == "available" for slot in get_time_slots(
-            "2027-10-30", 2, **ordinary_options,
-        )))
+        self.assertEqual(validate_restaurant_configuration(configuration),
+                         ("durationOutsideOpeningHours", "firstReservationTime"))
+        self.assert_configuration_rejected(configuration, "durationOutsideOpeningHours", ("00:30", "00:45"))
+
+    def test_ordinary_validation_does_not_limit_dated_absolute_helpers(self):
+        cases = (
+            (night_configuration(), "2027-03-27", 150, 90, 90),
+            (night_configuration(), "2027-03-28", 150, 90, 30),
+            (night_configuration(close="02:00", latest="01:45"), "2027-10-30", 105, 30, 30),
+            (night_configuration(close="02:00", latest="01:45"), "2027-10-31", 105, 30, 45),
+        )
+        for configuration, date, configured, ordinary, effective in cases:
+            r = configuration.reservation
+            with self.subTest(date=date):
+                self.assertEqual(validate_restaurant_configuration(configuration), ())
+                self.assertEqual(get_configured_latest_start(r), configured)
+                self.assertEqual(get_ordinary_latest_start(r), ordinary)
+                self.assertEqual(get_effective_latest_start(r, date), effective)
+                time = f"{effective // 60:02d}:{effective % 60:02d}"
+                self.assertTrue(is_valid_reservation_time_value(time, r, date))
+                start = local_datetime_to_instant(date, time, r.time_zone)
+                closing = local_datetime_to_instant(date, r.closing_time, r.time_zone)
+                start_us = to_epoch_microseconds(start)
+                interval = get_reservation_interval(date, time, r)
+                self.assertEqual(interval, (start_us, start_us + 90 * 60_000_000))
+                self.assertLessEqual(interval[1], to_epoch_microseconds(closing))
+                following = effective + r.slot_minutes
+                self.assertFalse(is_valid_reservation_time_value(
+                    f"{following // 60:02d}:{following % 60:02d}", r, date,
+                ))
+
+    def test_valid_recurrence_can_have_no_absolute_slot_on_a_short_spring_day(self):
+        configuration = night_configuration(duration=180)
+        r = configuration.reservation
+        self.assertEqual(validate_restaurant_configuration(configuration), ())
+        self.assertEqual(create_restaurant_configuration(base=configuration), configuration)
+        self.assertEqual(get_ordinary_latest_start(r), 0)
+        self.assertEqual(get_effective_latest_start(r, "2027-03-27"), 0)
+        self.assertIsNone(get_effective_latest_start(r, "2027-03-28"))
+        self.assertFalse(is_valid_reservation_time_value("00:00", r, "2027-03-28"))
+        ordinary_options = dependencies("2027-03-27", configuration)
+        ordinary_slots = get_time_slots("2027-03-27", 2, **ordinary_options)
+        self.assertEqual([(slot.time, slot.status) for slot in ordinary_slots], [("00:00", "available")])
+        spring_options = dependencies("2027-03-28", configuration)
+        self.assertEqual(get_time_slots("2027-03-28", 2, **spring_options), ())
+        self.assert_rejected_by_all_queries("2027-03-28", "00:00", spring_options)
 
     def test_absolute_closing_does_not_remove_configured_latest_start_limit(self):
         for date, close in (("2027-03-28", "03:00"), ("2027-10-31", "02:00")):
