@@ -1,17 +1,18 @@
 # Restaurante Alfonso
 
 Aplicación del Restaurante Alfonso, construida con React, TypeScript y Vite.
-Actualmente ofrece inicio, carta y un asistente de reservas con cálculo local de
-disponibilidad. El contacto y la confirmación web son una demostración: React
-no guarda reservas ni envía datos al servidor. El paso 2.2 incorpora un
+Ofrece inicio, carta y un asistente de reservas reales conectado a Django y
+PostgreSQL. El backend decide configuración, disponibilidad, asignación y
+confirmación; el navegador presenta sus respuestas. El paso 2.2 incorpora un
 backend Django con Django REST Framework y PostgreSQL, un usuario personalizado
 mínimo y un endpoint técnico de comprobación. El paso 2.3 incorpora el motor
 Python puro de reservas, con equivalencia comprobada frente al motor TypeScript.
 El paso 2.4 añade persistencia y servicios transaccionales internos en PostgreSQL,
 con configuración versionada, historial e idempotencia. El paso 2.5 expone la API
 pública de configuración, disponibilidad y alta, con sesión automática y CSRF
-también para invitados. React conserva su motor
-local hasta la etapa de integración; sus confirmaciones siguen siendo simuladas.
+también para invitados. El paso 2.6 conecta React, conserva el intento idempotente
+durante la navegación y muestra únicamente confirmaciones persistidas. El motor
+TypeScript queda como referencia histórica y comparativa, fuera del flujo real.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
@@ -29,7 +30,10 @@ describe los servicios e inicialización del paso 2.4 y su
 [guía de API pública](docs/reservation-api.md), su
 [contrato OpenAPI](docs/reservation-api.openapi.json) y el
 [informe del paso 2.5](docs/backend-step-2.5-report.md) documentan los endpoints,
-sesión/CSRF, idempotencia y límites de despliegue. El
+sesión/CSRF, idempotencia y límites de despliegue. La
+[guía de integración](docs/frontend-backend-integration.md) explica el desarrollo
+conjunto, el proxy y las pruebas de navegador; el
+[informe del paso 2.6](docs/backend-step-2.6-report.md) recoge decisiones y resultados. El
 [informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
 decisiones, pruebas ejecutadas y limitaciones del arranque técnico. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
@@ -61,12 +65,15 @@ npm run build
 
 Las pruebas usan el runner integrado de Node.js y eliminan los tipos mediante
 `--experimental-strip-types`. `npm test` comprueba primero los tipos de las
-pruebas. `npx tsc -b` comprueba los tres contextos TypeScript y `npm run build`
+pruebas. `npx tsc -b` comprueba los contextos TypeScript y `npm run build`
 repite esa comprobación antes de empaquetar el cliente.
 
 La aplicación de producción se genera en `frontend/dist`; `npm run preview`
-permite servir esa compilación localmente. El arranque del frontend permanece
-independiente del backend durante este paso.
+permite servir esa compilación localmente. Para reservas, levantar también Django
+y PostgreSQL. Vite dirige `/api` a `http://127.0.0.1:8000` conservando Host y Origin;
+la [guía de integración](docs/frontend-backend-integration.md) explica otros puertos
+y el despliegue bajo el mismo origen. Las demás secciones funcionan aunque el
+servicio de reservas no esté disponible.
 
 ## Preparación del backend
 
@@ -184,8 +191,8 @@ Ese módulo importa fuentes, estilos globales e i18next y monta `App` dentro de
 incluyen limpiezas para su desmontaje.
 
 `App.tsx` declara las rutas `/`, `/carta` y `/reservas`, con `Header` y `Footer`
-compartidos. También entrega la misma configuración a `Reservas` y `Footer`:
-el horario mostrado y el utilizado por el formulario parten del mismo objeto.
+compartidos. Sus hooks comparten configuración pública y estado de reservas:
+el pie y el formulario usan la misma respuesta de PostgreSQL, sin valores mock.
 `routes/AppRouter.tsx` sigue siendo un marcador; no organiza las rutas actuales.
 
 Home compone Hero, AdelantoCarta, Ambiente, Islas, Bebidas y Cierre. Varias
@@ -205,25 +212,25 @@ primero `localStorage` (`alfonso-language`) y después el idioma del navegador.
 | Área | Fuente y estado actual |
 | --- | --- |
 | Carta | Catálogo local dentro de `Carta.tsx`, con contratos de presentación en `carta.types.ts`. Los precios son textos, incluidos S/M e importes por persona. |
-| Reservas existentes | `mocks/reservations.ts` construye ocupaciones relativas a hoy y mañana; las consultas también admiten ocupaciones explícitas para pruebas. |
-| Reglas e inventario | `reservationConfig.ts` reúne horarios, límites, sillas, mesas y prioridades. La fábrica combina valores; la fachada del servicio valida la configuración. |
-| Cálculo físico | `tableAssignmentEngine.ts` busca agrupaciones de una zona a partir de mesas libres; no conoce fechas, React ni peticiones HTTP. |
-| Disponibilidad temporal | `reservation.service.ts` convierte horas a instantes, detecta solapamientos, limita llegadas y sillas, y llama al motor físico. |
-| Estado del formulario | `Reservas.tsx` coordina consultas y eventos; `reservationWizard.ts` concentra el borrador, los pasos, errores y fases visuales. |
-| Servicios futuros | `api.ts` y los servicios de carta, reseñas y camareros son marcadores. Sus tipos, mocks y hooks asociados tampoco implementan acceso a datos. |
+| Reservas existentes | Compromisos físicos y llegadas persistidos en PostgreSQL, consultados por Django. Los mocks TypeScript se conservan solo para pruebas históricas/comparativas. |
+| Reglas e inventario | Configuración pública activa de `/api/v1/restaurant/configuration/`. Las prioridades permanecen en el servidor. |
+| Cálculo físico y temporal | Motor Python, selectores y servicios transaccionales. El frontend consume franjas y asignaciones remotas sin otro cálculo de disponibilidad. |
+| Referencia TypeScript | `reservationConfig.ts`, `tableAssignmentEngine.ts` y `reservation.service.ts` permanecen para pruebas comparativas; no se importan en el flujo productivo. |
+| Estado del formulario | `reservationFlow.ts` conserva configuración, borrador e intento; `reservationWizard.ts` transforma pasos/animaciones y `Reservas.tsx` presenta los datos. |
+| Transporte | `api.ts` y `reservation-api.ts`: credenciales, CSRF, validación de respuestas y errores. Los servicios de carta, reseñas y camareros siguen pendientes. |
 | Dominio Python | `backend/apps/reservations/domain` implementa configuración, asignación, fechas y disponibilidad con entradas explícitas e inmutables, sin ORM ni HTTP. |
-| Servidor | Django y PostgreSQL con inventario versionado, reservas persistentes, exclusión GiST, eventos e idempotencia. API pública `/api/v1` de configuración, disponibilidad y confirmación; conserva `/api/health/`. El frontend todavía no la consume. |
+| Servidor | Django y PostgreSQL con inventario versionado, reservas persistentes, exclusión GiST, eventos e idempotencia. React consume `/api/v1`; se conserva `/api/health/`. |
 
 El formulario avanza por comensales, fecha, hora, mesa y contacto. Al aceptar una
 selección, el servicio reconcilia el borrador: descarta hora o mesa cuando ya no
 encajan con los datos anteriores. El plano indica si cada mesa puede formar
 parte de una asignación para todo el grupo, no solo si está desocupada.
 
-Antes de confirmar, la página valida nombre, teléfono y observaciones y vuelve
-a comprobar disponibilidad. `submitMockReservation` revalida la selección con
-un instante nuevo y devuelve un código `ALF-SIM-…`; no valida el contacto por su
-cuenta ni incorpora una ocupación nueva a los mocks. El bloqueo de doble envío
-es local a esa interfaz, sin garantías de concurrencia entre clientes.
+Antes de confirmar, el formulario valida visualmente el contacto y exige una
+consulta remota válida para la selección. El POST incluye versión esperada y
+clave de idempotencia; el servicio vuelve a validar bajo bloqueo y responde tras
+el commit. Un resultado incierto conserva cuerpo/clave en memoria y permite
+repetir exactamente esa operación, sin iniciar otra reserva ni renovar la sesión.
 
 Las fechas y horas del restaurante se interpretan en la zona configurada,
 inicialmente `Atlantic/Canary`, y no en la zona del navegador. Los tiempos
@@ -273,7 +280,7 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
 Los subpaquetes de carta, QR, reseñas y personal mantienen su estructura. Los
 servicios de reservas y configuración comprueban permisos Django explícitos;
 la API pública admite reservas online con o sin cuenta. Los paneles, el registro
-y la conexión con React quedan para sus etapas posteriores.
+quedan para sus etapas posteriores; la conexión pública con React ya está operativa.
 
 ## Configuración y contratos
 
@@ -283,6 +290,7 @@ y la conexión con React quedan para sus etapas posteriores.
   `frontend/tsconfig.node.json` comprueba la configuración de Vite en Node.
   `frontend/tsconfig.tests.json` sustituye `types` por Node, pero hereda la
   biblioteca DOM del contexto del cliente.
+  `frontend/tsconfig.e2e.json` comprueba Playwright y sus callbacks de navegador.
 - `frontend/package.json` declara scripts y dependencias del cliente; el test
   runner de Node se ejecuta con el runtime nativo y no requiere framework
   adicional.
@@ -308,14 +316,18 @@ de un conjunto acotado de máscaras, grupos y preferencias. No recorre todos los
 subconjuntos físicos posibles ni renderiza el navegador.
 
 La API Django revalida entradas y confirma disponibilidad y escritura de forma
-atómica; la futura integración React consumirá esa autoridad. Los contratos actuales y los
-escenarios de prueba sirven para preparar ese trabajo. El paso 2.3 comprueba
+atómica; React consume esa autoridad. El paso 2.3 comprueba
 asignaciones, rechazos, disponibilidad y fechas contra TypeScript con la
 configuración original; prueba por separado las políticas nuevas aprobadas.
 Las pruebas de Django comprueban arranque, PostgreSQL real, migraciones, usuario
 activo, salud del servidor, persistencia, configuración e integridad concurrente.
 El paso 2.5 añade pruebas HTTP con CSRF real, entradas estrictas, identidad de
 sesión, idempotencia, rollback y snapshots de lectura bajo concurrencia.
+El paso 2.6 añade pruebas de transporte/estado, respuestas reales contra OpenAPI
+y Playwright en escritorio/móvil. `npm run test:browser` prueba la interfaz con
+API controlada; `python manage.py test e2e.browser_scenarios`, desde `backend`,
+reserva a través de React/Vite/Django y verifica PostgreSQL en una base `test_`
+temporal, incluida la recuperación de una respuesta perdida después del commit.
 La guía de persistencia explica los escenarios y la separación de llegadas y
 recursos físicos. GitHub Actions
 ejecuta esas comprobaciones con su propio servicio PostgreSQL y conserva lint,

@@ -2,8 +2,9 @@
 
 La API Django REST Framework usa únicamente la configuración y los compromisos
 persistidos en PostgreSQL. El motor Python decide disponibilidad y asignación;
-`create_reservation` es el único comando de confirmación. React conserva su flujo
-actual: este paso no modifica ni conecta el frontend.
+`create_reservation` es el único comando de confirmación. El paso 2.6 añade la
+[integración React](frontend-backend-integration.md), conservando el flujo visual
+y consumiendo esta autoridad sin cálculo local de disponibilidad.
 
 El contrato completo está en [OpenAPI 3.0.3](reservation-api.openapi.json).
 Las reglas de negocio siguen la [arquitectura aprobada](backend-architecture.md),
@@ -60,6 +61,13 @@ un POST sin CSRF devuelve `403 CSRF_FAILED`, aunque no exista usuario autenticad
 El adaptador no depende de la comprobación CSRF parcial de `SessionAuthentication`:
 la exige antes de autenticar incluso al invitado. No se publican motivos internos
 de fallo de CSRF.
+Desde el paso 2.6, crear una nueva identidad de sesión invitada también rota el
+secreto CSRF. Si otra pestaña sustituye una sesión perdida, el token capturado
+por un intento antiguo falla antes de escribir en otro ámbito de idempotencia.
+Consultar de nuevo la configuración de la misma sesión conserva su secreto;
+el token enmascarado de la respuesta puede variar. No cambia la forma del JSON.
+Una sesión con identidad autenticada que ya no resuelve a su usuario tampoco
+se convierte silenciosamente en invitado: devuelve `403 SESSION_REQUIRED`.
 El mecanismo conserva las comprobaciones documentadas por
 [Django sobre CSRF](https://docs.djangoproject.com/en/5.2/ref/csrf/).
 

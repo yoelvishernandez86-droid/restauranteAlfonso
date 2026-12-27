@@ -1308,7 +1308,8 @@
               "REQUESTED_TABLE_UNAVAILABLE",
               "NO_AVAILABLE_TABLES",
               "INDOOR_EXCEPTION_NOT_ALLOWED",
-              "NO_VALID_COMBINATION"
+              "NO_VALID_COMBINATION",
+              null
             ],
             "nullable": true
           },

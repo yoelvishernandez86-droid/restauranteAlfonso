@@ -8,7 +8,6 @@
 
 import { useState } from "react";
 
-import { addCalendarDays } from "../../utils/reservationDate";
 import ReservationCalendar from "./ReservationCalendar";
 import styles from "./ReservationSteps.module.css";
 
@@ -20,10 +19,11 @@ import styles from "./ReservationSteps.module.css";
  */
 type ReservationDateStepProps = {
   today: string;
+  tomorrow: string | null;
   timeZone: string;
   selectedDate: string | null;
-  todayAvailable: boolean;
-  tomorrowAvailable: boolean;
+  todayAvailable: boolean | null;
+  tomorrowAvailable: boolean | null;
   disabled: boolean;
   onSelect: (date: string) => void;
 };
@@ -36,6 +36,7 @@ type ReservationDateStepProps = {
  */
 export default function ReservationDateStep({
   today,
+  tomorrow,
   timeZone,
   selectedDate,
   todayAvailable,
@@ -43,7 +44,6 @@ export default function ReservationDateStep({
   disabled,
   onSelect,
 }: ReservationDateStepProps) {
-  const tomorrow = addCalendarDays(today, 1);
   // La selección pertenece al asistente; este estado solo controla su presentación.
   const [showCalendar, setShowCalendar] = useState(
     Boolean(selectedDate && selectedDate !== today && selectedDate !== tomorrow),
@@ -76,7 +76,7 @@ export default function ReservationDateStep({
           aria-pressed={selectedDate === tomorrow}
           onClick={
             /** Comunica el día de calendario siguiente calculado desde today. */
-            () => onSelect(tomorrow)}
+              () => { if (tomorrow) onSelect(tomorrow); }}
         >
           Mañana
         </button>
@@ -96,7 +96,7 @@ export default function ReservationDateStep({
         </button>
       </div>
 
-      {(!todayAvailable || !tomorrowAvailable) && (
+      {(todayAvailable === false || tomorrowAvailable === false) && (
         <p className={styles.statusMessage} role="status">
           {!todayAvailable && !tomorrowAvailable
             ? "No hay horas disponibles hoy ni mañana."

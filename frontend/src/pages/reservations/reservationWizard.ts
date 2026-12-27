@@ -4,7 +4,7 @@
  * este reducer solo transforma datos, sin temporizadores ni consultas al motor.
  * El borrador conserva las elecciones y el contacto mientras se retrocede.
  * Al aceptar una selección nueva, la página reconcilia su disponibilidad en el servicio.
- * El código final identifica una confirmación simulada, sin persistencia.
+ * La API aporta la confirmación; este reducer no crea códigos ni decide disponibilidad.
  */
 
 import type {
@@ -24,7 +24,7 @@ type TransitionPhase = "ready" | "exiting" | "entering";
  * Estado temporal de una sesión del formulario, gestionado por useReducer.
  * targetStep solo tiene valor durante la salida; step cambia al comenzar la entrada.
  * errors contiene mensajes por campo o de disponibilidad, y isSubmitting bloquea
- * el envío. confirmationCode hace que la página muestre el resultado simulado.
+ * el envío. confirmationCode identifica el resultado confirmado por la API.
  */
 export type ReservationWizardState = {
   step: ReservationStep;
@@ -59,6 +59,7 @@ export type ReservationWizardAction =
   | { type: "begin-submit" }
   | { type: "submit-failure"; errors: ReservationFormErrors }
   | { type: "submit-success"; confirmationCode: string }
+  | { type: "reconcile"; draft: ReservationDraft; step?: ReservationStep; errors?: ReservationFormErrors }
   | { type: "reset" };
 
 /** Elecciones aún sin realizar (null) y campos de contacto inicialmente vacíos. */
@@ -141,6 +142,8 @@ export function reservationWizardReducer(
         isSubmitting: false,
         confirmationCode: action.confirmationCode,
       };
+    case "reconcile":
+      return { ...state, draft: action.draft, step: action.step ?? state.step, phase: "ready", targetStep: null, errors: action.errors ?? state.errors };
     case "reset":
       return INITIAL_RESERVATION_STATE;
     default: {

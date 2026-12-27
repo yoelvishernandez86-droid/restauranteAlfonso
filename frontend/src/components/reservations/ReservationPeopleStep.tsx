@@ -18,6 +18,7 @@ import styles from "./ReservationSteps.module.css";
 type ReservationPeopleStepProps = {
   selectedCount: number | null;
   maxGuests: number;
+  minGuests?: number;
   disabled: boolean;
   onSelect: (count: number) => void;
 };
@@ -31,6 +32,7 @@ type ReservationPeopleStepProps = {
 export default function ReservationPeopleStep({
   selectedCount,
   maxGuests,
+  minGuests = 1,
   disabled,
   onSelect,
 }: ReservationPeopleStepProps) {
@@ -44,9 +46,9 @@ export default function ReservationPeopleStep({
         role="group"
         aria-label="Número de comensales"
       >
-        {Array.from({ length: Math.min(8, maxGuests) },
+        {Array.from({ length: Math.max(0, Math.min(8, maxGuests) - minGuests + 1) },
           /** Genera cantidades desde uno sin superar el máximo configurado. */
-          (_, index) => index + 1).map(
+          (_, index) => index + minGuests).map(
           /** Presenta una cantidad del tramo visible inicialmente con su estado elegido. */
           (count) => (
           <button
@@ -87,9 +89,9 @@ export default function ReservationPeopleStep({
           aria-label={`Selecciona entre 9 y ${maxGuests} personas`}
         >
           {Array.from(
-            { length: Math.max(0, maxGuests - 8) },
+            { length: Math.max(0, maxGuests - Math.max(9, minGuests) + 1) },
             /** Continúa la secuencia desde nueve hasta el máximo permitido. */
-            (_, index) => index + 9,
+            (_, index) => index + Math.max(9, minGuests),
           ).map(
           /** Presenta una cantidad adicional con las mismas reglas de bloqueo. */
           (count) => (

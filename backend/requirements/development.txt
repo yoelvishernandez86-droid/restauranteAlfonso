@@ -1,2 +1,11 @@
-# El runner integrado de Django no necesita un framework de pruebas adicional.
+# El runner integrado de Django valida también respuestas HTTP reales contra OAS 3.0.
 -r base.txt
+# Solo desarrollo/pruebas; OAS30Validator aplica nullable y enum del contrato.
+openapi-schema-validator==0.6.3
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+referencing==0.36.2
+rpds-py==2026.12.2
+attrs==26.1.0
+rfc3339-validator==0.1.4
+six==1.17.0

@@ -6,9 +6,11 @@ import re
 from uuid import UUID, uuid4
 
 from django.conf import settings
+from django.contrib.auth import SESSION_KEY
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied, SuspiciousOperation
 from django.db import DatabaseError, IntegrityError, InterfaceError, transaction
 from django.http import Http404
+from django.middleware.csrf import rotate_token
 from django.utils.decorators import method_decorator
 from rest_framework import exceptions
 from rest_framework.authentication import SessionAuthentication
@@ -70,11 +72,19 @@ def initialize_guest_session(request):
     """Un UUID aleatorio en la sesión Django; nunca se recibe desde el navegador."""
     if GUEST_SESSION_KEY not in request.session:
         request.session[GUEST_SESSION_KEY] = str(uuid4())
+        # Si otra pestaña sustituye una sesión invitada perdida, una intención
+        # antigua debe fallar con su CSRF original, antes de usar el ámbito nuevo.
+        if not request.user.is_authenticated:
+            rotate_token(request._request)
 
 
 def public_actor(request):
     if request.user.is_authenticated:
         return ActorContext(user=request.user)
+    # Una sesión autenticada que dejó de resolver su usuario no debe cambiar
+    # silenciosamente de ámbito a invitado durante un reintento incierto.
+    if SESSION_KEY in request.session:
+        raise PublicAPIError("SESSION_REQUIRED", 403)
     try:
         session_id = UUID(request.session[GUEST_SESSION_KEY])
     except (KeyError, ValueError, TypeError, AttributeError) as error:

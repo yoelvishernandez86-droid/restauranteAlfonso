@@ -7,7 +7,8 @@ usuario intercambiable mínimo y comprobación técnica. El paso 2.3 añade un
 [persistencia y servicios transaccionales](reservation-persistence.md).
 El paso 2.5 publica la [API de reservas](reservation-api.md), con
 [OpenAPI](reservation-api.openapi.json), sesión automática y protección CSRF.
-React conserva el motor TypeScript y todavía no realiza llamadas al servidor. La
+El paso 2.6 [conecta React con esa API](frontend-backend-integration.md), con proxy
+del mismo origen y pruebas de extremo a extremo en PostgreSQL temporal. La
 [arquitectura aprobada](backend-architecture.md) define las etapas posteriores;
 el [README](../README.md#preparación-del-backend) contiene el recorrido de arranque
 para Linux, macOS y Windows con PowerShell.
@@ -270,7 +271,10 @@ describe los contratos internos y la inicialización, y su
 [informe](backend-step-2.4-report.md) recoge los resultados de PostgreSQL real.
 El paso 2.5 añade la [API pública](reservation-api.md), sin nuevas dependencias ni
 migraciones; `manage.py test` descubre también sus pruebas HTTP con PostgreSQL.
-La conexión React/Django y las ocupaciones se realizarán en sus etapas aprobadas.
+El paso 2.6 incorpora la [integración React/Django](frontend-backend-integration.md),
+validación de respuestas contra OpenAPI y navegador real. Desarrollo necesita los
+requisitos development actualizados, que fijan el validador OAS 3.0; producción
+conserva sus dependencias. Las ocupaciones se realizarán en su etapa aprobada.
 El paso 2.8 añadirá pruebas integrales y
 auditoría final sobre las funciones entregadas; no es motivo para incorporar
 esos módulos anticipadamente en el arranque técnico.

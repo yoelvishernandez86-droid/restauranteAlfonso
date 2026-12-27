@@ -1,6 +1,6 @@
 /**
  * Muestra el resumen y recoge el contacto en la última etapa de la reserva.
- * Reservas mantiene el borrador, valida los campos y realiza el envío simulado;
+ * El flujo compartido mantiene el borrador y confirma mediante la API;
  * este componente comunica cambios sin mantener una copia local de los datos.
  * Los mensajes recibidos enlazan cada campo con su error y el efecto lleva el
  * foco al primer elemento inválido después de una validación.
@@ -13,7 +13,7 @@ import type {
   ReservationDraft,
   ReservationFormErrors,
 } from "../../types/reservation.type";
-import { formatReservationDate } from "../../utils/reservationDate";
+import { formatReservationDate } from "../../utils/publicReservationDate";
 import Button from "../Button/Button";
 import styles from "./ReservationSteps.module.css";
 
@@ -31,6 +31,9 @@ type ReservationContactStepProps = {
   disabled: boolean;
   isSubmitting: boolean;
   tableSummary: string;
+  canSubmit?: boolean;
+  reviewLabel?: string;
+  reviewDisabled?: boolean;
   onChange: (field: "name" | "phone" | "observations", value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onReviewAvailability: () => void;
@@ -49,6 +52,9 @@ export default function ReservationContactStep({
   disabled,
   isSubmitting,
   tableSummary,
+  canSubmit = true,
+  reviewLabel = "Revisar disponibilidad",
+  reviewDisabled = false,
   onChange,
   onSubmit,
   onReviewAvailability,
@@ -175,10 +181,10 @@ export default function ReservationContactStep({
             <button
               className={styles.choiceButton}
               type="button"
-              disabled={disabled || isSubmitting}
+              disabled={disabled || isSubmitting || reviewDisabled}
               onClick={onReviewAvailability}
             >
-              Revisar disponibilidad
+              {reviewLabel}
             </button>
           </div>
         )}
@@ -186,7 +192,7 @@ export default function ReservationContactStep({
         <Button
           className={styles.confirmButton}
           type="submit"
-          disabled={disabled || isSubmitting}
+          disabled={disabled || isSubmitting || !canSubmit}
         >
           {isSubmitting ? "Procesando…" : "Confirmar reserva"}
         </Button>

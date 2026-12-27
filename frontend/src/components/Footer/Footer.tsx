@@ -6,7 +6,7 @@
  * Los datos de contacto y los rótulos son estáticos y no pasan por i18next.
  */
 import Logo from "../Logo/Logo";
-import type { RestaurantConfiguration } from "../../services/reservationConfig.ts";
+import type { PublicConfiguration } from "../../types/reservation-api.type.ts";
 import styles from "./Footer.module.css";
 
 /** Dirección pública usada como consulta del mapa; no procede de configuration. */
@@ -22,9 +22,12 @@ const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURICompo
  * @returns Pie con enlaces de teléfono/mapa y el año actual del reloj del navegador.
  */
 export default function Footer({
-  configuration,
+  configuration, loading, retryDisabled, onRetry,
 }: {
-  configuration: RestaurantConfiguration;
+  configuration: PublicConfiguration | null;
+  loading: boolean;
+  retryDisabled: boolean;
+  onRetry: () => void;
 }) {
   return (
     <footer className={styles.footer}>
@@ -37,10 +40,8 @@ export default function Footer({
         <div className={styles.details}>
           <div>
             <h2>Horario</h2>
-            <p>
-              {configuration.reservation.openingTime}-
-              {configuration.reservation.closingTime}
-            </p>
+            <p>{configuration ? `${configuration.openingTime}-${configuration.closingTime}` : loading ? "Consultando horario…" : "Horario no disponible"}</p>
+            {!configuration && !loading && <button type="button" disabled={retryDisabled} onClick={onRetry}>Reintentar horario</button>}
           </div>
 
           <div>

@@ -14,6 +14,8 @@ El paso 2.5 materializa la API pública descrita en este diseño; su
 [contrato y guía](reservation-api.md) documentan las decisiones HTTP,
 sesión/CSRF, Unicode, idempotencia y límites de despliegue. Los apartados
 históricos siguientes conservan su contexto de diseño aprobado.
+El paso 2.6 materializa la [integración React/Django](frontend-backend-integration.md)
+sin trasladar autoridad de negocio al navegador.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,

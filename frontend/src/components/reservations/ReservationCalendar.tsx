@@ -14,7 +14,7 @@ import {
   createUtcCalendarDate,
   formatDateKey,
   formatReservationDate,
-} from "../../utils/reservationDate";
+} from "../../utils/publicReservationDate";
 import styles from "./ReservationCalendar.module.css";
 
 /**
@@ -109,7 +109,7 @@ export default function ReservationCalendar({
           onClick={
             /** Avanza un mes sin modificar todavía el día seleccionado. */
             () => changeMonth(1)}
-          disabled={disabled}
+          disabled={disabled || (month.year === 9999 && month.month === 11)}
           aria-label="Mes siguiente"
         >
           <span aria-hidden="true">›</span>

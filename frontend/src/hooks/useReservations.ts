@@ -1,7 +1,13 @@
-/**
- * Ubica un posible hook futuro de gestión de reservas del cliente.
- * Actualmente no expone operaciones ni mantiene un listado de reservas.
- * La página Reservas controla directamente su borrador y usa el servicio
- * simulado reservation.service.ts para consultar, reconciliar y confirmar.
- * Este marcador no proporciona persistencia ni sincronización con un servidor.
- */
+/** Suscripción React al mismo flujo en memoria utilizado por App, Reservas y Footer. */
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { reservationFlow } from "../services/reservationFlow.ts";
+export function useReservations() {
+  const state = useSyncExternalStore(reservationFlow.subscribe, reservationFlow.getSnapshot);
+  const [wait, setWait] = useState(0);
+  useEffect(() => { void reservationFlow.loadConfiguration(); }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => setWait(reservationFlow.waitSeconds()), 500);
+    return () => window.clearInterval(timer);
+  }, []);
+  return { state, flow: reservationFlow, wait: Math.max(wait, reservationFlow.waitSeconds()) };
+}

@@ -2,12 +2,13 @@
 // No incluye archivos directamente: tsc -b recorre las referencias inferiores.
 // Separa el navegador, la configuración de Vite ejecutada en Node y las pruebas.
 // Esta división evita añadir globales de Node al contexto de los componentes.
-// npm run build comprueba los tres proyectos antes de generar el bundle con Vite.
+// npm run build comprueba aplicación, configuración, pruebas unitarias y navegador.
 {
   "files": [],
   "references": [
     { "path": "./tsconfig.app.json" },
     { "path": "./tsconfig.node.json" },
-    { "path": "./tsconfig.tests.json" }
+    { "path": "./tsconfig.tests.json" },
+    { "path": "./tsconfig.e2e.json" }
   ]
 }

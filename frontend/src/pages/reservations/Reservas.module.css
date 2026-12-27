@@ -1,5 +1,5 @@
 /*
- * Compone la página del asistente, su cabecera y la confirmación simulada.
+ * Compone la página del asistente, su cabecera y la confirmación persistida.
  * Reservas.tsx aplica data-phase al contenido para sincronizar estas animaciones
  * con los temporizadores de salida (150 ms) y entrada (250 ms).
  * Los controles internos de cada paso se definen en ReservationSteps.module.css.
@@ -28,7 +28,7 @@
   gap: var(--space-3);
 }
 
-.demoNotice {
+.notice {
   color: var(--color-text-secondary);
   font-size: var(--fs-sm);
   text-align: center;
@@ -88,6 +88,7 @@
 
 .stepHeader h2 {
   font-size: clamp(1.75rem, 4vw, 2.5rem);
+  scroll-margin-top: calc(var(--header-height) + var(--space-3));
 }
 
 .backButton {
@@ -115,7 +116,7 @@
   opacity: 0.6;
 }
 
-/* Resultado de la simulación y acción para comenzar otro borrador. */
+/* Confirmación real, recuperación de intentos pendientes y nuevo borrador. */
 .confirmation {
   display: grid;
   gap: var(--space-2);

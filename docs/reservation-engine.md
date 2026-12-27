@@ -1,5 +1,10 @@
 # Motor de reservas: primera fase
 
+Referencia histórica del paso 1, conservada para las pruebas comparativas con
+Python. Desde el paso 2.6, el flujo real usa la
+[integración React/Django](frontend-backend-integration.md); la descripción
+siguiente corresponde a la simulación original, fuera de la ruta productiva.
+
 El motor calcula disponibilidad y asignaciones en el navegador. La página
 `Reservas.tsx` recoge un borrador en cinco pasos y usa el servicio para mostrar
 horas, habilitar mesas, reconciliar selecciones y simular una confirmación.

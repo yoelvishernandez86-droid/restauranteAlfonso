@@ -12,6 +12,8 @@ dist/
 dist-ssr/
 .vite/
 coverage/
+frontend/test-results/
+frontend/playwright-report/
 
 # ==========================
 # BACKEND - Python + Django

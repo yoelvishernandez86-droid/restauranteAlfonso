@@ -38,6 +38,10 @@ jobs:
         run: npm test
       - name: Comprobar tipos y compilar frontend
         run: npm run build
+      - name: Instalar Chromium para escritorio y móvil
+        run: npx playwright install --with-deps chromium
+      - name: Probar React y hooks con API controlada
+        run: npm run test:browser
 
   backend:
     name: Backend · Django y PostgreSQL
@@ -102,6 +106,14 @@ jobs:
         run: python manage.py makemigrations --check --dry-run
       - name: Ejecutar pruebas sobre PostgreSQL
         run: python manage.py test
+      - name: Preparar frontend para extremo a extremo
+        working-directory: frontend
+        run: npm ci
+      - name: Preparar Chromium para extremo a extremo
+        working-directory: frontend
+        run: npx playwright install --with-deps chromium
+      - name: Reservar desde React y verificar PostgreSQL temporal
+        run: python manage.py test e2e.browser_scenarios --verbosity 2
       - name: Comprobar configuración de producción
         env:
           DJANGO_SETTINGS_MODULE: config.settings.production

@@ -10,6 +10,27 @@ from .support import CONFIGURATION_URL, CREATE_URL, PublicAPICase, UNLIMITED
 
 
 class PublicSecurityTests(PublicAPICase):
+    def test_authenticated_session_losing_its_user_cannot_replay_in_a_guest_scope(self):
+        client, csrf = self.new_client(user=self.staff)
+        self.assertEqual(self.post(key="authenticated-intent", client=client, csrf=csrf).status_code, 201)
+        before = self.database_state()
+        self.staff.is_active = False
+        self.staff.save(update_fields=["is_active"])
+        self.assert_error(self.post(key="authenticated-intent", client=client, csrf=csrf), 403, "SESSION_REQUIRED")
+        self.assertEqual(self.database_state(), before)
+
+    def test_new_guest_bootstrap_invalidates_token_of_a_lost_session_after_commit(self):
+        self.assertEqual(self.post(key="original-session").status_code, 201)
+        before = self.database_state()
+        original_cookie = self.client.cookies["csrftoken"].value
+        del self.client.cookies["sessionid"]
+        response = self.client.get(CONFIGURATION_URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotEqual(self.client.cookies["csrftoken"].value, original_cookie)
+        # El POST conserva el token capturado antes de perder la sesión.
+        self.assert_error(self.post(key="original-session"), 403, "CSRF_FAILED")
+        self.assertEqual(self.database_state(), before)
+
     def test_anonymous_post_requires_csrf_even_with_a_valid_session(self):
         before = self.database_state()
         response = self.client.post(CREATE_URL, self.payload(), format="json", HTTP_IDEMPOTENCY_KEY="no-csrf")
