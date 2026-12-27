@@ -1,5 +1,7 @@
 """Ajustes comunes: PostgreSQL obligatorio y API restringida por defecto."""
 
+import os
+
 from config.env import (
     BASE_DIR,
     env_bool,
@@ -88,6 +90,22 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
 }
+
+# El limitador DRF es aproximado. Varios procesos requieren una caché compartida
+# y un límite adicional en el servidor/proxy de confianza (ver la guía de API).
+CACHES = {"default": {
+    "BACKEND": os.environ.get("PUBLIC_API_CACHE_BACKEND", "django.core.cache.backends.locmem.LocMemCache"),
+    "LOCATION": os.environ.get("PUBLIC_API_CACHE_LOCATION", "alfonso-public-api"),
+}}
+PUBLIC_API_THROTTLE_RATES = {
+    "public_read": os.environ.get("PUBLIC_API_READ_RATE", "120/min"),
+    "reservation_create_ip": os.environ.get("PUBLIC_API_CREATE_IP_RATE", "20/min"),
+    "reservation_create_actor": os.environ.get("PUBLIC_API_CREATE_ACTOR_RATE", "10/min"),
+}
+PUBLIC_API_MAX_BODY_BYTES = 16_384
+SESSION_COOKIE_HTTPONLY = True
+SESSION_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SAMESITE = "Lax"
 
 LANGUAGE_CODE = "es-es"
 TIME_ZONE = "Atlantic/Canary"

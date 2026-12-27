@@ -10,6 +10,10 @@ modelos propuestos de este diseño conservan su contexto histórico.
 El paso 2.4 materializa la persistencia y el protocolo común; su
 [guía](reservation-persistence.md) describe modelos, servicios e inicialización,
 y el [informe](backend-step-2.4-report.md) recoge su validación en PostgreSQL.
+El paso 2.5 materializa la API pública descrita en este diseño; su
+[contrato y guía](reservation-api.md) documentan las decisiones HTTP,
+sesión/CSRF, Unicode, idempotencia y límites de despliegue. Los apartados
+históricos siguientes conservan su contexto de diseño aprobado.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,

@@ -197,11 +197,14 @@ esa asociación. No se busca ni vincula por nombre o teléfono.
 
 El contacto original se conserva exactamente. El vigente solo cambia mediante
 un comando explícito con evento. Se exigen nombre/teléfono no vacíos y límites
-técnicos de almacenamiento de 160/80 caracteres, respectivamente. La normalización
-separada del teléfono retira únicamente espacios Unicode, conservando el original;
-no presupone país, no lo convierte a E.164 ni acredita identidad. La validación
-comercial completa del contacto y su equivalencia con el cliente se resolverán
-en la API; no se afirma paridad con su validación visual actual.
+técnicos de almacenamiento de 160/80 caracteres, respectivamente. Desde el paso
+2.5, la normalización separada del teléfono comparte `core.validators.normalize_phone`
+con la API: retira espacios ECMAScript y `().-`, conservando el original. No
+presupone país ni acredita identidad. La [guía de API](reservation-api.md)
+define los límites comerciales, unidades UTF-16 y diferencias técnicas respecto
+al formulario. Este cambio se aplica a nuevas escrituras explícitas; no altera
+las fotografías ni contactos históricos. Los comandos internos conservan sus
+validaciones técnicas para las operaciones autorizadas del personal.
 
 Ejemplo desde `python manage.py shell` tras la inicialización:
 
@@ -347,7 +350,8 @@ el comienzo, acotan las esperas SQL y comprueban el estado confirmado. Una prueb
 consulta `pg_stat_activity` para demostrar una espera de bloqueo real y cruza
 la antelación online antes de permitir que el servicio tome el reloj.
 
-No se implementan API, paneles, registro, puntos, ocupación física, contador
+El paso 2.4 no implementó API; el paso 2.5 incorpora la
+[API pública](reservation-api.md). Siguen fuera de alcance paneles, registro, puntos, ocupación física, contador
 personal, permisos de autoservicio, notificaciones ni retención/anonimización.
 La activación audita el conjunto de compromisos relevantes bajo un bloqueo global;
 es una estrategia inicial de consistencia, no una prueba de carga. El alcance

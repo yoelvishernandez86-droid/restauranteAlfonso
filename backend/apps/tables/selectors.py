@@ -8,6 +8,23 @@ from apps.reservations.domain.configuration import (
     assert_valid_configuration,
 )
 from apps.reservations.domain.types import RestaurantTable
+from core.exceptions import ServiceError
+
+from .models import Restaurant
+
+
+def public_restaurant(*, with_configuration=False):
+    """La identidad estable nunca procede de un parámetro del navegador."""
+    queryset = Restaurant.objects.only("pk")
+    if with_configuration:
+        queryset = Restaurant.objects.select_related("active_configuration")
+    try:
+        restaurant = queryset.get(slug="alfonso")
+    except Restaurant.DoesNotExist as error:
+        raise ServiceError("RESTAURANT_NOT_INITIALIZED") from error
+    if with_configuration and restaurant.active_configuration_id is None:
+        raise ServiceError("RESTAURANT_NOT_INITIALIZED")
+    return restaurant
 
 
 def assignment_to_json(assignment):

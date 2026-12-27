@@ -8,7 +8,9 @@ backend Django con Django REST Framework y PostgreSQL, un usuario personalizado
 mínimo y un endpoint técnico de comprobación. El paso 2.3 incorpora el motor
 Python puro de reservas, con equivalencia comprobada frente al motor TypeScript.
 El paso 2.4 añade persistencia y servicios transaccionales internos en PostgreSQL,
-con configuración versionada, historial e idempotencia. React conserva su motor
+con configuración versionada, historial e idempotencia. El paso 2.5 expone la API
+pública de configuración, disponibilidad y alta, con sesión automática y CSRF
+también para invitados. React conserva su motor
 local hasta la etapa de integración; sus confirmaciones siguen siendo simuladas.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
@@ -23,7 +25,11 @@ Para empezar a mantener el proyecto, lee este recorrido y después la
 dominio y las diferencias aprobadas; el [informe del paso 2.3](docs/backend-step-2.3-report.md)
 recoge su validación. La [guía de persistencia](docs/reservation-persistence.md)
 describe los servicios e inicialización del paso 2.4 y su
-[informe](docs/backend-step-2.4-report.md) registra las pruebas. El
+[informe](docs/backend-step-2.4-report.md) registra las pruebas. La
+[guía de API pública](docs/reservation-api.md), su
+[contrato OpenAPI](docs/reservation-api.openapi.json) y el
+[informe del paso 2.5](docs/backend-step-2.5-report.md) documentan los endpoints,
+sesión/CSRF, idempotencia y límites de despliegue. El
 [informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
 decisiones, pruebas ejecutadas y limitaciones del arranque técnico. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
@@ -206,7 +212,7 @@ primero `localStorage` (`alfonso-language`) y después el idioma del navegador.
 | Estado del formulario | `Reservas.tsx` coordina consultas y eventos; `reservationWizard.ts` concentra el borrador, los pasos, errores y fases visuales. |
 | Servicios futuros | `api.ts` y los servicios de carta, reseñas y camareros son marcadores. Sus tipos, mocks y hooks asociados tampoco implementan acceso a datos. |
 | Dominio Python | `backend/apps/reservations/domain` implementa configuración, asignación, fechas y disponibilidad con entradas explícitas e inmutables, sin ORM ni HTTP. |
-| Servidor | Django y PostgreSQL con inventario versionado y servicios internos de reservas persistentes, transacciones, exclusión GiST, eventos e idempotencia. `/api/health/` sigue siendo el único endpoint de aplicación. |
+| Servidor | Django y PostgreSQL con inventario versionado, reservas persistentes, exclusión GiST, eventos e idempotencia. API pública `/api/v1` de configuración, disponibilidad y confirmación; conserva `/api/health/`. El frontend todavía no la consume. |
 
 El formulario avanza por comensales, fecha, hora, mesa y contacto. Al aceptar una
 selección, el servicio reconcilia el borrador: descarta hora o mesa cuando ya no
@@ -258,11 +264,16 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
 - `backend/apps/tables`: identidades de mesas, configuración versionada,
   validación, activación e inicialización.
 - `backend/requirements`: dependencias fijadas por entorno.
+- `backend/apps/reservations/api`, `public_services.py` y `tests_api`: API pública,
+  consultas PostgreSQL coherentes, confirmación y pruebas HTTP concurrentes.
+- `backend/core/public_api.py`, `validators.py`: sesión/CSRF, errores, límites,
+  parser estricto y validación de contacto compartida.
 - `.github/workflows`: comprobaciones del frontend y del backend con PostgreSQL.
 
 Los subpaquetes de carta, QR, reseñas y personal mantienen su estructura. Los
 servicios de reservas y configuración comprueban permisos Django explícitos;
-todavía no hay API de reservas, paneles, registro ni conexión con React.
+la API pública admite reservas online con o sin cuenta. Los paneles, el registro
+y la conexión con React quedan para sus etapas posteriores.
 
 ## Configuración y contratos
 
@@ -296,13 +307,15 @@ comparaciones entre disponibilidad del plano y servicio, y 92.928 simulaciones
 de un conjunto acotado de máscaras, grupos y preferencias. No recorre todos los
 subconjuntos físicos posibles ni renderiza el navegador.
 
-La futura integración con Django deberá volver a validar entradas y confirmar
-disponibilidad y escritura de forma atómica. Los contratos actuales y los
+La API Django revalida entradas y confirma disponibilidad y escritura de forma
+atómica; la futura integración React consumirá esa autoridad. Los contratos actuales y los
 escenarios de prueba sirven para preparar ese trabajo. El paso 2.3 comprueba
 asignaciones, rechazos, disponibilidad y fechas contra TypeScript con la
 configuración original; prueba por separado las políticas nuevas aprobadas.
 Las pruebas de Django comprueban arranque, PostgreSQL real, migraciones, usuario
 activo, salud del servidor, persistencia, configuración e integridad concurrente.
+El paso 2.5 añade pruebas HTTP con CSRF real, entradas estrictas, identidad de
+sesión, idempotencia, rollback y snapshots de lectura bajo concurrencia.
 La guía de persistencia explica los escenarios y la separación de llegadas y
 recursos físicos. GitHub Actions
 ejecuta esas comprobaciones con su propio servicio PostgreSQL y conserva lint,

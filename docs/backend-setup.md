@@ -5,6 +5,8 @@ El backend utiliza la estructura existente `backend/config`, `backend/core` y
 usuario intercambiable mínimo y comprobación técnica. El paso 2.3 añade un
 [motor Python puro](reservation-engine-python.md); el paso 2.4 incorpora
 [persistencia y servicios transaccionales](reservation-persistence.md).
+El paso 2.5 publica la [API de reservas](reservation-api.md), con
+[OpenAPI](reservation-api.openapi.json), sesión automática y protección CSRF.
 React conserva el motor TypeScript y todavía no realiza llamadas al servidor. La
 [arquitectura aprobada](backend-architecture.md) define las etapas posteriores;
 el [README](../README.md#preparación-del-backend) contiene el recorrido de arranque
@@ -141,10 +143,14 @@ operativos cliente, camarero o encargado. El paso 2.4 declara los permisos
 `reservations.operate_reservation` y `tables.manage_configuration`, comprobados
 en servicios internos; no asigna esos permisos ni crea grupos automáticamente.
 `is_staff` por sí solo no autoriza operaciones de negocio. No hay registro de clientes, perfiles,
-recompensas, formulario de acceso React o endpoints de negocio.
+recompensas ni formulario de acceso React. La API pública del paso 2.5 permite
+el alta online sin registro; los endpoints del personal no se implementan todavía.
 
-DRF utiliza autenticación de sesión y acceso autenticado por defecto. La única
-excepción pública creada en esta etapa es `GET /api/health/`, que realiza una
+DRF utiliza autenticación de sesión y acceso autenticado por defecto. El paso 2.5
+declara explícitamente los cuatro endpoints anónimos de configuración,
+disponibilidad y alta bajo `/api/v1`; la [guía de API](reservation-api.md) explica
+bootstrap de sesión, CSRF, límites configurables y caché compartida para varios
+procesos. El endpoint técnico `GET /api/health/` realiza una
 consulta PostgreSQL real:
 
 | Resultado | Código | Cuerpo |
@@ -262,7 +268,9 @@ motor TypeScript. El paso 2.4 implementa inventario, versiones, reservas,
 recursos, historial y transacciones. Su [guía](reservation-persistence.md)
 describe los contratos internos y la inicialización, y su
 [informe](backend-step-2.4-report.md) recoge los resultados de PostgreSQL real.
-La API, la conexión React/Django y las ocupaciones se realizarán en sus etapas aprobadas.
+El paso 2.5 añade la [API pública](reservation-api.md), sin nuevas dependencias ni
+migraciones; `manage.py test` descubre también sus pruebas HTTP con PostgreSQL.
+La conexión React/Django y las ocupaciones se realizarán en sus etapas aprobadas.
 El paso 2.8 añadirá pruebas integrales y
 auditoría final sobre las funciones entregadas; no es motivo para incorporar
 esos módulos anticipadamente en el arranque técnico.

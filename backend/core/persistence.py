@@ -3,7 +3,7 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from django.db import models, transaction
+from django.db import connection, models, transaction
 
 
 _locked_restaurant = ContextVar("locked_restaurant", default=None)
@@ -70,3 +70,15 @@ def _initialization_transaction():
             yield
         finally:
             _locked_restaurant.reset(token)
+
+
+@contextmanager
+def public_read_snapshot():
+    """Fotografía PostgreSQL propia, sin heredar lecturas ni bloquear escritores."""
+    if connection.vendor != "postgresql" or connection.in_atomic_block:
+        raise RuntimeError("La consulta pública requiere una transacción PostgreSQL nueva.")
+    with transaction.atomic(durable=True):
+        # Debe preceder incluso a la lectura de la versión y de su revisión.
+        with connection.cursor() as cursor:
+            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        yield

@@ -1,7 +1,7 @@
 """Comandos internos: bloqueo, reloj único, motor puro, persistencia e historial."""
 
 from dataclasses import asdict, dataclass
-from datetime import date as civil_date, datetime, timedelta, timezone as datetime_timezone
+from datetime import date as civil_date
 import hashlib
 import json
 import uuid
@@ -12,16 +12,17 @@ from apps.tables.selectors import configuration_to_domain
 from core.actors import idempotency_scope, require_permission, resolve_actor
 from core.exceptions import ServiceError
 from core.persistence import restaurant_transaction
+from core.validators import normalize_phone
 
 from .domain.availability import get_assignment_result
 from .domain.dates import get_reservation_interval, is_integer
 from .domain.types import AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, TablePreference
 from .models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock, TableAllocation
 from .selectors import reservation_inputs
+from .intervals import representable_utc_interval as _representable_utc_interval
 
 
 ENGINE_VERSION = "python-2.4"
-_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=datetime_timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -65,9 +66,8 @@ def _validate_selection(selection):
 
 
 def _normalized_phone(phone):
-    # Normalización conservadora y separada: solo retira espacios Unicode.
-    # No acredita identidad ni presupone país o equivalencia de dos teléfonos.
-    return "".join(phone.split())
+    # La API y las escrituras internas comparten exactamente la normalización.
+    return normalize_phone(phone)
 
 
 def _operation(restaurant, context, key, payload, *, staff=False):
@@ -150,18 +150,6 @@ def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, referenc
         reservation=reservation, result=after, created_at=reference,
     )
     return ReservationResult(reservation.pk, after)
-
-
-def _representable_utc_interval(interval):
-    """Adapta los microsegundos del dominio sin ampliar el rango del ORM.
-
-    El dominio puede representar UTC fuera de los años 1–9999. Se comprueban
-    ambos extremos antes de consultar disponibilidad o escribir compromisos.
-    """
-    try:
-        return tuple(_UTC_EPOCH + timedelta(microseconds=instant) for instant in interval)
-    except OverflowError as error:
-        raise ServiceError("RESERVATION_INTERVAL_OUT_OF_RANGE") from error
 
 
 def _assign(restaurant, selection, reference, *, policy, expected_configuration_id, exclude_id=None):

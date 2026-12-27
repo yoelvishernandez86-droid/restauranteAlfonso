@@ -1,9 +1,10 @@
-"""Rutas técnicas del paso 2.2; todavía no publica endpoints de reservas."""
+"""Salud técnica y API pública de reservas versionada."""
 
-from django.urls import path
+from django.urls import include, path
 
 from core.health import HealthView
 
 urlpatterns = [
     path("api/health/", HealthView.as_view(), name="health"),
+    path("api/v1/", include("apps.reservations.api.urls")),
 ]
