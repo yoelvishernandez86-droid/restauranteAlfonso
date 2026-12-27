@@ -1,7 +1,7 @@
 """Comandos internos: bloqueo, reloj único, motor puro, persistencia e historial."""
 
 from dataclasses import asdict, dataclass
-from datetime import date as civil_date, timedelta
+from datetime import date as civil_date, datetime, timedelta, timezone as datetime_timezone
 import hashlib
 import json
 import uuid
@@ -14,13 +14,14 @@ from core.exceptions import ServiceError
 from core.persistence import restaurant_transaction
 
 from .domain.availability import get_assignment_result
-from .domain.dates import is_integer, local_datetime_to_instant
+from .domain.dates import get_reservation_interval, is_integer
 from .domain.types import AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, TablePreference
 from .models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock, TableAllocation
 from .selectors import reservation_inputs
 
 
 ENGINE_VERSION = "python-2.4"
+_UTC_EPOCH = datetime(1970, 1, 1, tzinfo=datetime_timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -151,6 +152,18 @@ def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, referenc
     return ReservationResult(reservation.pk, after)
 
 
+def _representable_utc_interval(interval):
+    """Adapta los microsegundos del dominio sin ampliar el rango del ORM.
+
+    El dominio puede representar UTC fuera de los años 1–9999. Se comprueban
+    ambos extremos antes de consultar disponibilidad o escribir compromisos.
+    """
+    try:
+        return tuple(_UTC_EPOCH + timedelta(microseconds=instant) for instant in interval)
+    except OverflowError as error:
+        raise ServiceError("RESERVATION_INTERVAL_OUT_OF_RANGE") from error
+
+
 def _assign(restaurant, selection, reference, *, policy, expected_configuration_id, exclude_id=None):
     if restaurant.active_configuration_id is None:
         raise ServiceError("RESTAURANT_NOT_INITIALIZED")
@@ -160,15 +173,13 @@ def _assign(restaurant, selection, reference, *, policy, expected_configuration_
     configuration = configuration_to_domain(version)
     # El motor conserva su precedencia para entradas inválidas. Los recursos se
     # leen una vez conocida una ventana válida, siempre después del bloqueo.
-    from .domain.dates import get_reservation_interval
     interval = get_reservation_interval(selection.date, selection.time, configuration.reservation)
-    start = local_datetime_to_instant(selection.date, selection.time, configuration.reservation.time_zone)
-    if interval is None or start is None:
+    if interval is None:
         resources, arrivals = (), ()
     else:
+        interval = _representable_utc_interval(interval)
         resources, arrivals = reservation_inputs(
-            restaurant.pk, start, start + timedelta(minutes=configuration.reservation.duration_minutes),
-            exclude_id=exclude_id,
+            restaurant.pk, *interval, exclude_id=exclude_id,
         )
     result = get_assignment_result(
         selection.date, selection.time, selection.guest_count, selection.preference,
@@ -177,17 +188,16 @@ def _assign(restaurant, selection, reference, *, policy, expected_configuration_
     )
     if result.reason:
         raise ServiceError(result.reason)
-    return version, configuration, result.assignment, start
+    return version, configuration, result.assignment, interval
 
 
-def _apply_assignment(reservation, version, configuration, assignment, start, selection):
+def _apply_assignment(reservation, version, configuration, assignment, interval, selection):
     reservation.configuration = version
     reservation.guest_count = selection.guest_count
     reservation.preference_kind = selection.preference.kind
     reservation.preference_table_id = selection.preference.table_id
-    reservation.starts_at = start
+    reservation.starts_at, reservation.ends_at = interval
     reservation.duration_minutes = configuration.reservation.duration_minutes
-    reservation.ends_at = start + timedelta(minutes=reservation.duration_minutes)
     reservation.local_date = civil_date.fromisoformat(selection.date)
     reservation.local_time = selection.time
     reservation.time_zone = configuration.reservation.time_zone
@@ -245,7 +255,7 @@ def create_reservation(restaurant_id, selection, contact, *, context, idempotenc
                 raise ServiceError("INVALID_CUSTOMER_IDENTITY")
             owner, policy = customer_user, AUTHORIZED_STAFF_POLICY
         reference = timezone.now()
-        version, configuration, assignment, start = _assign(
+        version, configuration, assignment, interval = _assign(
             restaurant, selection, reference, policy=policy, expected_configuration_id=expected_configuration_id,
         )
         reservation = Reservation(
@@ -256,7 +266,7 @@ def create_reservation(restaurant_id, selection, contact, *, context, idempotenc
             normalized_phone=_normalized_phone(contact.phone), notes=contact.notes,
             created_at=reference, updated_at=reference,
         )
-        _apply_assignment(reservation, version, configuration, assignment, start, selection)
+        _apply_assignment(reservation, version, configuration, assignment, interval, selection)
         reservation.save()
         _persist_commitment(reservation, assignment)
         return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
@@ -289,11 +299,11 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
             raise ServiceError("INVALID_TRANSITION")
         before = reservation_snapshot(reservation)
         reference = timezone.now()
-        version, configuration, assignment, start = _assign(
+        version, configuration, assignment, interval = _assign(
             restaurant, selection, reference, policy=AUTHORIZED_STAFF_POLICY,
             expected_configuration_id=expected_configuration_id, exclude_id=reservation.pk,
         )
-        _apply_assignment(reservation, version, configuration, assignment, start, selection)
+        _apply_assignment(reservation, version, configuration, assignment, interval, selection)
         reservation.status = Reservation.Status.CONFIRMED
         reservation.revision += 1
         reservation.updated_at = reference

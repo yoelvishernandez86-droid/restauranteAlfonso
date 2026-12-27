@@ -84,6 +84,42 @@ se registran en admin. Scripts, tareas y futuros adaptadores deben llamar a los
 servicios. La exclusión SQL no sustituye este protocolo para sillas y cupos;
 una escritura SQL administrativa que lo eluda no ofrece esas garantías globales.
 
+## Intervalos absolutos y rango representable del ORM
+
+El intervalo de una selección se obtiene de `get_reservation_interval`: sus
+extremos son microsegundos enteros desde el epoch Unix. El dominio conserva ese
+contrato, incluso cuando un instante UTC cae fuera del rango de `datetime`.
+Que una fecha civil sea válida en su zona no garantiza que sus dos extremos
+puedan almacenarse y recuperarse con el ORM y el driver de PostgreSQL.
+
+Antes de consultar disponibilidad para el intervalo candidato, `_assign` convierte
+ambos extremos mediante `_representable_utc_interval`. La conversión suma los
+microsegundos enteros a `1970-01-01T00:00:00+00:00`; no utiliza timestamps de coma
+flotante ni aritmética de duración civil. Ambos extremos deben pertenecer al
+rango UTC inclusivo `0001-01-01T00:00:00+00:00` a
+`9999-12-31T23:59:59.999999+00:00`.
+
+Si cualquiera queda fuera, el comando devuelve
+`ServiceError("RESERVATION_INTERVAL_OUT_OF_RANGE")` antes de consultar nuevos
+recursos o escribir. No ajusta la fecha ni recorta el intervalo. El rechazo no
+modifica reservas, bloques, asignaciones, eventos, idempotencia ni revisiones.
+Una clave de una operación rechazada no queda consumida.
+
+El mismo par de `datetime` UTC convertidos se utiliza al consultar recursos,
+aplicar la asignación y persistir reserva, bloque y mesas. `_apply_assignment`
+no vuelve a calcular el final a partir de la duración. Las altas, reprogramaciones
+y reactivaciones comparten esta lógica; la duración guardada sigue siendo la
+aplicada por la configuración y las operaciones fallidas conservan íntegramente
+sus condiciones anteriores.
+
+Por ejemplo, `9999-12-31 13:00` en `Pacific/Honolulu`, con 90 minutos de duración,
+empieza en un UTC representable pero termina en el año 10000: el dominio mantiene
+su intervalo válido y la persistencia lo rechaza con ese error controlado.
+A las 12:00 del mismo día, con una configuración que permita ese inicio, ambos
+extremos UTC son representables y la reserva se puede persistir y recuperar.
+Es una frontera técnica del almacenamiento, no un horizonte máximo de reservas.
+El motor puro, sus reglas temporales y sus validaciones DST permanecen intactos.
+
 ## Configuración versionada
 
 `apps.tables.selectors.configuration_to_domain(version)` reconstruye una
