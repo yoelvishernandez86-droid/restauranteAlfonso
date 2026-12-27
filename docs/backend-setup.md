@@ -3,8 +3,9 @@
 El backend utiliza la estructura existente `backend/config`, `backend/core` y
 `backend/apps`. Incorpora Django, Django REST Framework (DRF), PostgreSQL,
 usuario intercambiable mínimo y comprobación técnica. El paso 2.3 añade un
-[motor Python puro](reservation-engine-python.md); React conserva el motor
-TypeScript y todavía no realiza llamadas al servidor. La
+[motor Python puro](reservation-engine-python.md); el paso 2.4 incorpora
+[persistencia y servicios transaccionales](reservation-persistence.md).
+React conserva el motor TypeScript y todavía no realiza llamadas al servidor. La
 [arquitectura aprobada](backend-architecture.md) define las etapas posteriores;
 el [README](../README.md#preparación-del-backend) contiene el recorrido de arranque
 para Linux, macOS y Windows con PowerShell.
@@ -104,6 +105,7 @@ entorno virtual y la carpeta `backend`, se aplican las migraciones versionadas:
 ```bash
 python manage.py check
 python manage.py migrate
+python manage.py initialize_restaurant
 python manage.py makemigrations --check --dry-run
 python manage.py test
 ```
@@ -111,8 +113,11 @@ python manage.py test
 Estos comandos usan `python` del entorno virtual activado; el README muestra los
 ejecutables completos para no depender de su activación en cada plataforma.
 `migrate` aplica la migración inicial de `accounts.User`, las migraciones de
-Django y la habilitación de `btree_gist`. La extensión queda preparada sin crear
-todavía reservas, inventario o restricciones de asignación. PostgreSQL será la
+Django, inventario, versiones, reservas, recursos e historial. La extensión
+`btree_gist` precede a la exclusión temporal de mesas. Los triggers preservan
+versiones activadas e historial y comprueban la proyección al commit.
+`initialize_restaurant` prepara la configuración aprobada de forma idempotente;
+no importa los mocks ni sustituye una configuración activa posterior. PostgreSQL será la
 única base soportada en esta etapa; no hay fallback a SQLite.
 
 Las pruebas crean otra base PostgreSQL, ejecutan sus migraciones y la eliminan
@@ -132,7 +137,10 @@ conservarse.
 `accounts.User` hereda de `AbstractUser` y se configura en `AUTH_USER_MODEL`
 antes de las primeras migraciones. Se conserva la infraestructura estándar de
 usuarios y grupos de Django para las próximas etapas, sin crear ahora los roles
-operativos cliente, camarero o encargado. No hay registro de clientes, perfiles,
+operativos cliente, camarero o encargado. El paso 2.4 declara los permisos
+`reservations.operate_reservation` y `tables.manage_configuration`, comprobados
+en servicios internos; no asigna esos permisos ni crea grupos automáticamente.
+`is_staff` por sí solo no autoriza operaciones de negocio. No hay registro de clientes, perfiles,
 recompensas, formulario de acceso React o endpoints de negocio.
 
 DRF utiliza autenticación de sesión y acceso autenticado por defecto. La única
@@ -250,8 +258,11 @@ elegido y fijado en su etapa correspondiente; Waitress utiliza WSGI.
 ## Continuación del proyecto
 
 El paso 2.3 implementa el motor puro y sus contratos en Python, sin cambiar el
-motor TypeScript. Las entidades de reservas, mesas u ocupaciones, la API de
-reservas y la conexión React/Django se realizarán en sus etapas aprobadas.
+motor TypeScript. El paso 2.4 implementa inventario, versiones, reservas,
+recursos, historial y transacciones. Su [guía](reservation-persistence.md)
+describe los contratos internos y la inicialización, y su
+[informe](backend-step-2.4-report.md) recoge los resultados de PostgreSQL real.
+La API, la conexión React/Django y las ocupaciones se realizarán en sus etapas aprobadas.
 El paso 2.8 añadirá pruebas integrales y
 auditoría final sobre las funciones entregadas; no es motivo para incorporar
 esos módulos anticipadamente en el arranque técnico.

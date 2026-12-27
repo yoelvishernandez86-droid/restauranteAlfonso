@@ -26,6 +26,8 @@ INSTALLED_APPS = [
     "rest_framework",
     "core.apps.CoreConfig",
     "apps.accounts.apps.AccountsConfig",
+    "apps.tables.apps.TablesConfig",
+    "apps.reservations.apps.ReservationsConfig",
 ]
 
 MIDDLEWARE = [

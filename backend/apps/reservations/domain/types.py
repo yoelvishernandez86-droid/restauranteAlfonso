@@ -82,6 +82,15 @@ class ExistingReservation:
 
 
 @dataclass(frozen=True)
+class ExistingArrival:
+    """Una llegada por reserva, independiente de su compromiso físico vigente."""
+    start_at: datetime
+
+    def __post_init__(self):
+        to_epoch_microseconds(self.start_at)
+
+
+@dataclass(frozen=True)
 class ReservationPolicy:
     """Política efectiva del servidor, nunca campo de la solicitud del cliente.
 

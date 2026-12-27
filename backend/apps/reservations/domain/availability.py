@@ -21,7 +21,7 @@ from .dates import (
     to_epoch_microseconds,
 )
 from .types import (
-    ONLINE_POLICY, AssignmentReason, ExistingReservation, ReservationAvailability,
+    ONLINE_POLICY, AssignmentReason, ExistingArrival, ExistingReservation, ReservationAvailability,
     ReservationPolicy, TableAssignment, TableAssignmentResult, TableAvailability,
     TablePreference, TimeSlotAvailability,
 )
@@ -41,17 +41,19 @@ class _Interval:
 class _Context:
     configuration: RestaurantConfiguration
     intervals: tuple[_Interval, ...]
+    arrivals: tuple[tuple[str | None, int | None], ...]
     reference: datetime
     policy: ReservationPolicy
 
 
-def _create_context(configuration, reservations, reference, policy) -> _Context:
+def _create_context(configuration, reservations, reference, policy, arrivals=None) -> _Context:
     assert_valid_configuration(configuration)
     to_epoch_microseconds(reference)
     if not isinstance(policy, ReservationPolicy):
         raise ValueError("La política efectiva debe proporcionarla el servidor.")
     intervals = []
-    for booking in tuple(reservations):
+    reservations = tuple(reservations)
+    for booking in reservations:
         if not isinstance(booking, ExistingReservation):
             raise ValueError("Se requieren ocupaciones con intervalos absolutos individuales.")
         try:
@@ -65,7 +67,23 @@ def _create_context(configuration, reservations, reference, policy) -> _Context:
             to_epoch_microseconds(booking.start_at), to_epoch_microseconds(booking.end_at),
             booking.guest_count, booking.table_ids, arrival_date, arrival_minute,
         ))
-    return _Context(configuration, tuple(intervals), reference, policy)
+    if arrivals is None:
+        # Compatibilidad del paso 2.3: cada compromiso suponía también llegada.
+        arrival_values = tuple((i.arrival_date, i.arrival_minute) for i in intervals)
+    else:
+        values = []
+        for arrival in tuple(arrivals):
+            if not isinstance(arrival, ExistingArrival):
+                raise ValueError("Se requieren llegadas con inicio absoluto.")
+            try:
+                values.append((
+                    get_local_date_key(arrival.start_at, configuration.reservation.time_zone),
+                    get_local_minute_of_day(arrival.start_at, configuration.reservation.time_zone),
+                ))
+            except (OverflowError, ValueError):
+                values.append((None, None))
+        arrival_values = tuple(values)
+    return _Context(configuration, tuple(intervals), arrival_values, reference, policy)
 
 
 def overlaps(first_start: int, first_end: int, second_start: int, second_end: int) -> bool:
@@ -117,9 +135,9 @@ def _candidate(date, time, guest_count, context: _Context) -> tuple[AssignmentRe
         return "INVALID_TIME", ()
     slot_start, slot_end = get_arrival_slot_bounds(minute, r)
     arrivals = sum(
-        interval.arrival_date == date and interval.arrival_minute is not None
-        and slot_start <= interval.arrival_minute < slot_end
-        for interval in context.intervals
+        arrival_date == date and arrival_minute is not None
+        and slot_start <= arrival_minute < slot_end
+        for arrival_date, arrival_minute in context.arrivals
     )
     if arrivals >= r.max_reservations_per_slot:
         return "SLOT_FULL", ()
@@ -158,9 +176,10 @@ def get_assignment_result(
     date: str, time: str, guest_count: int, preference: TablePreference, *,
     configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
     reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+    arrivals: Sequence[ExistingArrival] | None = None,
 ) -> TableAssignmentResult:
     """Precedencia: grupo → fecha → hora → cupo → sillas → motor físico."""
-    context = _create_context(configuration, reservations, reference, policy)
+    context = _create_context(configuration, reservations, reference, policy, arrivals)
     return _result(date, time, guest_count, preference, context)
 
 
@@ -168,10 +187,11 @@ def get_table_assignment(
     date: str, time: str, guest_count: int, preference: TablePreference, *,
     configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
     reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+    arrivals: Sequence[ExistingArrival] | None = None,
 ) -> TableAssignment | None:
     return get_assignment_result(
         date, time, guest_count, preference, configuration=configuration,
-        reservations=reservations, reference=reference, policy=policy,
+        reservations=reservations, reference=reference, policy=policy, arrivals=arrivals,
     ).assignment
 
 
@@ -189,8 +209,9 @@ def get_available_tables(
     date: str, time: str, guest_count: int, *,
     configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
     reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+    arrivals: Sequence[ExistingArrival] | None = None,
 ) -> tuple[TableAvailability, ...]:
-    context = _create_context(configuration, reservations, reference, policy)
+    context = _create_context(configuration, reservations, reference, policy, arrivals)
     if _input_reason(date, time, guest_count, context):
         return ()
     _, free_ids = _candidate(date, time, guest_count, context)
@@ -201,8 +222,9 @@ def get_time_slots(
     date: str, guest_count: int, *, configuration: RestaurantConfiguration,
     reservations: Sequence[ExistingReservation], reference: datetime,
     policy: ReservationPolicy = ONLINE_POLICY,
+    arrivals: Sequence[ExistingArrival] | None = None,
 ) -> tuple[TimeSlotAvailability, ...]:
-    context = _create_context(configuration, reservations, reference, policy)
+    context = _create_context(configuration, reservations, reference, policy, arrivals)
     r = configuration.reservation
     if not is_valid_reservation_date_key(date) or not is_valid_guest_count(guest_count, r):
         return ()
@@ -224,8 +246,9 @@ def get_reservation_availability(
     date: str, time: str, guest_count: int, preference: TablePreference, *,
     configuration: RestaurantConfiguration, reservations: Sequence[ExistingReservation],
     reference: datetime, policy: ReservationPolicy = ONLINE_POLICY,
+    arrivals: Sequence[ExistingArrival] | None = None,
 ) -> ReservationAvailability:
-    context = _create_context(configuration, reservations, reference, policy)
+    context = _create_context(configuration, reservations, reference, policy, arrivals)
     reason, free_ids = _candidate(date, time, guest_count, context)
     if reason:
         tables = tuple(TableAvailability(

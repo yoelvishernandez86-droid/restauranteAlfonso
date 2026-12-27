@@ -1,0 +1,391 @@
+"""Comandos internos: bloqueo, reloj único, motor puro, persistencia e historial."""
+
+from dataclasses import asdict, dataclass
+from datetime import date as civil_date, timedelta
+import hashlib
+import json
+import uuid
+
+from django.utils import timezone
+
+from apps.tables.selectors import configuration_to_domain
+from core.actors import idempotency_scope, require_permission, resolve_actor
+from core.exceptions import ServiceError
+from core.persistence import restaurant_transaction
+
+from .domain.availability import get_assignment_result
+from .domain.dates import is_integer, local_datetime_to_instant
+from .domain.types import AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, TablePreference
+from .models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock, TableAllocation
+from .selectors import reservation_inputs
+
+
+ENGINE_VERSION = "python-2.4"
+
+
+@dataclass(frozen=True)
+class ReservationSelection:
+    date: str
+    time: str
+    guest_count: int
+    preference: TablePreference = TablePreference()
+
+
+@dataclass(frozen=True)
+class ReservationContact:
+    name: str
+    phone: str
+    notes: str = ""
+
+
+@dataclass(frozen=True)
+class ReservationResult:
+    """El resultado confirmado original, incluso si después cambia la reserva."""
+    reservation_id: uuid.UUID
+    snapshot: dict
+
+
+def _validate_contact(contact):
+    if not isinstance(contact, ReservationContact) or any(
+        not isinstance(v, str) or not v.strip() or len(v) > limit
+        for v, limit in ((contact.name, 160), (contact.phone, 80))
+    ) or not isinstance(contact.notes, str):
+        raise ServiceError("INVALID_CONTACT")
+
+
+def _validate_selection(selection):
+    if not isinstance(selection, ReservationSelection) or not isinstance(selection.preference, TablePreference):
+        raise ServiceError("INVALID_SELECTION")
+    preference = selection.preference
+    if (preference.kind not in ("automatic", "specific")
+        or (preference.kind == "automatic" and preference.table_id is not None)
+        or (preference.kind == "specific" and (not is_integer(preference.table_id) or preference.table_id < 1))):
+        raise ServiceError("INVALID_PREFERENCE")
+
+
+def _normalized_phone(phone):
+    # Normalización conservadora y separada: solo retira espacios Unicode.
+    # No acredita identidad ni presupone país o equivalencia de dos teléfonos.
+    return "".join(phone.split())
+
+
+def _operation(restaurant, context, key, payload, *, staff=False):
+    actor = resolve_actor(context)
+    if staff:
+        require_permission(actor, "reservations.operate_reservation")
+    scope = idempotency_scope(context, actor)
+    if not isinstance(key, str) or not key.strip() or len(key) > 128:
+        raise ServiceError("INVALID_IDEMPOTENCY_KEY")
+    content = json.dumps(payload, sort_keys=True, ensure_ascii=True, separators=(",", ":"), allow_nan=False)
+    fingerprint = hashlib.sha256(content.encode("utf-8")).hexdigest()
+    record = IdempotencyRecord.objects.filter(restaurant=restaurant, scope=scope, key=key).first()
+    if record is not None:
+        if record.request_fingerprint != fingerprint:
+            raise ServiceError("IDEMPOTENCY_KEY_REUSED")
+        return actor, scope, fingerprint, ReservationResult(record.reservation_id, record.result)
+    return actor, scope, fingerprint, None
+
+
+def reservation_snapshot(reservation):
+    """Fotografía de condiciones y proyección; solo para uso interno autorizado."""
+    block = reservation.resource_block
+    return {
+        "id": str(reservation.pk), "public_code": reservation.public_code,
+        "revision": reservation.revision, "status": reservation.status,
+        "configuration_id": reservation.configuration_id, "engine_version": reservation.engine_version,
+        "customer_user_id": reservation.customer_user_id, "created_by_id": reservation.created_by_id,
+        "origin": reservation.origin, "guest_count": reservation.guest_count,
+        "original_name": reservation.original_name, "original_phone": reservation.original_phone,
+        "contact_name": reservation.contact_name, "contact_phone": reservation.contact_phone,
+        "normalized_phone": reservation.normalized_phone, "notes": reservation.notes,
+        "starts_at": reservation.starts_at.isoformat(), "ends_at": reservation.ends_at.isoformat(),
+        "duration_minutes": reservation.duration_minutes,
+        "local_date": reservation.local_date.isoformat(), "local_time": reservation.local_time,
+        "time_zone": reservation.time_zone,
+        "preference": {"kind": reservation.preference_kind, "table_id": reservation.preference_table_id},
+        "assignment": {
+            "table_ids": list(block.allocations.order_by("position").values_list("table__engine_id", flat=True)),
+            "zone": reservation.assigned_zone, "head_seats_used": reservation.head_seats_used,
+            "is_exceptional": reservation.is_exceptional, "mode": reservation.assignment_mode,
+        },
+        "resource_block": {
+            "starts_at": block.starts_at.isoformat(), "ends_at": block.ends_at.isoformat(),
+            "chair_count": block.chair_count, "blocks_availability": block.blocks_availability,
+        },
+        "created_at": reservation.created_at.isoformat(), "updated_at": reservation.updated_at.isoformat(),
+    }
+
+
+def validate_reservation_projection(reservation):
+    """Comprueba la única proyección operativa antes de cerrar cada comando."""
+    block = ResourceBlock.objects.get(reservation=reservation)
+    rows = list(block.allocations.select_related("table").order_by("position"))
+    if (reservation.configuration.restaurant_id != reservation.restaurant_id
+        or block.restaurant_id != reservation.restaurant_id
+        or block.chair_count != reservation.guest_count or block.starts_at != reservation.starts_at
+        or not block.starts_at < block.ends_at <= reservation.ends_at
+        or not rows or [a.position for a in rows] != list(range(len(rows)))
+        or any(a.table.restaurant_id != reservation.restaurant_id or a.starts_at != block.starts_at
+               or a.ends_at != block.ends_at or a.blocks_availability != block.blocks_availability for a in rows)
+        or set(a.table_id for a in rows) - set(reservation.configuration.inventory.values_list("table_id", flat=True))
+        or (reservation.status in (Reservation.Status.CONFIRMED, Reservation.Status.ARRIVED)
+            and (not block.blocks_availability or block.ends_at != reservation.ends_at))
+        or (reservation.status in (Reservation.Status.CANCELLED, Reservation.Status.NO_SHOW) and block.blocks_availability)):
+        raise ServiceError("INCONSISTENT_RESOURCE_PROJECTION")
+
+
+def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, reference, event_type, before, reason=""):
+    validate_reservation_projection(reservation)
+    after = reservation_snapshot(reservation)
+    ReservationEvent.objects.create(
+        reservation=reservation, event_type=event_type, actor=actor, occurred_at=reference,
+        previous_status=before.get("status", ""), new_status=reservation.status,
+        reason=reason, revision=reservation.revision, before=before, after=after,
+    )
+    restaurant.availability_revision += 1
+    restaurant.save(update_fields=["availability_revision"])
+    IdempotencyRecord.objects.create(
+        restaurant=restaurant, scope=scope, key=key, request_fingerprint=fingerprint,
+        reservation=reservation, result=after, created_at=reference,
+    )
+    return ReservationResult(reservation.pk, after)
+
+
+def _assign(restaurant, selection, reference, *, policy, expected_configuration_id, exclude_id=None):
+    if restaurant.active_configuration_id is None:
+        raise ServiceError("RESTAURANT_NOT_INITIALIZED")
+    if expected_configuration_id is not None and restaurant.active_configuration_id != expected_configuration_id:
+        raise ServiceError("CONFIGURATION_CHANGED")
+    version = restaurant.active_configuration
+    configuration = configuration_to_domain(version)
+    # El motor conserva su precedencia para entradas inválidas. Los recursos se
+    # leen una vez conocida una ventana válida, siempre después del bloqueo.
+    from .domain.dates import get_reservation_interval
+    interval = get_reservation_interval(selection.date, selection.time, configuration.reservation)
+    start = local_datetime_to_instant(selection.date, selection.time, configuration.reservation.time_zone)
+    if interval is None or start is None:
+        resources, arrivals = (), ()
+    else:
+        resources, arrivals = reservation_inputs(
+            restaurant.pk, start, start + timedelta(minutes=configuration.reservation.duration_minutes),
+            exclude_id=exclude_id,
+        )
+    result = get_assignment_result(
+        selection.date, selection.time, selection.guest_count, selection.preference,
+        configuration=configuration, reservations=resources, arrivals=arrivals,
+        reference=reference, policy=policy,
+    )
+    if result.reason:
+        raise ServiceError(result.reason)
+    return version, configuration, result.assignment, start
+
+
+def _apply_assignment(reservation, version, configuration, assignment, start, selection):
+    reservation.configuration = version
+    reservation.guest_count = selection.guest_count
+    reservation.preference_kind = selection.preference.kind
+    reservation.preference_table_id = selection.preference.table_id
+    reservation.starts_at = start
+    reservation.duration_minutes = configuration.reservation.duration_minutes
+    reservation.ends_at = start + timedelta(minutes=reservation.duration_minutes)
+    reservation.local_date = civil_date.fromisoformat(selection.date)
+    reservation.local_time = selection.time
+    reservation.time_zone = configuration.reservation.time_zone
+    reservation.engine_version = ENGINE_VERSION
+    reservation.assigned_zone = assignment.zone
+    reservation.head_seats_used = assignment.head_seats_used
+    reservation.is_exceptional = assignment.is_exceptional
+    reservation.assignment_mode = assignment.assignment_mode
+
+
+def _persist_commitment(reservation, assignment):
+    block, created = ResourceBlock.objects.get_or_create(
+        reservation=reservation,
+        defaults={"restaurant_id": reservation.restaurant_id, "starts_at": reservation.starts_at,
+                  "ends_at": reservation.ends_at, "chair_count": reservation.guest_count},
+    )
+    if not created:
+        block.allocations.all().delete()
+        block.starts_at, block.ends_at = reservation.starts_at, reservation.ends_at
+        block.chair_count, block.blocks_availability = reservation.guest_count, True
+        block.save()
+    identities = dict(reservation.restaurant.tables.filter(engine_id__in=assignment.table_ids).values_list("engine_id", "pk"))
+    TableAllocation.objects.bulk_create([
+        TableAllocation(block=block, table_id=identities[table_id], position=position,
+                        starts_at=block.starts_at, ends_at=block.ends_at, blocks_availability=True)
+        for position, table_id in enumerate(assignment.table_ids)
+    ])
+    # Evita devolver una relación OneToOne cacheada antes de la modificación.
+    reservation.resource_block = block
+
+
+def create_reservation(restaurant_id, selection, contact, *, context, idempotency_key,
+                       origin=Reservation.Origin.ONLINE, customer_user=None, expected_configuration_id=None):
+    _validate_selection(selection)
+    _validate_contact(contact)
+    if origin not in Reservation.Origin.values:
+        raise ServiceError("INVALID_ORIGIN")
+    payload = {"operation": "create", "selection": asdict(selection), "contact": asdict(contact),
+               "origin": origin, "customer_user_id": getattr(customer_user, "pk", None),
+               "expected_configuration_id": expected_configuration_id}
+    with restaurant_transaction(restaurant_id) as restaurant:
+        actor, scope, fingerprint, replay = _operation(
+            restaurant, context, idempotency_key, payload, staff=origin != Reservation.Origin.ONLINE,
+        )
+        if replay:
+            return replay
+        if origin == Reservation.Origin.ONLINE:
+            if customer_user is not None and (actor is None or customer_user.pk != actor.pk):
+                raise ServiceError("INVALID_CUSTOMER_IDENTITY")
+            owner, policy = actor, ONLINE_POLICY
+        else:
+            # La vinculación es explícita en este contrato interno; su verificación
+            # corresponde al futuro flujo autorizado, nunca a nombre/teléfono.
+            if customer_user is not None and (customer_user.pk is None or not customer_user.is_active):
+                raise ServiceError("INVALID_CUSTOMER_IDENTITY")
+            owner, policy = customer_user, AUTHORIZED_STAFF_POLICY
+        reference = timezone.now()
+        version, configuration, assignment, start = _assign(
+            restaurant, selection, reference, policy=policy, expected_configuration_id=expected_configuration_id,
+        )
+        reservation = Reservation(
+            public_code=f"ALF-{uuid.uuid4().hex.upper()}", restaurant=restaurant,
+            customer_user=owner, created_by=actor, origin=origin,
+            original_name=contact.name, original_phone=contact.phone,
+            contact_name=contact.name, contact_phone=contact.phone,
+            normalized_phone=_normalized_phone(contact.phone), notes=contact.notes,
+            created_at=reference, updated_at=reference,
+        )
+        _apply_assignment(reservation, version, configuration, assignment, start, selection)
+        reservation.save()
+        _persist_commitment(reservation, assignment)
+        return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
+                       fingerprint=fingerprint, reference=reference, event_type="created", before={})
+
+
+def _existing(restaurant, reservation_id, expected_revision):
+    reservation = restaurant.reservations.select_related("configuration", "resource_block").get(pk=reservation_id)
+    if not is_integer(expected_revision) or expected_revision != reservation.revision:
+        raise ServiceError("RESERVATION_CHANGED")
+    validate_reservation_projection(reservation)
+    return reservation
+
+
+def _edit(restaurant_id, reservation_id, selection, *, expected_revision, context, idempotency_key,
+          expected_configuration_id, reactivate, reason):
+    _validate_selection(selection)
+    if not isinstance(reason, str) or (reactivate and not reason.strip()):
+        raise ServiceError("REASON_REQUIRED")
+    payload = {"operation": "reactivate" if reactivate else "reschedule", "id": str(reservation_id),
+               "selection": asdict(selection), "expected_revision": expected_revision,
+               "expected_configuration_id": expected_configuration_id, "reason": reason}
+    with restaurant_transaction(restaurant_id) as restaurant:
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if replay:
+            return replay
+        reservation = _existing(restaurant, reservation_id, expected_revision)
+        allowed = (Reservation.Status.CANCELLED, Reservation.Status.NO_SHOW) if reactivate else (Reservation.Status.CONFIRMED,)
+        if reservation.status not in allowed:
+            raise ServiceError("INVALID_TRANSITION")
+        before = reservation_snapshot(reservation)
+        reference = timezone.now()
+        version, configuration, assignment, start = _assign(
+            restaurant, selection, reference, policy=AUTHORIZED_STAFF_POLICY,
+            expected_configuration_id=expected_configuration_id, exclude_id=reservation.pk,
+        )
+        _apply_assignment(reservation, version, configuration, assignment, start, selection)
+        reservation.status = Reservation.Status.CONFIRMED
+        reservation.revision += 1
+        reservation.updated_at = reference
+        reservation.save()
+        _persist_commitment(reservation, assignment)
+        return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
+                       fingerprint=fingerprint, reference=reference,
+                       event_type="reactivated" if reactivate else "rescheduled", before=before, reason=reason)
+
+
+def reschedule_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,
+                           idempotency_key, expected_configuration_id=None, reason=""):
+    return _edit(restaurant_id, reservation_id, selection, expected_revision=expected_revision,
+                 context=context, idempotency_key=idempotency_key, expected_configuration_id=expected_configuration_id,
+                 reactivate=False, reason=reason)
+
+
+def reactivate_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,
+                           idempotency_key, expected_configuration_id=None, reason):
+    return _edit(restaurant_id, reservation_id, selection, expected_revision=expected_revision,
+                 context=context, idempotency_key=idempotency_key, expected_configuration_id=expected_configuration_id,
+                 reactivate=True, reason=reason)
+
+
+def update_reservation_contact(restaurant_id, reservation_id, contact, *, expected_revision, context, idempotency_key, reason=""):
+    _validate_contact(contact)
+    payload = {"operation": "contact", "id": str(reservation_id), "contact": asdict(contact),
+               "expected_revision": expected_revision, "reason": reason}
+    with restaurant_transaction(restaurant_id) as restaurant:
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if replay:
+            return replay
+        reservation = _existing(restaurant, reservation_id, expected_revision)
+        before = reservation_snapshot(reservation)
+        reference = timezone.now()
+        reservation.contact_name, reservation.contact_phone = contact.name, contact.phone
+        reservation.normalized_phone, reservation.notes = _normalized_phone(contact.phone), contact.notes
+        reservation.revision += 1
+        reservation.updated_at = reference
+        reservation.save()
+        return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
+                       fingerprint=fingerprint, reference=reference, event_type="contact_updated", before=before, reason=reason)
+
+
+def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason=""):
+    transitions = {
+        Reservation.Status.ARRIVED: (Reservation.Status.CONFIRMED,),
+        Reservation.Status.COMPLETED: (Reservation.Status.ARRIVED,),
+        Reservation.Status.CANCELLED: (Reservation.Status.CONFIRMED,),
+        Reservation.Status.NO_SHOW: (Reservation.Status.CONFIRMED,),
+    }
+    payload = {"operation": target, "id": str(reservation_id), "expected_revision": expected_revision, "reason": reason}
+    with restaurant_transaction(restaurant_id) as restaurant:
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if replay:
+            return replay
+        reservation = _existing(restaurant, reservation_id, expected_revision)
+        if reservation.status not in transitions[target]:
+            raise ServiceError("INVALID_TRANSITION")
+        before = reservation_snapshot(reservation)
+        reference = timezone.now()
+        if target == Reservation.Status.NO_SHOW and reference < reservation.starts_at:
+            raise ServiceError("RESERVATION_NOT_STARTED")
+        block = reservation.resource_block
+        if target in (Reservation.Status.CANCELLED, Reservation.Status.NO_SHOW):
+            block.blocks_availability = False
+        elif target == Reservation.Status.COMPLETED:
+            if reference <= block.starts_at:
+                block.blocks_availability = False
+            else:
+                block.ends_at = min(reference, block.ends_at)
+        block.save()
+        block.allocations.update(ends_at=block.ends_at, blocks_availability=block.blocks_availability)
+        reservation.status = target
+        reservation.updated_at = reference
+        reservation.revision += 1
+        reservation.save()
+        return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
+                       fingerprint=fingerprint, reference=reference, event_type=target, before=before, reason=reason)
+
+
+def arrive_reservation(restaurant_id, reservation_id, **kwargs):
+    return _transition(restaurant_id, reservation_id, Reservation.Status.ARRIVED, **kwargs)
+
+
+def complete_reservation(restaurant_id, reservation_id, **kwargs):
+    return _transition(restaurant_id, reservation_id, Reservation.Status.COMPLETED, **kwargs)
+
+
+def cancel_reservation(restaurant_id, reservation_id, **kwargs):
+    return _transition(restaurant_id, reservation_id, Reservation.Status.CANCELLED, **kwargs)
+
+
+def mark_no_show(restaurant_id, reservation_id, **kwargs):
+    return _transition(restaurant_id, reservation_id, Reservation.Status.NO_SHOW, **kwargs)

@@ -9,7 +9,8 @@ La referencia de comportamiento es el motor TypeScript del paso 1, conservado
 sin cambios, y la referencia de diseño es la
 [arquitectura aprobada](backend-architecture.md). La
 [guía TypeScript](reservation-engine.md) documenta el flujo que sigue utilizando
-React; esta guía describe el dominio que utilizarán los servicios del servidor.
+React; esta guía describe el dominio utilizado por los
+[servicios persistentes del paso 2.4](reservation-persistence.md).
 
 ## Organización y responsabilidades
 
@@ -102,21 +103,35 @@ No se recalcula su fin con la duración actual ni se vuelve a asignar según las
 prioridades nuevas. Tampoco se exige que una reserva ya confirmada cumpla la
 primera hora, cuadrícula o antelación de la configuración consultada.
 
-El adaptador futuro será responsable de seleccionar los compromisos que consumen
-recursos y de excluir una única vez la reserva que se modifica. Debe suministrar
-todas las fechas que puedan afectar al intervalo consultado y a su franja de
-llegadas, incluidas reservas iniciadas el día anterior. El motor no filtra por
-igualdad textual de fecha ni decide estados de persistencia que todavía no se
-han implementado.
+El adaptador persistente selecciona los compromisos que consumen recursos y
+excluye una única vez la reserva que se modifica. Suministra todas las fechas
+que puedan afectar al intervalo consultado y a su franja de llegadas, incluidas
+reservas iniciadas el día anterior. El motor no filtra por igualdad textual de
+fecha ni decide estados de persistencia: esa selección corresponde al adaptador.
+
+Desde el paso 2.4, las consultas aceptan además `arrivals`, una secuencia explícita
+de `ExistingArrival(start_at)`. Las sillas y mesas se calculan exclusivamente
+desde `reservations`; el cupo se calcula exclusivamente desde `arrivals` cuando
+se proporciona, incluso si es una tupla vacía. Omitirlo (`None`) mantiene el
+contrato del paso 2.3: cada compromiso cuenta también como una llegada. Así se
+conserva la paridad y se permite que una reserva completada siga contando como
+llegada aunque su bloque ya no interseque la consulta. El adaptador persistente
+selecciona bloques activos y reservas `confirmed/arrived/completed` de forma
+independiente y excluye ambos consumos propios al modificar.
+
+`domain/compatibility.py` comprueba condiciones ya confirmadas antes de activar
+una versión. Reutiliza la validación física del motor para la asignación guardada,
+sin buscar otra combinación ni exigir otra prioridad. Comprueba el horario con
+el final original, sin utilizar la duración nueva ni volver a aplicar antelación.
 
 `reference` es un `datetime` consciente de zona proporcionado explícitamente.
-Cada consulta compuesta reutiliza ese mismo instante. Los servicios futuros
-deberán capturarlo de nuevo al validar una escritura; una consulta anterior no
+Cada consulta compuesta reutiliza ese mismo instante. Los servicios persistentes
+lo capturan de nuevo al validar una escritura; una consulta anterior no
 garantiza disponibilidad ni autoriza una confirmación posterior.
 
 `ReservationPolicy` es una dependencia interna del servidor. `ONLINE_POLICY`
 aplica la antelación configurada; `AUTHORIZED_STAFF_POLICY` omite únicamente ese
-margen. El futuro servicio de aplicación resolverá los permisos antes de elegir
+margen. El servicio de aplicación resuelve los permisos antes de elegir
 la política: ningún campo de una petición del cliente debe deserializarse como
 esa política. El dominio no autentica actores ni considera que declararse
 personal sea una autorización.

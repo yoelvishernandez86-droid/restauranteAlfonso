@@ -7,6 +7,9 @@ El paso 2.3 materializa el motor puro y las diferencias aquí aprobadas; sus
 contratos y validación se documentan en la [guía Python](reservation-engine-python.md)
 y el [informe del paso 2.3](backend-step-2.3-report.md). El inventario y los
 modelos propuestos de este diseño conservan su contexto histórico.
+El paso 2.4 materializa la persistencia y el protocolo común; su
+[guía](reservation-persistence.md) describe modelos, servicios e inicialización,
+y el [informe](backend-step-2.4-report.md) recoge su validación en PostgreSQL.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,
@@ -964,6 +967,7 @@ etapas futuras, sin bloquear la entrega documental del paso 2.1.
 | Recompensas y estadísticas | Reglas y agregados pendientes. Derivarlos de reservas/eventos cuando se aborde cada función; no añadir reglas o contadores anticipados. |
 
 El diseño del paso 2.1 está aprobado como referencia del desarrollo. El paso 2.2
-implementa únicamente el arranque técnico descrito; el motor Python, los modelos
-de negocio, la API de reservas y la integración web seguirán las etapas y
-criterios de revisión anteriores.
+implementa el arranque técnico, el 2.3 el motor Python y el 2.4 la persistencia y
+las transacciones. La API y la integración web seguirán las etapas y criterios
+de revisión anteriores. Los informes de cada entrega distinguen lo implementado
+de las extensiones futuras descritas aquí.
