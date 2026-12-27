@@ -23,7 +23,7 @@ class PublicCreationTests(PublicAPICase):
         self.assertEqual(response.status_code, 201, response.content)
         data = response.json()
         self.assertEqual(set(data), {"id", "confirmation_code", "status", "guest_count", "starts_at", "ends_at",
-                                     "duration_minutes", "table_ids", "zone", "configuration_id", "revision"})
+                                     "duration_minutes", "local_date", "local_time", "time_zone", "start_utc_offset_seconds", "end_utc_offset_seconds", "table_ids", "zone", "configuration_id", "revision"})
         booking = Reservation.objects.get(pk=data["id"])
         self.assertEqual((booking.customer_user_id, booking.created_by_id, booking.origin), (None, None, "online"))
         self.assertEqual((data["status"], data["revision"], data["duration_minutes"]), ("confirmed", 1, 90))

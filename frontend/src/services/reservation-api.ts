@@ -1,6 +1,7 @@
 /** Validación de DTO y adaptación explícita snake_case → camelCase, sin motor local. */
 import { APIClient, ReservationAPIError } from "./api.ts";
 import { isCivilDate } from "../utils/publicReservationDate.ts";
+import { instantMicroseconds, utcOffsetSeconds } from "../utils/confirmedReservation.ts";
 import type { AssignmentDTO, ConfigurationDTO, ConfirmationDTO, PublicTableDTO, SnapshotDTO, SlotsDTO, TablesDTO, PublicConfiguration, Snapshot, TablesAvailability } from "../types/reservation-api.type.ts";
 import type { TableAssignment, TableAssignmentReason, TablePreference } from "../types/reservation.type.ts";
 
@@ -17,7 +18,8 @@ function time(v: unknown): string { return typeof v === "string" && /^(?:[01][0-
 function date(v: unknown): string { return isCivilDate(v) ? v : invalid(); }
 function instant(v: unknown): string {
   const value = text(v);
-  return /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,6})?[+-](?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && isCivilDate(value.slice(0, 10)) && Number.isFinite(Date.parse(value)) ? value : invalid();
+  instantMicroseconds(value);
+  return value;
 }
 function unique(values: number[]) { if (!values.length || new Set(values).size !== values.length) invalid(); return values; }
 function snapshot(v: Record<string, unknown>): SnapshotDTO {
@@ -63,8 +65,8 @@ export function decodeTables(value: unknown): TablesDTO {
 }
 export function decodeConfirmation(value: unknown): ConfirmationDTO {
   const v = record(value);
-  const result: ConfirmationDTO = { id: text(v.id), confirmation_code: text(v.confirmation_code), status: choice(v.status, ["confirmed"]), guest_count: integer(v.guest_count), starts_at: instant(v.starts_at), ends_at: instant(v.ends_at), duration_minutes: integer(v.duration_minutes), table_ids: unique(list(v.table_ids, item => integer(item))), zone: choice(v.zone, ["terraza", "interior"]), configuration_id: integer(v.configuration_id), revision: integer(v.revision) };
-  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(result.id) || !result.confirmation_code.startsWith("ALF-") || result.confirmation_code.startsWith("ALF-SIM-") || Date.parse(result.ends_at) - Date.parse(result.starts_at) !== result.duration_minutes * 60_000) invalid();
+  const result: ConfirmationDTO = { id: text(v.id), confirmation_code: text(v.confirmation_code), status: choice(v.status, ["confirmed"]), guest_count: integer(v.guest_count), starts_at: instant(v.starts_at), ends_at: instant(v.ends_at), duration_minutes: integer(v.duration_minutes), local_date: date(v.local_date), local_time: time(v.local_time), time_zone: text(v.time_zone), start_utc_offset_seconds: utcOffsetSeconds(v.start_utc_offset_seconds), end_utc_offset_seconds: utcOffsetSeconds(v.end_utc_offset_seconds), table_ids: unique(list(v.table_ids, item => integer(item))), zone: choice(v.zone, ["terraza", "interior"]), configuration_id: integer(v.configuration_id), revision: integer(v.revision) };
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(result.id) || !result.confirmation_code.startsWith("ALF-") || result.confirmation_code.startsWith("ALF-SIM-") || instantMicroseconds(result.ends_at) - instantMicroseconds(result.starts_at) !== BigInt(result.duration_minutes) * 60_000_000n) invalid();
   return result;
 }
 export const adaptSnapshot = (v: SnapshotDTO): Snapshot => ({ configurationId: v.configuration_id, availabilityRevision: v.availability_revision, calculatedAt: v.calculated_at });

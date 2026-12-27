@@ -19,7 +19,7 @@ from .domain.dates import get_reservation_interval, is_integer
 from .domain.types import AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, TablePreference
 from .models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock, TableAllocation
 from .selectors import reservation_inputs
-from .intervals import representable_utc_interval as _representable_utc_interval
+from .intervals import confirmed_utc_offsets, representable_utc_interval as _representable_utc_interval
 
 
 ENGINE_VERSION = "python-2.4"
@@ -103,6 +103,9 @@ def reservation_snapshot(reservation):
         "duration_minutes": reservation.duration_minutes,
         "local_date": reservation.local_date.isoformat(), "local_time": reservation.local_time,
         "time_zone": reservation.time_zone,
+        # Se congelan en eventos/idempotencia: un cambio futuro de configuración
+        # o datos IANA no debe reinterpretar los extremos de esta fotografía.
+        **confirmed_utc_offsets(reservation.starts_at, reservation.ends_at, reservation.time_zone),
         "preference": {"kind": reservation.preference_kind, "table_id": reservation.preference_table_id},
         "assignment": {
             "table_ids": list(block.allocations.order_by("position").values_list("table__engine_id", flat=True)),

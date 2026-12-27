@@ -10,6 +10,7 @@ import StepProgress from "../../components/reservations/StepProgress";
 import { useReservations } from "../../hooks/useReservations.ts";
 import { useAvailability } from "../../hooks/useAvailability.ts";
 import { addCalendarDays, isCivilDate } from "../../utils/publicReservationDate.ts";
+import { formatConfirmedCivilDate, resolveAssignedTables } from "../../utils/confirmedReservation.ts";
 import { reservationErrorMessage } from "../../utils/reservationErrors.ts";
 import type { ReservationDraft, TablePreference } from "../../types/reservation.type.ts";
 import type { ReservationStep } from "./reservationWizard.ts";
@@ -79,14 +80,14 @@ export default function Reservas() {
     if (shared.submission === "rejected") { void flow.loadConfiguration(true).then(() => flow.ensureAvailability(true)); }
     else { void flow.ensureAvailability(true); }
   }
-  const tableSummary = assignment ? `${draft.tablePreference?.kind === "specific" ? "Mesa elegida" : "Asignación automática"}: ${assignment.tableIds.map(id => `mesa ${id}`).join(", ")} (${assignment.zone === "terraza" ? "Terraza" : "Interior"})` : "Consulta la asignación de mesas";
+  const summaryTables = assignment && configuration ? resolveAssignedTables(assignment.tableIds, configuration.tables, assignment.zone) : null;
+  const tableSummary = summaryTables?.length ? `${draft.tablePreference?.kind === "specific" ? "Mesa elegida" : "Asignación automática"}: ${summaryTables.map(t => `mesa ${t.number}`).join(", ")} (${assignment!.zone === "terraza" ? "Terraza" : "Interior"})` : "Consulta la asignación de mesas";
   const quickAvailable = (day: string | null): boolean | null => {
     if (!day) return false;
     const result = current ? availability.quick.find(q => q.date === day && q.guestCount === draft.guestCount) : undefined;
     return result ? result.slots.some(s => s.status === "available") : null;
   };
   const confirmation = shared.confirmation;
-  const confirmedDate = (instant: string) => new Intl.DateTimeFormat("es-ES", { timeZone: confirmation!.timeZone, dateStyle: "long", timeStyle: "short" }).format(new Date(instant));
 
   return (
     <main className={`container ${styles.page}`}>
@@ -118,9 +119,9 @@ export default function Reservas() {
                 <div className={styles.confirmation}>
                   <p>Tu reserva está confirmada.</p>
                   <p>Código de confirmación: <strong>{confirmation.confirmationCode}</strong></p>
-                  <p>{confirmation.guestCount} comensales · {confirmedDate(confirmation.startsAt)}</p>
-                  <p>Hasta {confirmedDate(confirmation.endsAt)} · {confirmation.durationMinutes} minutos</p>
-                  <p>{confirmation.tableIds.map(id => `Mesa ${id}`).join(", ")} · {confirmation.zone === "terraza" ? "Terraza" : "Interior"}</p>
+                  <p>{confirmation.guestCount} comensales · {formatConfirmedCivilDate(confirmation.localDate, confirmation.localTime)}</p>
+                  <p>Hasta {formatConfirmedCivilDate(confirmation.endLocalDate, confirmation.endLocalTime)} · {confirmation.durationMinutes} minutos</p>
+                  <p>{confirmation.tables.map(t => `Mesa ${t.number}`).join(", ")} · {confirmation.zone === "terraza" ? "Terraza" : "Interior"}</p>
                   <button className={styles.restartButton} type="button" onClick={() => { flow.restart(); window.setTimeout(() => headingRef.current?.focus({ preventScroll: true }), 0); }}>Hacer otra reserva</button>
                 </div>
               ) : <>

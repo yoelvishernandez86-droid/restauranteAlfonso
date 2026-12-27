@@ -1,6 +1,7 @@
 """Validación de formas/tipos; las decisiones de disponibilidad siguen en el motor."""
 
 from collections.abc import Mapping
+from datetime import datetime
 import re
 
 from rest_framework import serializers
@@ -8,6 +9,7 @@ from rest_framework import serializers
 from core.validators import public_contact_errors
 
 from ..domain.dates import is_valid_reservation_date_key, parse_reservation_time
+from ..intervals import confirmed_utc_offsets
 
 
 class StrictSerializer(serializers.Serializer):
@@ -125,7 +127,22 @@ class ConfirmationSerializer(serializers.Serializer):
     starts_at = serializers.CharField()
     ends_at = serializers.CharField()
     duration_minutes = serializers.IntegerField()
+    local_date = serializers.CharField()
+    local_time = serializers.CharField()
+    time_zone = serializers.CharField()
+    start_utc_offset_seconds = serializers.IntegerField()
+    end_utc_offset_seconds = serializers.IntegerField()
     table_ids = serializers.ListField(child=serializers.IntegerField(), source="assignment.table_ids")
     zone = serializers.CharField(source="assignment.zone")
     configuration_id = serializers.IntegerField()
     revision = serializers.IntegerField()
+
+    def to_representation(self, instance):
+        if not {"start_utc_offset_seconds", "end_utc_offset_seconds"} <= instance.keys():
+            # Compatibilidad de fotografías anteriores a la ampliación. Usa su
+            # zona original y tzdata fijado, sin consultar reserva/configuración.
+            instance = {**instance, **confirmed_utc_offsets(
+                datetime.fromisoformat(instance["starts_at"]),
+                datetime.fromisoformat(instance["ends_at"]), instance["time_zone"],
+            )}
+        return super().to_representation(instance)

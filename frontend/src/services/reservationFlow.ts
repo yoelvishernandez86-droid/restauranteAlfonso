@@ -1,12 +1,13 @@
 /** Estado compartido en memoria: sesiones, consultas coherentes e intentos idempotentes. */
 import { INITIAL_RESERVATION_STATE, reservationWizardReducer } from "../pages/reservations/reservationWizard.ts";
 import type { ReservationWizardAction, ReservationWizardState } from "../pages/reservations/reservationWizard.ts";
-import type { ConfirmedReservation, CreateReservationDTO, PublicConfiguration, SlotsAvailability, Snapshot, TablesAvailability } from "../types/reservation-api.type.ts";
+import type { ConfirmationConditions, ConfirmedReservation, CreateReservationDTO, PublicConfiguration, SlotsAvailability, Snapshot, TablesAvailability } from "../types/reservation-api.type.ts";
 import type { TablePreference } from "../types/reservation.type.ts";
 import { addCalendarDays, serverDateKey } from "../utils/publicReservationDate.ts";
 import { serverFormErrors, validateContact, reservationErrorMessage } from "../utils/reservationErrors.ts";
 import { ReservationAPIError } from "./api.ts";
 import { ReservationAPI } from "./reservation-api.ts";
+import { captureConfirmationConditions, confirmedReservation } from "../utils/confirmedReservation.ts";
 
 type AvailabilityState = { status: "idle" | "loading" | "ready" | "error"; key: string; slots: SlotsAvailability | null; tables: TablesAvailability | null; quick: SlotsAvailability[]; error: ReservationAPIError | null };
 export type ReservationFlowState = {
@@ -14,7 +15,7 @@ export type ReservationFlowState = {
   wizard: ReservationWizardState; availability: AvailabilityState; confirmation: ConfirmedReservation | null;
   submission: "idle" | "submitting" | "rejected" | "uncertain" | "blocked" | "confirmed"; retryUntil: number; serverTime: string | null;
 };
-type Intent = { body: string; key: string; csrf: string; timeZone: string; uncertain: boolean };
+type Intent = { body: string; key: string; csrf: string; conditions: ConfirmationConditions; uncertain: boolean };
 const emptyAvailability = (): AvailabilityState => ({ status: "idle", key: "", slots: null, tables: null, quick: [], error: null });
 const apiError = (error: unknown) => error instanceof ReservationAPIError ? error : new ReservationAPIError("protocol");
 
@@ -154,15 +155,16 @@ export class ReservationFlow {
       if (!this.canConfirm()) { this.dispatch({ type: "set-errors", errors: { reservation: "Consulta la disponibilidad antes de confirmar." } }); return Promise.resolve(); }
       const d = this.state.wizard.draft, p = d.tablePreference!;
       const dto: CreateReservationDTO = { date: d.date!, time: d.time!, guest_count: d.guestCount!, preference: p.kind === "automatic" ? { kind: "automatic" } : { kind: "specific", table_id: p.tableId }, name: d.name, phone: d.phone, notes: d.observations, expected_configuration_id: this.state.availability.tables!.configurationId };
-      this.pending = { body: JSON.stringify(dto), key: this.makeKey(), csrf: this.api.csrf, timeZone: this.state.configuration!.timeZone, uncertain: false };
+      this.pending = { body: JSON.stringify(dto), key: this.makeKey(), csrf: this.api.csrf, conditions: captureConfirmationConditions(this.state.configuration!), uncertain: false };
     }
     const intent = this.pending;
     this.cancelQueries();
     this.set({ submission: "submitting", wizard: reservationWizardReducer(this.state.wizard, { type: "begin-submit" }) });
     this.submissionTask = this.api.confirm(intent.body, intent.key, intent.csrf).then(dto => {
       const sent: CreateReservationDTO = JSON.parse(intent.body);
-      if (dto.guest_count !== sent.guest_count || dto.configuration_id !== sent.expected_configuration_id || (sent.preference.kind === "specific" && !dto.table_ids.includes(sent.preference.table_id))) throw new ReservationAPIError("protocol", 201);
-      const confirmation: ConfirmedReservation = { id: dto.id, confirmationCode: dto.confirmation_code, status: dto.status, guestCount: dto.guest_count, startsAt: dto.starts_at, endsAt: dto.ends_at, durationMinutes: dto.duration_minutes, tableIds: dto.table_ids, zone: dto.zone, configurationId: dto.configuration_id, revision: dto.revision, timeZone: intent.timeZone };
+      let confirmation: ConfirmedReservation;
+      try { confirmation = confirmedReservation(dto, sent, intent.conditions); }
+      catch { throw new ReservationAPIError("protocol", 201); }
       this.pending = null;
       this.set({ confirmation, submission: "confirmed", wizard: reservationWizardReducer(this.state.wizard, { type: "submit-success", confirmationCode: dto.confirmation_code }) });
     }).catch(async error => {
