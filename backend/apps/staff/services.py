@@ -2,6 +2,7 @@
 from django.db import connection
 from django.http import Http404
 from django.utils import timezone
+from django.utils.crypto import salted_hmac
 
 from apps.reservations import public_services, services
 from apps.reservations.api.serializers import ConfirmationSerializer
@@ -55,6 +56,13 @@ def agenda(context, *, date=None, known_date=None, known_revision=None):
         }
 
 
+def customer_reference(reservation_id, customer_user_id):
+    """Referencia no correlacionable entre reservas, también para snapshots antiguos."""
+    if customer_user_id is None:
+        return None
+    return salted_hmac("staff.reservation.customer", f"{reservation_id}:{customer_user_id}", algorithm="sha256").hexdigest()
+
+
 def booking_data(booking):
     """Lista de datos necesarios para el servicio; sin originales, teléfonos normalizados ni eventos."""
     return {
@@ -68,8 +76,8 @@ def booking_data(booking):
         "tables": [{"id": row.table.engine_id, "number": row.table.number, "zone": booking.assigned_zone}
                    for row in booking.resource_block.allocations.all()],
         "origin": booking.origin, "customer_registered": booking.customer_user_id is not None,
-        "customer_user_id": booking.customer_user_id,
-        "created_by_id": booking.created_by_id,
+        "customer_reference": customer_reference(booking.pk, booking.customer_user_id),
+        "created_by_id": None if booking.origin == Reservation.Origin.ONLINE else booking.created_by_id,
         "created_by": None if booking.created_by_id is None or booking.origin == Reservation.Origin.ONLINE else {
             "id": booking.created_by_id, "name": booking.created_by.get_full_name() or booking.created_by.username,
         },
@@ -93,9 +101,10 @@ def receipt(snapshot, *, restaurant_id):
     del confirmation["table_ids"]
     return {**confirmation,
             "name": snapshot["contact_name"], "phone": snapshot["contact_phone"], "notes": snapshot["notes"],
-            "origin": snapshot["origin"], "created_by_id": snapshot["created_by_id"],
+            "origin": snapshot["origin"],
+            "created_by_id": None if snapshot["origin"] == Reservation.Origin.ONLINE else snapshot["created_by_id"],
             "customer_registered": snapshot["customer_user_id"] is not None,
-            "customer_user_id": snapshot["customer_user_id"],
+            "customer_reference": customer_reference(snapshot["id"], snapshot["customer_user_id"]),
             "preference": {"kind": snapshot["preference"]["kind"], "table_id": snapshot["preference"]["table_id"]},
             "tables": [{"id": row["id"], "number": row["number"], "zone": row["zone"]}
                        for row in tables], "zone": snapshot["assignment"]["zone"],

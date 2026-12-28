@@ -16,6 +16,9 @@ TypeScript queda como referencia histórica y comparativa, fuera del flujo real.
 El paso 2.7 incorpora `/personal`: sesión Django, roles Camarero/Encargado,
 agenda con actualización automática, altas telefónicas/manuales y gestión del
 ciclo de vida con el mismo motor, historial y control de concurrencia.
+El paso 2.8 verifica el conjunto, corrige la recuperación del modal y minimiza
+identidades de clientes en la API operativa; incorpora auditoría de concurrencia
+y mediciones reproducibles con histórico sintético.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
@@ -40,6 +43,8 @@ conjunto, el proxy y las pruebas de navegador; el
 [guía del personal](docs/staff-operations.md) explica roles, cuentas, agenda,
 operaciones y recuperación; su [informe del paso 2.7](docs/backend-step-2.7-report.md)
 registra correcciones y verificaciones. El
+[informe final de la fase 2](docs/backend-step-2.8-report.md) reúne el estado de
+2.1–2.8, las evidencias, el rendimiento y los requisitos de despliegue pendientes. El
 [informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
 decisiones, pruebas ejecutadas y limitaciones del arranque técnico. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
@@ -355,6 +360,7 @@ también el Node indicado en requisitos; el puente ejecuta el código TypeScript
 original sin instalar dependencias del frontend.
 
 La planificación de la [arquitectura](docs/backend-architecture.md#14-etapas-siguientes-propuestas)
-incluye el paso **2.8: pruebas integrales y auditoría final**, que comprobará el
-flujo completo, permisos, persistencia, concurrencia y preparación de despliegue
-después de las entregas correspondientes.
+se cierra con el [paso 2.8: pruebas integrales y auditoría final](docs/backend-step-2.8-report.md).
+El informe recoge resultados, mediciones y condiciones de despliegue pendientes.
+Las mediciones se reproducen con `python manage.py test --tag performance --verbosity 2`
+desde `backend`, siempre en una base PostgreSQL de pruebas temporal.

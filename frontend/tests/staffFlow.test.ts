@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { APIClient } from "../src/services/api.ts";
-import { StaffAPI, decodeAgenda, decodeStaffSession } from "../src/services/staff-api.ts";
+import { StaffAPI, decodeAgenda, decodeStaffReceipt, decodeStaffSession } from "../src/services/staff-api.ts";
 import { StaffFlow } from "../src/services/staffFlow.ts";
 import { failure, json } from "./publicApiFixtures.ts";
 import type { RequestCall } from "./publicApiFixtures.ts";
@@ -26,6 +26,50 @@ function defaults(call: RequestCall) {
   return json({ ...receipt(), origin: "phone", created_by_id: 8 }, 201);
 }
 async function ready(flow: StaffFlow) { await flow.loadSession(); await flow.refresh(); }
+it("un conflicto idempotente permite retirar datos y comprobar/cerrar sesión sin liberar la intención", async () => {
+  const h = harness(call => call.path.includes("/reservations/") ? failure("IDEMPOTENCY_KEY_REUSED") : defaults(call));
+  await ready(h.flow);
+  await h.flow.save("create", staffCreate, undefined, staffConditions);
+  assert.equal(h.flow.getSnapshot().submission, "blocked");
+  h.flow.hidePrivateData();
+  assert.equal(h.flow.getSnapshot().agenda, null);
+  assert.equal(h.flow.getSnapshot().session, null);
+  assert.equal(h.flow.getSnapshot().recovery, true);
+  await h.flow.loadSession(true);
+  assert.equal(h.flow.getSnapshot().session?.user?.id, 8);
+  assert.equal(h.flow.getSnapshot().submission, "blocked");
+  await h.flow.retry();
+  await h.flow.save("create", staffCreate, undefined, staffConditions);
+  await h.flow.refresh();
+  assert.equal(h.calls.filter(c => c.path.includes("/reservations/")).length, 1);
+  assert.equal(h.keys(), 1);
+  assert.match(h.flow.getSnapshot().error, /encargado/);
+  await h.flow.logout();
+  assert.equal(h.flow.getSnapshot().session?.authenticated, false);
+  assert.equal(h.flow.hasUnresolved(), true);
+});
+it("ocultar un intento incierto conserva el reintento exacto al verificar al mismo empleado", async () => {
+  let posts = 0;
+  const h = harness(call => call.path.includes("/reservations/") && ++posts === 1 ? Promise.reject(new TypeError("lost response")) : defaults(call));
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
+  h.flow.hidePrivateData();
+  await h.flow.retry(); assert.equal(posts, 1);
+  await h.flow.loadSession(true); await h.flow.retry();
+  const attempts = h.calls.filter(c => c.path.includes("/reservations/"));
+  assert.equal(attempts.length, 2);
+  assert.equal(attempts[0].options.body, attempts[1].options.body);
+  assert.deepEqual(attempts[0].options.headers, attempts[1].options.headers);
+  assert.equal(h.flow.hasUnresolved(), false);
+});
+it("los recibos exigen referencias opacas coherentes y ocultan al autor de las reservas online", () => {
+  const registered = { ...receipt(), customer_registered: true, customer_reference: "a".repeat(64) };
+  assert.equal(decodeStaffReceipt(registered).customer_reference, registered.customer_reference);
+  for (const change of [{ customer_reference: null }, { customer_reference: 17 }, { customer_reference: "17" }, { customer_user_id: 17 }, { created_by_id: 17 }]) {
+    assert.throws(() => decodeStaffReceipt({ ...registered, ...change }));
+  }
+  assert.throws(() => decodeStaffReceipt({ ...receipt(), customer_reference: "a".repeat(64) }));
+  assert.throws(() => decodeAgenda({ ...staffAgenda, reservations: [{ ...staffReservation, created_by: { id: 17, name: "Cliente" } }] }));
+});
 it("comparte el acceso y la lectura de la agenda en vuelo, conserva solo datos autorizados", async () => {
   const h = harness(); await Promise.all([h.flow.loadSession(), h.flow.loadSession()]);
   await Promise.all([h.flow.refresh(), h.flow.refresh()]);
@@ -210,13 +254,13 @@ it("congela condiciones e inventario durante el POST del personal", async () => 
 });
 for (const action of ["arrive", "complete", "cancel", "no-show"] as const) {
   it(`${action} rechaza cambios de fecha, asignación, comensales, contacto, titular o condiciones`, async () => {
-    const original = { ...structuredClone(staffReservation), customer_registered: true, customer_user_id: 17, ...(action === "complete" ? { status: "arrived" as const, revision: 2 } : {}) };
+    const original = { ...structuredClone(staffReservation), customer_registered: true, customer_reference: "a".repeat(64), ...(action === "complete" ? { status: "arrived" as const, revision: 2 } : {}) };
     const status = { arrive: "arrived", complete: "completed", cancel: "cancelled", "no-show": "no_show" }[action] as StaffReceipt["status"];
     const valid = { ...receipt(original), status, revision: original.revision + 1 };
     const corruptions: Partial<StaffReceipt>[] = [
       { local_date: "2030-06-16" }, { local_time: "13:30" }, { guest_count: 3 },
       { name: "Otro cliente" }, { phone: "+34600777888" }, { notes: "Otra nota" },
-      { customer_user_id: 18 }, { origin: "phone" }, { configuration_id: 9 },
+      { customer_reference: "b".repeat(64) }, { origin: "phone" }, { configuration_id: 9 },
       { created_by_id: 999 },
       { tables: [{ id: 102, number: 23, zone: "terraza" }] },
       { starts_at: "2030-06-15T12:30:00+00:00", ends_at: "2030-06-15T14:00:00+00:00" },

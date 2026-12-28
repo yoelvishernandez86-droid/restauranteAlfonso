@@ -1,26 +1,51 @@
 """Versiones, auditoría de compatibilidad e inicialización reproducible."""
 
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from io import StringIO
+from unittest.mock import patch
+from uuid import uuid4
 
 from django.core.exceptions import PermissionDenied
 from django.core.management import call_command
 
 from apps.reservations.domain.configuration import DEFAULT_RESTAURANT_CONFIGURATION
 from apps.reservations.domain.types import TablePreference
+from apps.reservations.domain.dates import get_local_date_key, get_local_minute_of_day
+from apps.reservations.domain.availability import get_arrival_slot_bounds
 from apps.reservations.models import Reservation
+from apps.reservations.selectors import compatibility_inputs
 from apps.reservations.services import (
-    ReservationContact, ReservationSelection, reservation_snapshot, reschedule_reservation, update_reservation_contact,
+    ReservationContact, ReservationSelection, create_reservation, reservation_snapshot, reschedule_reservation, update_reservation_contact,
 )
 from apps.tables.models import Restaurant, RestaurantConfigurationVersion, RestaurantTable
 from apps.tables.selectors import assignment_from_json, assignment_to_json, configuration_to_domain
 from apps.tables.services import activate_configuration_version, create_configuration_version, validate_configuration_version
 from core.exceptions import ServiceError
 
-from .support import DAY, PersistenceCase, small_configuration
+from .support import CONTACT, DAY, REFERENCE, PersistenceCase, small_configuration
 
 
 class ConfigurationPersistenceTests(PersistenceCase):
+    def test_arrival_history_cutoff_matches_full_history_across_zones_and_calendar_edges(self):
+        # Entradas a ambos lados del margen y del día, con instantes SQL reales.
+        for offset in (-10, -4, -3, -1, 0, 1, 10):
+            reference = REFERENCE + timedelta(days=offset)
+            with patch("django.utils.timezone.now", return_value=reference):
+                create_reservation(self.restaurant.pk, ReservationSelection(reference.date().isoformat(), "13:00", 2),
+                                   CONTACT, context=self.context, idempotency_key=uuid4().hex, origin="phone")
+        starts = list(Reservation.objects.values_list("starts_at", flat=True))
+        for zone in ("Atlantic/Canary", "Pacific/Kiritimati", "Pacific/Honolulu", "America/Havana"):
+            for reference in (REFERENCE, datetime(1, 1, 2, 12, tzinfo=timezone.utc), datetime(9999, 12, 30, 12, tzinfo=timezone.utc)):
+                with self.subTest(zone=zone, reference=reference):
+                    config = small_configuration(time_zone=zone)
+                    r = config.reservation
+                    today, minute = get_local_date_key(reference, zone), get_local_minute_of_day(reference, zone)
+                    expected = {start for start in starts if get_local_date_key(start, zone) > today or
+                                (get_local_date_key(start, zone) == today and get_arrival_slot_bounds(get_local_minute_of_day(start, zone), r)[1] > minute)}
+                    actual = compatibility_inputs(self.restaurant.pk, config, reference)[2]
+                    self.assertEqual({arrival.start_at for arrival in actual}, expected)
+
     def candidate(self, configuration):
         return create_configuration_version(self.restaurant.pk, configuration, context=self.context)
 

@@ -73,8 +73,16 @@ def compatibility_inputs(restaurant_id, configuration, reference):
     today = get_local_date_key(reference, r.time_zone)
     minute = get_local_minute_of_day(reference, r.time_zone)
     arrivals = []
+    # El histórico terminado no puede pertenecer a una franja actual/futura.
+    # Margen absoluto conservador para días largos y cambios de offset IANA;
+    # la comprobación civil exacta se mantiene después, en la zona candidata.
+    try:
+        earliest = reference - timedelta(days=3)
+    except OverflowError:
+        earliest = datetime.min.replace(tzinfo=timezone.utc)
     for start in Reservation.objects.filter(
         restaurant_id=restaurant_id, status__in=ARRIVAL_STATUSES,
+        starts_at__gte=earliest,
     ).values_list("starts_at", flat=True):
         day = get_local_date_key(start, r.time_zone)
         arrival_minute = get_local_minute_of_day(start, r.time_zone)

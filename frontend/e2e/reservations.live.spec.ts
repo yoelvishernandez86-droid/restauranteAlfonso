@@ -6,7 +6,7 @@ import type { ConfirmationDTO, ConfigurationDTO, CreateReservationDTO } from "..
 import { addCalendarDays, serverDateKey } from "../src/utils/publicReservationDate.ts";
 import { reachContact, navigateInternally } from "./helpers.ts";
 
-async function assertPersistedAvailability(page: Page, result: ConfirmationDTO, sent: CreateReservationDTO) {
+async function assertPersistedAvailability(page: Page, result: ConfirmationDTO, sent: CreateReservationDTO, registered = false) {
   const [hour, minute] = sent.time.split(":").map(Number);
   const later = hour * 60 + minute + 30;
   const time = `${String(Math.floor(later / 60)).padStart(2, "0")}:${String(later % 60).padStart(2, "0")}`;
@@ -16,8 +16,49 @@ async function assertPersistedAvailability(page: Page, result: ConfirmationDTO, 
   const availability = await response.json();
   for (const id of result.table_ids) expect(availability.tables.find((t: { id: number }) => t.id === id).available).toBe(false);
   expect(availability.configuration_id).toBe(result.configuration_id);
-  appendFileSync(process.env.ALFONSO_E2E_RESULT_FILE!, JSON.stringify(result) + "\n");
+  appendFileSync(process.env.ALFONSO_E2E_RESULT_FILE!, JSON.stringify({ ...result, registered }) + "\n");
 }
+
+test("reserva online con una sesión Django de cliente existente conserva titularidad y permisos", async ({ page, context }) => {
+  await context.addCookies([{ name: "sessionid", value: process.env.ALFONSO_E2E_CUSTOMER_SESSION!, url: process.env.ALFONSO_E2E_BASE_URL!, httpOnly: true, sameSite: "Lax" }]);
+  await reachContact(page, "Mañana", true);
+  const forbidden = await page.request.get("/api/v1/staff/agenda/");
+  expect(forbidden.status()).toBe(403);
+  const responsePromise = page.waitForResponse(response => response.url().endsWith("/api/v1/reservations/") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  const result: ConfirmationDTO = await response.json();
+  expect(result).not.toHaveProperty("customer_user_id");
+  expect(result).not.toHaveProperty("created_by_id");
+  await expect(page.getByRole("heading", { name: "Reserva confirmada" })).toBeVisible();
+  await assertPersistedAvailability(page, result, response.request().postDataJSON(), true);
+});
+
+test("desconexión antes del envío y pulsaciones repetidas recuperan una sola reserva real", async ({ page, context }) => {
+  const attempts: { body: string | null; key: string }[] = [];
+  page.on("request", request => {
+    if (request.method() === "POST" && request.url().endsWith("/api/v1/reservations/")) attempts.push({ body: request.postData(), key: request.headers()["idempotency-key"] });
+  });
+  await reachContact(page, "Mañana", true);
+  await context.setOffline(true);
+  await page.getByRole("button", { name: "Confirmar reserva", exact: true }).evaluate(button => {
+    for (let i = 0; i < 3; i++) (button as HTMLButtonElement).click();
+  });
+  await expect(page.getByRole("button", { name: "Repetir la misma solicitud" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reserva confirmada" })).toHaveCount(0);
+  expect(attempts).toHaveLength(1);
+  await context.setOffline(false);
+  const responsePromise = page.waitForResponse(response => response.url().endsWith("/api/v1/reservations/") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Repetir la misma solicitud" }).click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  const result: ConfirmationDTO = await response.json();
+  await expect(page.getByRole("heading", { name: "Reserva confirmada" })).toBeVisible();
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0]).toEqual(attempts[1]);
+  await assertPersistedAvailability(page, result, response.request().postDataJSON());
+});
 
 test("reserva real sin cuenta, protección CSRF/origen y recursos actualizados", async ({ page, context }, testInfo) => {
   const bootstrap = page.waitForResponse(response => response.url().endsWith("/api/v1/restaurant/configuration/"));

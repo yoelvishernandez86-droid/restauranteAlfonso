@@ -106,7 +106,8 @@ class StaffAPITests(PublicAPICase):
         self.assertEqual(row["tables"], [{"id": 1, "number": 1, "zone": "terraza"}])
         self.assertNotIn("original_phone", row)
         self.assertNotIn("normalized_phone", row)
-        self.assertIsNone(row["customer_user_id"])
+        self.assertIsNone(row["customer_reference"])
+        self.assertNotIn("customer_user_id", row)
         self.assertEqual(self.operator.get(ROOT + "agenda/")["Cache-Control"], "no-store")
 
     def test_internal_identifiers_are_distinct_from_visible_numbers(self):
@@ -145,7 +146,7 @@ class StaffAPITests(PublicAPICase):
             validate_reservation_projection(booking)
 
     def test_staff_cannot_forge_identity_status_or_bypass_other_engine_rules(self):
-        for field in ("customer_user_id", "created_by_id", "status", "reference", "bypass_advance", "table_ids"):
+        for field in ("customer_user_id", "customer_reference", "created_by_id", "status", "reference", "bypass_advance", "table_ids"):
             self.assert_error(self.staff_create(**{field: 1}), 400, "INVALID_INPUT")
         self.assert_error(self.staff_create(origin="online"), 400, "INVALID_INPUT")
         self.staff_create(preference={"kind": "specific", "table_id": 1})
@@ -365,7 +366,9 @@ class StaffAPITests(PublicAPICase):
         row = response.json()["reservations"][0]
         self.assertTrue(row["customer_registered"])
         self.assertIsNone(row["created_by"])
-        self.assertEqual(row["customer_user_id"], customer.pk)
+        self.assertRegex(row["customer_reference"], r"^[a-f0-9]{64}$")
+        self.assertNotIn("customer_user_id", row)
+        self.assertIsNone(row["created_by_id"])
         self.assertNotIn("cuenta-privada", response.content.decode())
         self.assertNotIn("Perfil privado", response.content.decode())
         self.assert_error(self.client.get(ROOT + "agenda/"), 403, "PERMISSION_DENIED")
@@ -387,6 +390,75 @@ class StaffAPITests(PublicAPICase):
         self.assertNotIn("_auth_user_id", self.operator.session)
         booking.refresh_from_db()
         self.assertEqual((booking.status, booking.revision, booking.events.count()), ("arrived", 2, 2))
+
+    def test_expired_session_cannot_replay_or_create_and_preserves_committed_operation(self):
+        body = self.payload(origin="phone")
+        confirmed = self.operate("reservations/", body, key="expired-session")
+        self.assertEqual(confirmed.status_code, 201)
+        before = self.database_state()
+        session = self.operator.session
+        session.set_expiry(REFERENCE - timedelta(seconds=1))
+        session.save()
+        self.assert_error(self.operate("reservations/", body, key="expired-session"), 403, "PERMISSION_DENIED")
+        self.assert_error(self.operate("reservations/", body, key="new-session-intent"), 403, "PERMISSION_DENIED")
+        self.assertFalse(self.operator.get(ROOT + "session/").json()["authenticated"])
+        self.assertEqual(self.database_state(), before)
+
+    def test_customer_references_are_reservation_scoped_and_preserved_in_receipts(self):
+        customer = get_user_model().objects.create_user(username="cliente-privado")
+        client, token = self.new_client(user=customer)
+        ids = [self.post(self.payload(time=time), client=client, csrf=token).json()["id"] for time in ("13:00", "15:00")]
+        rows = self.operator.get(ROOT + "agenda/").json()["reservations"]
+        self.assertEqual(len(rows), 2)
+        self.assertNotEqual(rows[0]["customer_reference"], rows[1]["customer_reference"])
+        for row in rows:
+            OAS30Validator({**DOCUMENT["components"]["schemas"]["StaffReservation"], "components": DOCUMENT["components"]}, format_checker=oas30_format_checker).validate(row)
+            self.assertNotIn("customer_user_id", row)
+            self.assertRegex(row["customer_reference"], r"^[a-f0-9]{64}$")
+            self.assertTrue(row["customer_registered"])
+            self.assertIsNone(row["created_by_id"])
+            self.assertIsNone(row["created_by"])
+            booking = Reservation.objects.get(pk=row["id"])
+            self.assertEqual((booking.customer_user_id, booking.created_by_id), (customer.pk, customer.pk))
+            first = self.action(booking, "arrive", key=f"reference-{booking.pk}")
+            self.assertEqual(first.status_code, 201)
+            OAS30Validator({**DOCUMENT["components"]["schemas"]["StaffReceipt"], "components": DOCUMENT["components"]}, format_checker=oas30_format_checker).validate(first.json())
+            self.assertEqual(first.json()["customer_reference"], row["customer_reference"])
+            self.assertIsNone(first.json()["created_by_id"])
+            self.assertNotIn("customer_user_id", first.json())
+            self.assertEqual(first.content, self.action(booking, "arrive", key=f"reference-{booking.pk}").content)
+        self.assertCountEqual([row["id"] for row in rows], ids)
+
+    def test_legacy_persisted_snapshot_is_minimized_without_reading_current_customer(self):
+        from copy import deepcopy
+        from apps.staff.services import receipt
+        customer = get_user_model().objects.create_user(username="titular-historico")
+        client, token = self.new_client(user=customer)
+        def legacy_snapshot(reservation):
+            data = reservation_snapshot(reservation)
+            data["assignment"].pop("tables")
+            data.pop("start_utc_offset_seconds")
+            data.pop("end_utc_offset_seconds")
+            return data
+        with patch("apps.reservations.services.reservation_snapshot", side_effect=legacy_snapshot):
+            confirmed = self.post(client=client, csrf=token, key="legacy-registered")
+        self.assertEqual(confirmed.status_code, 201)
+        booking = Reservation.objects.get(pk=confirmed.json()["id"])
+        self.assertEqual(confirmed.content, self.post(client=client, csrf=token, key="legacy-registered").content)
+        snapshot = deepcopy(booking.idempotency_records.get().result)
+        original = deepcopy(snapshot)
+        response = receipt(snapshot, restaurant_id=self.restaurant.pk)
+        expected = self.operator.get(ROOT + "agenda/").json()["reservations"][0]
+        self.assertEqual(response["customer_reference"], expected["customer_reference"])
+        self.assertIsNone(response["created_by_id"])
+        self.assertNotIn("customer_user_id", response)
+        self.assertEqual(response["tables"], expected["tables"])
+        self.assertEqual(snapshot, original)
+        arrived = self.action(booking, "arrive", key="legacy-arrival")
+        self.assertEqual(arrived.json()["customer_reference"], response["customer_reference"])
+        self.assertEqual(arrived.content, self.action(booking, "arrive", key="legacy-arrival").content)
+        booking.refresh_from_db()
+        self.assertEqual((booking.customer_user_id, booking.created_by_id), (customer.pk, customer.pk))
 
     def test_reauthentication_replays_same_user_scope_but_other_employee_does_not_recover_receipt(self):
         body = self.payload(origin="phone", preference={"kind": "specific", "table_id": 1})

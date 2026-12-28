@@ -68,6 +68,67 @@ async function openForm(page: Page, virtual = false) {
   return form;
 }
 
+for (const closeWith of ["Cerrar formulario", "Retirar datos privados", "Escape"] as const) {
+  test(`conflicto de idempotencia: ${closeWith} retira datos y mantiene bloqueada la operación`, async ({ page }) => {
+    const h = await setup(page, { intercept: async route => {
+      if (route.request().method() !== "POST" || !new URL(route.request().url()).pathname.includes("/reservations/")) return false;
+      const response = failure("IDEMPOTENCY_KEY_REUSED");
+      await route.fulfill({ status: response.status, contentType: "application/json", body: await response.text() });
+      return true;
+    } });
+    await page.goto("/personal");
+    let form;
+    if (closeWith === "Escape") {
+      await page.getByRole("article", { name: "Cliente de prueba" }).getByRole("button", { name: "Modificar", exact: true }).click();
+      form = page.getByRole("dialog", { name: "Modificar reserva", exact: true });
+      await form.getByRole("button", { name: "Guardar cambios", exact: true }).click();
+    } else {
+      form = await openForm(page);
+      await form.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
+    }
+    await expect(form.getByText(/El encargado debe comprobar/)).toBeVisible();
+    await expect(form.getByRole("button", { name: "Cerrar formulario" })).toBeEnabled();
+    await expect(form.getByLabel("Nombre", { exact: true })).toBeDisabled();
+    if (closeWith === "Escape") await page.keyboard.press("Escape");
+    else await form.getByRole("button", { name: closeWith, exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(page.getByLabel("Nombre", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "+34 600 123 456" })).toHaveCount(0);
+    await expect(page.getByText(/Hay una operación pendiente de comprobar/)).toBeVisible();
+    await page.getByRole("button", { name: "Comprobar sesión", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Agenda de reservas" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reservar mesa", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Repetir la misma operación" })).toHaveCount(0);
+    expect(h.calls.filter(c => c.method === "POST" && c.path.includes("/reservations/"))).toHaveLength(1);
+    await page.getByRole("button", { name: "Salir", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Acceso del personal" })).toBeVisible();
+    await expect(page.getByText(/Hay una operación pendiente de comprobar/)).toBeVisible();
+  });
+}
+
+test("la navegación pública conserva el bloqueo de la operación de personal pendiente", async ({ page }) => {
+  const h = await setup(page, { intercept: async route => {
+    if (!route.request().url().endsWith("/staff/reservations/")) return false;
+    await route.abort("failed"); return true;
+  } });
+  await page.goto("/personal");
+  const form = await openForm(page);
+  await form.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Repetir la misma operación" })).toBeVisible();
+  await form.getByRole("button", { name: "Retirar datos privados", exact: true }).click();
+  await page.getByRole("link", { name: "ALFONSO Personal" }).click();
+  await expect(page.getByRole("heading", { name: "Operación de personal pendiente" })).toBeVisible();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Confirmar reserva", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await page.getByRole("link", { name: "Comprobar operación pendiente" }).click();
+  await page.getByRole("button", { name: "Comprobar sesión", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reservar mesa", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Repetir la misma operación" })).toBeVisible();
+  expect(h.calls.filter(c => c.method === "POST" && c.path.includes("/reservations/"))).toHaveLength(1);
+});
+
 test("acceso privado sin consultar datos personales antes de iniciar sesión", async ({ page }) => {
   const h = await setup(page, { authenticated: false });
   await page.goto("/personal");
@@ -174,8 +235,13 @@ test("una respuesta perdida bloquea edición y repite cuerpo y clave sin otra re
   await form.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
   await expect(form.getByRole("button", { name: "Repetir la misma operación" })).toBeVisible();
   await expect(form.getByLabel("Nombre", { exact: true })).toBeDisabled();
-  await page.keyboard.press("Escape"); await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Repetir la misma operación" }).click();
+  await page.keyboard.press("Escape");
+  await expect(form).toHaveCount(0);
+  await expect(page.getByRole("article")).toHaveCount(0);
+  await expect(page.getByLabel("Nombre", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Comprobar sesión", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Reservar mesa", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "Repetir la misma operación" }).click();
   await expect(page.getByRole("article", { name: "Cliente telefónico" })).toBeVisible();
   const attempts = h.calls.filter(c => c.path.endsWith("/staff/reservations/"));
   expect(attempts).toHaveLength(2); expect(attempts[0].body).toBe(attempts[1].body); expect(attempts[0].key).toBe(attempts[1].key);

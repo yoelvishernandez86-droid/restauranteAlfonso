@@ -20,8 +20,9 @@ El paso 2.7 materializa la [operativa del personal](staff-operations.md): sesió
 y grupos Django, agenda incremental, altas telefónicas/manuales y ciclo de vida.
 La edición conjunta de selección/contacto amplía el servicio central existente;
 no introduce otro motor. El encargado añade histórico y conserva el permiso de
-configuración. El panel de configuración, cuentas de clientes, puntos y auditoría
-integral del paso 2.8 mantienen su alcance posterior.
+configuración. El [paso 2.8](backend-step-2.8-report.md) audita el conjunto,
+minimiza identidades y valida recuperación, concurrencia y rendimiento. El panel
+de configuración, las cuentas de clientes y los puntos conservan su alcance posterior.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,
@@ -964,8 +965,8 @@ etapas futuras, sin bloquear la entrega documental del paso 2.1.
 | Decisión o riesgo | Propuesta y momento de resolver |
 | --- | --- |
 | Versiones y despliegue | Selección fijada en el paso 2.2 y documentada en la guía del backend. Mantener sus actualizaciones de seguridad y comprobar el entorno de despliegue real antes de publicarlo; no deducir versiones instaladas de las referencias de este diseño. |
-| Modelo de usuario y sesión | El paso 2.2 establece `accounts.User` antes de primeras migraciones y la base de autenticación de DRF. Los permisos operativos, registro, recuperación y perfiles de clientes permanecen como producto futuro. |
-| Primer inicio y antelación | La diferencia ya está identificada: añadir primer inicio 13:00 separado de apertura y 60 minutos online después de comprobar paridad actual. No cambiar el paso 1. |
+| Modelo de usuario y sesión | El paso 2.2 establece `accounts.User` antes de primeras migraciones y la base de autenticación de DRF. El paso 2.7 incorpora permisos y sesión del personal. Registro, recuperación y perfiles de clientes permanecen como producto futuro. |
+| Primer inicio y antelación | Implementados y probados desde 2.3: primer inicio configurable inicialmente a las 13:00 y 60 minutos online. El motor TypeScript histórico conserva su referencia original. |
 | Llegadas y ausencias | Aprobar margen de llegada, instante a partir del que marcar ausencia, cómputo de cupo por estado y permisos de corrección. Propuesta inicial: ausencia manual desde el inicio y cupo contado para confirmed/arrived/completed; sin penalizaciones automáticas. |
 | Edición/cancelación del cliente | Aprobar plazos y campos editables antes de autoservicio. La autorización propia no supone poder reabrir estados terminales o saltarse disponibilidad. |
 | Gestión de invitados | Aprobar entrega, caducidad y recuperación de credencial de gestión. Hasta habilitarla, canal de personal; nunca código visible o teléfono como prueba de propiedad. |
@@ -980,6 +981,6 @@ etapas futuras, sin bloquear la entrega documental del paso 2.1.
 
 El diseño del paso 2.1 está aprobado como referencia del desarrollo. El paso 2.2
 implementa el arranque técnico, el 2.3 el motor Python y el 2.4 la persistencia y
-las transacciones. La API y la integración web seguirán las etapas y criterios
-de revisión anteriores. Los informes de cada entrega distinguen lo implementado
+las transacciones. Los pasos 2.5–2.7 implementan API, integración y operativa;
+el informe 2.8 documenta el estado final y su verificación. Los informes de cada entrega distinguen lo implementado
 de las extensiones futuras descritas aquí.

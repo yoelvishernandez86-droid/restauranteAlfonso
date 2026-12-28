@@ -1,9 +1,10 @@
-# Operativa del personal — paso 2.7
+# Operativa del personal — pasos 2.7 y 2.8
 
 El panel está en `/personal`. Usa React, las fuentes Inter/Playfair y los tokens
 negro/blanco/naranja existentes. Botones, campos y enlaces de teléfono tienen
 objetivos de al menos 48 px; los diálogos nativos conservan recorrido de teclado,
-foco, Escape y fondo inerte. La agenda presenta hora civil, contacto, comensales,+números visibles de mesas, zona, estado, observaciones y origen. Las altas del
+foco, Escape y fondo inerte. La agenda presenta hora civil, contacto, comensales,
+números visibles de mesas, zona, estado, observaciones y origen. Las altas del
 personal incluyen el empleado que las introdujo.
 
 ## Preparación y acceso
@@ -78,10 +79,16 @@ caché compartida y los límites de proxy descritos en
 No se consulta la agenda antes del acceso. Las respuestas operativas llevan
 `Cache-Control: no-store`; el acceso público a cada listado y comando se deniega
 en el backend. No se exponen perfiles, contacto original, teléfono normalizado
-ni snapshots/eventos internos. Las referencias internas `customer_user_id` y
-`created_by_id` se devuelven únicamente al personal autorizado para comprobar
-la conservación de titular y autor; no se muestran como datos de cliente en la
-interfaz ni se admiten en escrituras. El booleano
+ni snapshots/eventos internos. No se devuelve `customer_user_id`. `customer_reference` es una referencia opaca
+HMAC-SHA-256 de reserva/titular con separación de propósito y la clave privada
+de Django; cambia entre reservas del mismo cliente y vale null para invitados.
+Permite comprobar recibos sin identificar la cuenta. `created_by_id` y
+`created_by` valen null en reservas online, incluidas las autenticadas.
+Para altas telefónicas/manuales se conserva el empleado autor. Ninguna de estas
+referencias se admite en escrituras. La relación real permanece en PostgreSQL,
+eventos y fotografías internas; también se adaptan fotografías antiguas sin
+reescribirlas. Una rotación de SECRET_KEY requiere resolver previamente intentos
+pendientes: puede cambiar referencias y sesiones; un recibo divergente no se acepta. El booleano
 `customer_registered` indica si hay titular registrado; su FK se conserva en
 PostgreSQL. El autor mostrado corresponde a altas del personal. No se asocian
 cuentas por coincidencia de nombre/teléfono ni se vincula al empleado como cliente.
@@ -146,7 +153,8 @@ vuelve a validar bajo bloqueo al guardar.
 
 Todos los canales llaman al mismo `create_reservation`. La política de personal
 solo omite la antelación mínima online, como se aprobó anteriormente. Conserva
-fecha no pasada, primer inicio, cuadrícula, cierre, duración, capacidad física,+sillas compartidas, cupo y exclusión de mesas. El servidor deriva al autor de la
+fecha no pasada, primer inicio, cuadrícula, cierre, duración, capacidad física,
+sillas compartidas, cupo y exclusión de mesas. El servidor deriva al autor de la
 sesión; el alta del personal no necesita cuenta del cliente y no admite recibir
 titular, autor, estado, reloj ni asignación definitiva.
 
@@ -187,7 +195,8 @@ sin números los recuperan de identidades SQL inmutables, conservando IDs, orden
 y zona originales. No se relee la reserva actual para representar un reintento.
 
 El recibo amplía las condiciones civiles, intervalo, duración y offsets originales,
-preferencia y referencias internas de titular/autor. Para altas y modificaciones,
+preferencia, referencia opaca del titular e identidad del empleado autor cuando
+corresponde. Para altas y modificaciones,
 `captureConfirmationConditions` congela configuración e inventario y
 `confirmedReservation` valida las condiciones solicitadas. Se comprueba además
 la correspondencia ID/número visible/zona. Se admiten alternativas automáticas
@@ -206,7 +215,16 @@ comparte promesa. Timeout, conexión perdida, 5xx o recibo incoherente conservan
 cuerpo, clave y CSRF y bloquean edición y otra operación. Se ofrece
 «Repetir la misma operación», «Comprobar sesión» y cierre de sesión seguro.
 Tras volver a identificar al mismo empleado puede renovarse el token CSRF sin
-cambiar cuerpo ni clave. Un conflicto de clave requiere al encargado. Se respeta Retry-After.
+cambiar cuerpo ni clave. Un conflicto de clave requiere al encargado. El diálogo permite cerrarse con
+«Cerrar», «Retirar datos privados» o Escape cuando terminó el envío. Ocultarlo
+retira formulario y agenda, conserva la intención en memoria y permite comprobar
+o cerrar sesión. Una comprobación correcta no desbloquea una clave en conflicto
+ni permite iniciar otra operación. Durante el POST en vuelo se impide cerrar el
+diálogo. El navegador avisa al intentar recargar/salir con un intento pendiente, también
+fuera de `/personal`. Navegar al sitio público muestra un aviso sin datos
+privados y el enlace de recuperación; no abre otro formulario de reserva hasta
+resolver el intento del personal.
+Se respeta Retry-After.
 Un rechazo recibido después de incertidumbre no se interpreta como rollback de
 un commit anterior. Cerrar/recargar pierde el estado en memoria: el aviso indica
 no hacerlo antes de resolver el intento. No hay almacenamiento persistente del
@@ -263,11 +281,14 @@ Desde `backend`, con Python/dependencias, PostgreSQL, Node y Chromium preparados
 ```
 
 La suite live reutiliza su arranque Vite/Django y una base `test_` creada por
-Django. Prueba seis recorridos públicos existentes y dos de personal (tablet y
-móvil): contextos independientes de cliente/empleado, alta pública recibida por
+Django. Prueba diez recorridos públicos (ocho anónimos y dos con sesión Django de
+cliente existente) y dos de personal (tablet y móvil): contextos independientes de cliente/empleado, alta pública recibida por
 sondeo, alta manual, edición con recibo incoherente en tablet y respuesta perdida
 en móvil tras commit real, reintento exacto,
 llegada, finalización y cancelación. Después verifica reservas, autor/titular,
 recursos, eventos, idempotencia y revisión en PostgreSQL. No crea endpoints de
 prueba ni utiliza la base de desarrollo. Los resultados están en el
 [informe del paso 2.7](backend-step-2.7-report.md).
+
+El [informe de cierre de fase 2](backend-step-2.8-report.md) reúne la auditoría,
+las mediciones reproducibles y las limitaciones de despliegue.

@@ -32,6 +32,12 @@ export function StaffReservationForm({ flow, day, reservation, locked, wait, onC
   const [tablesError, setTablesError] = useState("");
   const [tablesLoading, setTablesLoading] = useState(false);
   const [tableRefresh, setTableRefresh] = useState(0);
+  const submitting = flow.getSnapshot().submission === "submitting";
+  const close = () => {
+    if (submitting) return;
+    if (flow.hasUnresolved()) flow.hidePrivateData();
+    onClose();
+  };
   useEffect(() => { const element = dialog.current!; element.showModal(); return () => element.close(); }, []);
   useEffect(() => {
     let active = true;
@@ -96,8 +102,8 @@ export function StaffReservationForm({ flow, day, reservation, locked, wait, onC
     const success = reservation ? await flow.save("edit", { ...data, expected_revision: reservation.revision }, reservation, configuration) : await flow.save("create", { ...data, origin }, undefined, configuration);
     if (success) onClose();
   }
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="staff-form-title" onCancel={event => { if (locked) event.preventDefault(); else onClose(); }}>
-    <div className={styles.dialogHeading}><h2 id="staff-form-title">{reservation ? "Modificar reserva" : "Reservar mesa"}</h2><button type="button" className={styles.secondary} disabled={locked} onClick={onClose} aria-label="Cerrar formulario">Cerrar</button></div>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby="staff-form-title" onCancel={event => { event.preventDefault(); close(); }}>
+    <div className={styles.dialogHeading}><h2 id="staff-form-title">{reservation ? "Modificar reserva" : "Reservar mesa"}</h2><button type="button" className={styles.secondary} disabled={submitting} onClick={close} aria-label="Cerrar formulario">Cerrar</button></div>
     <p className={styles.muted}>{reservation ? "Los cambios se guardan juntos tras comprobar la disponibilidad." : "Para reservas por teléfono o en el restaurante. No hace falta una cuenta del cliente."}</p>
     <form onSubmit={event => { void submit(event); }}>
       <fieldset disabled={locked || wait > 0} className={styles.fields}>
@@ -117,8 +123,9 @@ export function StaffReservationForm({ flow, day, reservation, locked, wait, onC
       {(configurationError || slotsError || tablesError) && <div role="alert" className={styles.notice}>{configurationError || slotsError || tablesError} <button type="button" className={styles.secondary} disabled={locked || wait > 0} onClick={() => { setReload(value => value + 1); setTableRefresh(value => value + 1); }}>Actualizar condiciones</button></div>}
       {formError && <p role="alert" className={styles.notice}>{formError}</p>}
       {flow.getSnapshot().error && <p role="alert" className={styles.notice}>{flow.getSnapshot().error}</p>}
+      {flow.hasUnresolved() && !submitting && <p className={styles.notice}>Puedes cerrar el formulario para retirar los datos privados y comprobar la sesión. La solicitud seguirá pendiente. Consulta al encargado antes de registrar una operación equivalente.</p>}
       {flow.getSnapshot().submission === "uncertain" && <button type="button" className={styles.primary} disabled={wait > 0} onClick={() => { void flow.retry().then(success => { if (success) onClose(); }); }}>Repetir la misma operación</button>}
-      <div className={styles.formActions}><button type="button" className={styles.secondary} disabled={locked} onClick={onClose}>Volver a la agenda</button><button type="submit" className={styles.primary} disabled={locked || wait > 0 || !selectedAvailable || slotsLoading || !configuration || !assignmentAvailable || tablesLoading}>{locked ? "Guardando…" : reservation ? "Guardar cambios" : "Confirmar reserva"}</button></div>
+      <div className={styles.formActions}><button type="button" className={styles.secondary} disabled={submitting} onClick={close}>{flow.hasUnresolved() ? "Retirar datos privados" : "Volver a la agenda"}</button><button type="submit" className={styles.primary} disabled={locked || wait > 0 || !selectedAvailable || slotsLoading || !configuration || !assignmentAvailable || tablesLoading}>{submitting ? "Guardando…" : reservation ? "Guardar cambios" : "Confirmar reserva"}</button></div>
     </form>
   </dialog>;
 }

@@ -10,7 +10,7 @@ export type StaffReceipt = {
   name: string; phone: string; notes: string; local_date: string; local_time: string; tables: StaffTable[];
   zone: "terraza" | "interior"; configuration_id: number; origin: "online" | "phone" | "staff_manual";
   customer_registered: boolean; created_by_id: number | null;
-  customer_user_id: number | null;
+  customer_reference: string | null;
   time_zone: string; starts_at: string; ends_at: string; duration_minutes: number;
   start_utc_offset_seconds: number; end_utc_offset_seconds: number;
   preference: { kind: "automatic" | "specific"; table_id: number | null };

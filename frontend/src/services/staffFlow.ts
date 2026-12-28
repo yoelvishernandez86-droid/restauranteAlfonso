@@ -43,6 +43,11 @@ export class StaffFlow {
   private set(patch: Partial<StaffState>) { this.state = { ...this.state, ...patch }; this.listeners.forEach(listener => listener()); }
   hasPending = () => this.pending !== null || this.state.submission === "submitting";
   hasUnresolved = () => this.pending !== null;
+  hidePrivateData = () => {
+    if (this.state.submission === "submitting") return;
+    // Ocultar no descarta ni renueva el intento idempotente pendiente.
+    this.loseAccess(null, "Datos privados retirados. La operación sigue pendiente de comprobar. Comprueba la sesión o consulta al encargado antes de registrarla de nuevo. No cierres ni recargues esta página.");
+  };
   waitSeconds = () => Math.max(0, Math.ceil((this.state.retryUntil - this.clock()) / 1000));
   private failure(error: ReservationAPIError) { this.set({ error: staffError(error), retryUntil: Math.max(this.state.retryUntil, this.clock() + error.retryAfter * 1000) }); }
   reportError = (error: ReservationAPIError) => { this.failure(error); if (error.status === 403) this.loseAccess(null); };
@@ -136,12 +141,12 @@ export class StaffFlow {
     const invalid = () => { throw new ReservationAPIError("protocol"); };
     const status = { create: "confirmed", edit: "confirmed", arrive: "arrived", complete: "completed", cancel: "cancelled", "no-show": "no_show" }[intent.action];
     if (result.status !== status || result.revision !== (sent.expected_revision ? sent.expected_revision + 1 : 1) || (original && result.id !== original.id)) invalid();
-    if (original && (result.confirmation_code !== original.confirmation_code || result.origin !== original.origin || result.customer_user_id !== original.customer_user_id || result.customer_registered !== original.customer_registered || result.created_by_id !== original.created_by_id)) invalid();
+    if (original && (result.confirmation_code !== original.confirmation_code || result.origin !== original.origin || result.customer_reference !== original.customer_reference || result.customer_registered !== original.customer_registered || result.created_by_id !== original.created_by_id)) invalid();
     if (intent.action === "create" || intent.action === "edit") {
       const verified = confirmedReservation({ ...result, status: "confirmed", table_ids: result.tables.map(t => t.id) }, sent as CreateReservationDTO, intent.conditions!);
       if (result.tables.some((t, i) => t.id !== verified.tables[i].id || t.number !== verified.tables[i].number || t.zone !== verified.tables[i].zone)) invalid();
       if (result.name !== sent.name || result.phone !== sent.phone || result.notes !== sent.notes || result.preference.kind !== sent.preference?.kind || result.preference.table_id !== (sent.preference?.kind === "specific" ? sent.preference.table_id : null)) invalid();
-      if (intent.action === "create" && (result.origin !== sent.origin || result.created_by_id !== intent.actorId || result.customer_registered || result.customer_user_id !== null)) invalid();
+      if (intent.action === "create" && (result.origin !== sent.origin || result.created_by_id !== intent.actorId || result.customer_registered || result.customer_reference !== null)) invalid();
     } else {
       const before = original!;
       for (const field of ["name", "phone", "notes", "guest_count", "local_date", "local_time", "time_zone", "duration_minutes", "start_utc_offset_seconds", "end_utc_offset_seconds", "configuration_id", "zone"] as const) if (result[field] !== before[field]) invalid();

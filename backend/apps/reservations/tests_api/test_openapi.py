@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from django.core.cache import cache
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from jsonschema.exceptions import ValidationError
 from openapi_schema_validator import OAS30Validator, oas30_format_checker
 
@@ -13,6 +13,33 @@ from .support import CONFIGURATION_URL, CREATE_URL, PublicAPICase, UNLIMITED
 
 
 DOCUMENT = json.loads((Path(__file__).resolve().parents[4] / "docs/reservation-api.openapi.json").read_text())
+
+
+class OpenAPIDocumentTests(SimpleTestCase):
+    def test_component_metaschemas_and_all_local_references_are_valid(self):
+        # Validar respuestas no detectaba required=[] en EmptyBody: el
+        # metaschema OpenAPI 3.0 exige omitirlo cuando no hay campos requeridos.
+        for name, schema in DOCUMENT["components"]["schemas"].items():
+            with self.subTest(schema=name):
+                OAS30Validator.check_schema(schema)
+
+        def references(value):
+            if isinstance(value, dict):
+                if "$ref" in value:
+                    yield value["$ref"]
+                for child in value.values():
+                    yield from references(child)
+            elif isinstance(value, list):
+                for child in value:
+                    yield from references(child)
+
+        for reference in references(DOCUMENT):
+            with self.subTest(reference=reference):
+                self.assertTrue(reference.startswith("#/"), "No se descargan referencias externas al validar contratos")
+                target = DOCUMENT
+                for key in reference[2:].split("/"):
+                    target = target[key.replace("~1", "/").replace("~0", "~")]
+                self.assertIsInstance(target, dict)
 
 
 class OpenAPIResponsesTests(PublicAPICase):

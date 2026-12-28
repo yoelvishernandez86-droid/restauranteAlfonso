@@ -265,3 +265,14 @@ Origin de forma verificable, aplicar límites de tráfico y, para varios workers
 la caché compartida descrita en la guía de API. Esta integración no despliega
 la aplicación ni implementa registro, perfiles, autoservicio, puntos u
 ocupación física.
+
+## Auditoría de fase 2
+
+El [paso 2.8](backend-step-2.8-report.md) amplía el recorrido real a diez altas
+públicas: ocho anónimas y dos con una sesión Django de cliente existente. La
+sesión se prepara solo en el orquestador de pruebas con la infraestructura
+estándar de Django; no añade acceso alternativo ni registro de clientes al
+producto. PostgreSQL verifica la titularidad además de las condiciones y recursos.
+Las pruebas del modal comprueban cierre seguro, retirada de datos privados,
+conservación de intención y reintento exacto; el conflicto idempotente bloquea
+nuevas operaciones incluso después de comprobar o cerrar sesión.

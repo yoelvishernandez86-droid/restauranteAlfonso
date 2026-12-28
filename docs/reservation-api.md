@@ -9,6 +9,10 @@ y consumiendo esta autoridad sin cálculo local de disponibilidad.
 El contrato completo está en [OpenAPI 3.0.3](reservation-api.openapi.json).
 Desde el paso 2.7 ese documento incluye también los endpoints privados de
 [operativa del personal](staff-operations.md); no añade listados públicos.
+La versión 1.3.0 del paso 2.8 sustituye el ID de cuenta del cliente por
+`customer_reference`, opaca y limitada a cada reserva. El autor de altas online
+no se expone al personal, aunque se conserva en PostgreSQL. No cambia la
+confirmación pública ni requiere migraciones.
 Las reglas de negocio siguen la [arquitectura aprobada](backend-architecture.md),
 el [motor Python](reservation-engine-python.md) y el
 [protocolo de persistencia](reservation-persistence.md).

@@ -363,4 +363,9 @@ puntos, ocupación física, contador personal, autoservicio, notificaciones y
 retención/anonimización.
 La activación audita el conjunto de compromisos relevantes bajo un bloqueo global;
 es una estrategia inicial de consistencia, no una prueba de carga. El alcance
-de rendimiento y los índices adicionales se revisarán con volúmenes reales.
+de rendimiento se ha medido en el [paso 2.8](backend-step-2.8-report.md) con
+1.000 visitas históricas y 24 reservas del día. El selector de compatibilidad
+acota llegadas a un margen absoluto de tres días antes de la referencia y al
+futuro; después aplica la misma comprobación civil exacta en la zona candidata.
+Así evita recorrer el histórico terminado sin cambiar las reglas de activación.
+Se mantienen los índices existentes, sin cachés añadidas.

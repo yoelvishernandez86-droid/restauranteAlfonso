@@ -36,12 +36,15 @@ export function decodeStaffReceipt(value: unknown): StaffReceipt {
     zone: choice(v.zone, ["terraza", "interior"]), configuration_id: integer(v.configuration_id),
     origin: choice(v.origin, ["online", "phone", "staff_manual"]), customer_registered: bool(v.customer_registered),
     created_by_id: nullableId(v.created_by_id),
-    customer_user_id: nullableId(v.customer_user_id),
+    customer_reference: v.customer_reference === null ? null : text(v.customer_reference),
     time_zone: temporal.time_zone, starts_at: temporal.starts_at, ends_at: temporal.ends_at, duration_minutes: temporal.duration_minutes,
     start_utc_offset_seconds: temporal.start_utc_offset_seconds, end_utc_offset_seconds: temporal.end_utc_offset_seconds,
     preference: { kind, table_id: tableId },
   };
-  if (result.customer_registered !== (result.customer_user_id !== null) || result.tables.some(t => t.zone !== result.zone)) invalid();
+  if ("customer_user_id" in v || result.customer_registered !== (result.customer_reference !== null)
+    || (result.customer_reference !== null && !/^[a-f0-9]{64}$/.test(result.customer_reference))
+    || (result.origin === "online" && result.created_by_id !== null)
+    || result.tables.some(t => t.zone !== result.zone)) invalid();
   return result;
 }
 export function decodeStaffSession(value: unknown): StaffSession {
@@ -53,7 +56,7 @@ export function decodeStaffSession(value: unknown): StaffSession {
 function decodeReservation(value: unknown): StaffReservation {
   const v = record(value), author = v.created_by === null ? null : record(v.created_by);
   const data = decodeStaffReceipt(v);
-  if (author && author.id !== data.created_by_id) invalid();
+  if ((data.origin === "online" && author) || (author && author.id !== data.created_by_id)) invalid();
   return { ...data, created_by: author && { id: integer(author.id), name: text(author.name) } };
 }
 export function decodeAgenda(value: unknown): StaffAgenda {

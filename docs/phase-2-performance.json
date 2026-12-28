@@ -1,0 +1,195 @@
+{
+  "recorded_on": "2026-12-28",
+  "environment": {
+    "python": "3.14.11",
+    "django": "5.2.20",
+    "drf": "3.18.3",
+    "node": "22.22.2",
+    "postgresql": "17.12",
+    "tzdata": "2026.6",
+    "os": "Linux",
+    "machine": "x86_64",
+    "database": "fresh Django test_ database, isolated PostgreSQL cluster in /tmp",
+    "before_load": "Shared workstation; controlled Playwright suite ran concurrently for part of the baseline.",
+    "after_load": "Sequential Django suite, no concurrent browsers or load generators during measurements."
+  },
+  "methodology": {
+    "reference_utc": "2030-06-15T09:00:00+00:00",
+    "restaurant_time_zone": "Atlantic/Canary",
+    "configuration": "Default effective version initialized by initialize_restaurant; no benchmark-specific business overrides.",
+    "daily_visits": 24,
+    "historical_visits": 1000,
+    "seed": "Real transactional services; one create, arrival and completion per historical visit, with historical server clock. Historical completion is early, as permitted by the existing service policy.",
+    "warmup": 1,
+    "measured_samples_per_operation": 7,
+    "timing": "perf_counter; CaptureQueriesContext includes service authorization, transactions and ORM work. Values are milliseconds.",
+    "thresholds": "Query-count and processed-row regressions only; no wall-clock threshold.",
+    "limits": "Service measurements on one local PostgreSQL instance; not HTTP latency, throughput, saturation, distributed load or a production SLA.",
+    "planner_statistics": "Fresh temporary database; no manual ANALYZE, planner overrides or forced indexes. Automatic statistics may differ between runs; exact EXPLAIN plans are retained."
+  },
+  "before_optimization": {
+    "daily": {
+      "agenda": {
+        "max_ms": 12.469,
+        "median_ms": 10.512,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 13.061,
+        "median_ms": 9.464,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 14.635,
+        "median_ms": 12.098,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 7.963,
+        "median_ms": 6.257,
+        "queries": 9
+      }
+    },
+    "daily_visits": 24,
+    "historical_visits": 1000,
+    "one_visit": {
+      "agenda": {
+        "max_ms": 10.882,
+        "median_ms": 7.888,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 8.337,
+        "median_ms": 7.089,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 11.874,
+        "median_ms": 9.98,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 7.891,
+        "median_ms": 7.147,
+        "queries": 9
+      }
+    },
+    "plans": {
+      "agenda": "Sort  (cost=57.19..57.30 rows=47 width=317)\n  Sort Key: local_time\n  ->  Bitmap Heap Scan on reservations_reservation  (cost=4.76..55.88 rows=47 width=317)\n        Recheck Cond: ((restaurant_id = 38) AND (local_date = '2030-06-15'::date))\n        ->  Bitmap Index Scan on reservation_rest_local_day  (cost=0.00..4.75 rows=47 width=0)\n              Index Cond: ((restaurant_id = 38) AND (local_date = '2030-06-15'::date))",
+      "arrivals": "Bitmap Heap Scan on reservations_reservation  (cost=4.76..55.88 rows=47 width=317)\n  Recheck Cond: ((restaurant_id = 38) AND (starts_at >= '2030-06-13 09:00:00+00'::timestamp with time zone))\n  ->  Bitmap Index Scan on reservation_rest_start_state  (cost=0.00..4.75 rows=47 width=0)\n        Index Cond: ((restaurant_id = 38) AND (starts_at >= '2030-06-13 09:00:00+00'::timestamp with time zone))"
+    },
+    "postgres": "17.12",
+    "repeats": 7,
+    "seed_seconds": 60.186,
+    "unchanged_agenda": {
+      "max_ms": 5.412,
+      "median_ms": 4.726,
+      "queries": 7
+    },
+    "with_history": {
+      "agenda": {
+        "max_ms": 13.009,
+        "median_ms": 9.414,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 27.113,
+        "median_ms": 20.572,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 13.114,
+        "median_ms": 10.842,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 9.722,
+        "median_ms": 9.437,
+        "queries": 9
+      }
+    }
+  },
+  "after_optimization": {
+    "compatibility_civil_dates_processed": 26,
+    "daily": {
+      "agenda": {
+        "max_ms": 7.497,
+        "median_ms": 6.85,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 9.398,
+        "median_ms": 8.756,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 8.975,
+        "median_ms": 8.744,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 5.793,
+        "median_ms": 5.193,
+        "queries": 9
+      }
+    },
+    "daily_visits": 24,
+    "historical_visits": 1000,
+    "one_visit": {
+      "agenda": {
+        "max_ms": 5.654,
+        "median_ms": 4.915,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 4.293,
+        "median_ms": 3.727,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 7.83,
+        "median_ms": 7.439,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 5.561,
+        "median_ms": 4.931,
+        "queries": 9
+      }
+    },
+    "plans": {
+      "agenda": "Sort  (cost=8.17..8.18 rows=1 width=1979)\n  Sort Key: local_time\n  ->  Index Scan using reservations_reservation_restaurant_id_9db26175 on reservations_reservation  (cost=0.14..8.16 rows=1 width=1979)\n        Index Cond: (restaurant_id = 109)\n        Filter: (local_date = '2030-06-15'::date)",
+      "arrivals": "Index Scan using reservations_reservation_restaurant_id_9db26175 on reservations_reservation  (cost=0.14..8.16 rows=1 width=1979)\n  Index Cond: (restaurant_id = 109)\n  Filter: (starts_at >= '2030-06-13 09:00:00+00'::timestamp with time zone)"
+    },
+    "postgres": "17.12",
+    "repeats": 7,
+    "seed_seconds": 47.194,
+    "unchanged_agenda": {
+      "max_ms": 3.963,
+      "median_ms": 3.252,
+      "queries": 7
+    },
+    "with_history": {
+      "agenda": {
+        "max_ms": 8.595,
+        "median_ms": 7.632,
+        "queries": 10
+      },
+      "configuration_compatibility": {
+        "max_ms": 7.543,
+        "median_ms": 7.274,
+        "queries": 7
+      },
+      "slots": {
+        "max_ms": 10.492,
+        "median_ms": 9.72,
+        "queries": 9
+      },
+      "tables": {
+        "max_ms": 6.869,
+        "median_ms": 5.531,
+        "queries": 9
+      }
+    }
+  }
+}

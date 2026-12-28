@@ -138,14 +138,14 @@ conservarse.
 ## Usuario y API técnica
 
 `accounts.User` hereda de `AbstractUser` y se configura en `AUTH_USER_MODEL`
-antes de las primeras migraciones. Se conserva la infraestructura estándar de
-usuarios y grupos de Django para las próximas etapas, sin crear ahora los roles
-operativos cliente, camarero o encargado. El paso 2.4 declara los permisos
-`reservations.operate_reservation` y `tables.manage_configuration`, comprobados
-en servicios internos; no asigna esos permisos ni crea grupos automáticamente.
-`is_staff` por sí solo no autoriza operaciones de negocio. No hay registro de clientes, perfiles,
-recompensas ni formulario de acceso React. La API pública del paso 2.5 permite
-el alta online sin registro; los endpoints del personal no se implementan todavía.
+antes de las primeras migraciones. Desde el paso 2.7 existen los grupos
+Camarero/Encargado y los permisos de operativa, histórico y configuración;
+`is_staff` por sí solo no autoriza operaciones de negocio. El panel React
+`/personal` usa la sesión estándar Django y comprueba permisos en el backend.
+La [guía del personal](staff-operations.md) explica cómo preparar cuentas sin
+contraseñas predeterminadas. La API online permite reservar con o sin una cuenta
+existente. Registro de clientes, perfiles, autoservicio y recompensas permanecen
+fuera de esta fase.
 
 DRF utiliza autenticación de sesión y acceso autenticado por defecto. El paso 2.5
 declara explícitamente los cuatro endpoints anónimos de configuración,
@@ -163,8 +163,8 @@ La respuesta técnica no incluye claves, nombres de usuario, cadena de conexión
 hosts privados, versión SQL ni detalle de la excepción. Su resultado no se debe
 almacenar en caché. En producción, la misma política HTTPS se aplica también a
 `/api/health/`: un chequeo por HTTP recibe redirección y el monitor debe usar
-HTTPS. Los servicios de frontend no llaman a ese endpoint ni al resto del
-backend en el paso 2.2.
+HTTPS. React consume los endpoints de negocio del paso 2.5; no utiliza el endpoint
+de salud para decidir disponibilidad.
 
 ## Comprobaciones y CI
 
@@ -275,6 +275,6 @@ El paso 2.6 incorpora la [integración React/Django](frontend-backend-integratio
 validación de respuestas contra OpenAPI y navegador real. Desarrollo necesita los
 requisitos development actualizados, que fijan el validador OAS 3.0; producción
 conserva sus dependencias. Las ocupaciones se realizarán en su etapa aprobada.
-El paso 2.8 añadirá pruebas integrales y
-auditoría final sobre las funciones entregadas; no es motivo para incorporar
-esos módulos anticipadamente en el arranque técnico.
+El [paso 2.8](backend-step-2.8-report.md) cierra la revisión integral del motor,
+los flujos públicos y del personal, la concurrencia y el rendimiento. No añade
+los módulos de fases posteriores ni equivale a certificar un despliegue real.

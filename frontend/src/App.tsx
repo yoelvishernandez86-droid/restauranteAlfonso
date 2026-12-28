@@ -13,7 +13,7 @@ import Home from "./pages/home/home";
 import Carta from "./pages/carta/Carta";
 import Reservas from "./pages/reservations/Reservas";
 import { useReservations } from "./hooks/useReservations.ts";
-import StaffPanel from "./pages/staff/StaffPanel.tsx";
+import StaffPanel, { StaffOperationGuard } from "./pages/staff/StaffPanel.tsx";
 
 /**
  * Muestra la página correspondiente a la URL entre la cabecera y el pie comunes.
@@ -40,5 +40,5 @@ function PublicSite() {
 }
 
 export default function App() {
-  return <Routes><Route path="/personal" element={<StaffPanel />} /><Route path="*" element={<PublicSite />} /></Routes>;
+  return <StaffOperationGuard><Routes><Route path="/personal" element={<StaffPanel />} /><Route path="*" element={<PublicSite />} /></Routes></StaffOperationGuard>;
 }

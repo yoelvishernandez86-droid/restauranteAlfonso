@@ -11,7 +11,7 @@ export const staffReservation: StaffReservation = {
   id: confirmation.id, confirmation_code: confirmation.confirmation_code, revision: 1, status: "confirmed", guest_count: 2,
   name: "Cliente de prueba", phone: "+34 600 123 456", notes: "Silla infantil", local_date: DAY, local_time: "13:00",
   tables: [{ id: 101, number: 22, zone: "terraza" }], zone: "terraza", configuration_id: 1, origin: "online",
-  customer_registered: false, customer_user_id: null, created_by_id: null, created_by: null, preference: { kind: "automatic", table_id: null },
+  customer_registered: false, customer_reference: null, created_by_id: null, created_by: null, preference: { kind: "automatic", table_id: null },
   time_zone: "Atlantic/Canary", starts_at: confirmation.starts_at, ends_at: confirmation.ends_at, duration_minutes: 90,
   start_utc_offset_seconds: 3600, end_utc_offset_seconds: 3600,
 };

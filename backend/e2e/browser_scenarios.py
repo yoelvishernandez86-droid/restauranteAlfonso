@@ -15,9 +15,10 @@ from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from django.test import LiveServerTestCase
+from django.test import Client, LiveServerTestCase
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
+from django.core.cache import cache
 
 from apps.reservations.models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock
 from apps.reservations.services import validate_reservation_projection
@@ -25,6 +26,10 @@ from apps.tables.services import initialize_restaurant
 
 
 def run_browser_scenarios(case, extra_environment=None):
+    # Django recrea la BD entre casos, pero no la caché. Los contadores de otro
+    # recorrido no deben contaminar este; se conservan las tasas reales y las
+    # pruebas específicas de límites, sin excepciones en los endpoints.
+    cache.clear()
     frontend = Path(__file__).resolve().parents[2] / "frontend"
     case.assertTrue((frontend / "node_modules/@playwright/test").is_dir(), "Ejecuta npm ci en frontend y playwright install chromium.")
     with socket.socket() as available:
@@ -67,24 +72,29 @@ class RealReservationBrowserTests(LiveServerTestCase):
     def test_desktop_and_mobile_confirm_and_recover_real_commits(self):
         restaurant = initialize_restaurant()
         revision = restaurant.availability_revision
-        confirmations = run_browser_scenarios(self)
-        self.assertEqual(len(confirmations), 6)
-        self.assertEqual(len({entry["id"] for entry in confirmations}), 6)
-        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (6, 6, 6, 6))
+        customer = get_user_model().objects.create_user(username="cliente-e2e-existente")
+        client = Client()
+        client.force_login(customer)
+        confirmations = run_browser_scenarios(self, {"ALFONSO_E2E_CUSTOMER_SESSION": client.cookies["sessionid"].value})
+        self.assertEqual(len(confirmations), 10)
+        self.assertEqual(len({entry["id"] for entry in confirmations}), 10)
+        self.assertEqual(sum(entry["registered"] for entry in confirmations), 2)
+        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (10, 10, 10, 10))
         for entry in confirmations:
             reservation = Reservation.objects.get(pk=entry["id"])
             validate_reservation_projection(reservation)
             self.assertEqual(reservation.status, "confirmed")
             self.assertEqual(reservation.origin, "online")
-            self.assertIsNone(reservation.customer_user_id)
-            self.assertIsNone(reservation.created_by_id)
+            owner_id = customer.pk if entry["registered"] else None
+            self.assertEqual(reservation.customer_user_id, owner_id)
+            self.assertEqual(reservation.created_by_id, owner_id)
             self.assertEqual(reservation.starts_at.isoformat(), entry["starts_at"])
             self.assertEqual(reservation.ends_at.isoformat(), entry["ends_at"])
             self.assertEqual(reservation.public_code, entry["confirmation_code"])
             self.assertEqual(list(reservation.resource_block.allocations.order_by("position").values_list("table__engine_id", flat=True)), entry["table_ids"])
             self.assertEqual(reservation.normalized_phone, "+34600123456")
         restaurant.refresh_from_db()
-        self.assertEqual(restaurant.availability_revision, revision + 6)
+        self.assertEqual(restaurant.availability_revision, revision + 10)
 
 
 class RealStaffBrowserTests(LiveServerTestCase):

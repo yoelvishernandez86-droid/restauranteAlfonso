@@ -1,7 +1,7 @@
 /** Agenda táctil de personal: sesión privada, reservas reales e histórico autorizado. */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import type { FormEvent, ReactNode } from "react";
+import { Link, useMatch } from "react-router-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, Users } from "lucide-react";
 import { useStaff } from "../../hooks/useStaff.ts";
 import { staffFlow } from "../../services/staffFlow.ts";
@@ -68,4 +68,22 @@ export default function StaffPage() {
   const state = useSyncExternalStore(staffFlow.subscribe, staffFlow.getSnapshot);
   // Desmonta formularios y datos locales al salir o cambiar de identidad.
   return <StaffPanel key={state.session?.user?.id ?? "login"} />;
+}
+
+/** Conserva el bloqueo del intento aunque se navegue hacia la reserva pública. */
+export function StaffOperationGuard({ children }: { children: ReactNode }) {
+  const pending = useSyncExternalStore(staffFlow.subscribe, staffFlow.hasUnresolved);
+  const personal = useMatch("/personal");
+  useEffect(() => {
+    if (!pending) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pending]);
+  if (pending && !personal) return <div className={styles.page}><main className={styles.main}>
+    <h1>Operación de personal pendiente</h1>
+    <p className={styles.notice}>La operación puede haberse guardado. Comprueba su resultado con la misma cuenta o consulta al encargado antes de registrar una reserva equivalente. No cierres ni recargues esta página.</p>
+    <Link className={styles.secondary} to="/personal">Comprobar operación pendiente</Link>
+  </main></div>;
+  return children;
 }
