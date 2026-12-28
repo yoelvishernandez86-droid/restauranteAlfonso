@@ -7,6 +7,8 @@ persistidos en PostgreSQL. El motor Python decide disponibilidad y asignación;
 y consumiendo esta autoridad sin cálculo local de disponibilidad.
 
 El contrato completo está en [OpenAPI 3.0.3](reservation-api.openapi.json).
+Desde el paso 2.7 ese documento incluye también los endpoints privados de
+[operativa del personal](staff-operations.md); no añade listados públicos.
 Las reglas de negocio siguen la [arquitectura aprobada](backend-architecture.md),
 el [motor Python](reservation-engine-python.md) y el
 [protocolo de persistencia](reservation-persistence.md).
@@ -80,8 +82,9 @@ servidor decide la asignación completa y puede rechazarla.
 Producción conserva HTTPS obligatorio, HSTS y cookies `Secure`. La sesión es
 `HttpOnly`; sesión y CSRF usan `SameSite=Lax`. La integración prevista es bajo el
 mismo origen. No se habilitan CORS ni cabeceras proxy de confianza automáticamente.
-Después de un futuro inicio de sesión Django rota CSRF: obtener un token vigente
-antes del siguiente POST. Este paso no implementa registro ni acceso como producto.
+Al iniciar sesión Django rota CSRF: obtener un token vigente antes del siguiente
+POST. El acceso del personal del paso 2.7 devuelve su token nuevo; no habilita
+registro ni acceso web de clientes como producto.
 
 ## Entradas estrictas y contacto
 
@@ -173,6 +176,18 @@ Una activación entre consulta y confirmación produce `409 CONFIGURATION_CHANGE
 `expected_configuration_id` es obligatorio en la API, aunque sea opcional en el
 contrato interno del servicio. No se admite una revisión de disponibilidad como
 permiso para saltar la revalidación.
+
+La confirmación incluye obligatoriamente `local_date`, `local_time`, `time_zone`,
+`start_utc_offset_seconds` y `end_utc_offset_seconds`, además del intervalo UTC,
+duración y asignación. Fecha/hora coinciden con la solicitud; zona, duración e
+inventario proceden de las condiciones originales. Los offsets son enteros
+entre −86399 y 86399 segundos y se congelan por extremo: pueden diferir durante
+DST. La duración es absoluta, no una resta de horas civiles. Recibos persistidos
+anteriores sin offsets se adaptan desde su zona original con tzdata fijado,
+sin consultar condiciones actuales. `table_ids` son IDs del motor: el número
+visible se resuelve en el inventario original y puede ser diferente. El contrato
+sigue rechazando propiedades desconocidas y las pruebas validan respuestas
+reales contra OpenAPI.
 
 `Idempotency-Key` es una única cabecera ASCII de 1–128 caracteres: el primero
 alfanumérico y el resto alfanuméricos, punto, guion, guion bajo o dos puntos.

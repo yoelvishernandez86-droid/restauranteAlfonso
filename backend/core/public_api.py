@@ -30,7 +30,8 @@ _BUSINESS_INPUTS = {"INVALID_GUEST_COUNT", "INVALID_DATE", "INVALID_TIME", "INVA
                     "RESERVATION_INTERVAL_OUT_OF_RANGE"}
 _CONFLICTS = {"SLOT_FULL", "INSUFFICIENT_CHAIRS", "REQUESTED_TABLE_UNAVAILABLE",
               "NO_AVAILABLE_TABLES", "INDOOR_EXCEPTION_NOT_ALLOWED", "NO_VALID_COMBINATION",
-              "CONFIGURATION_CHANGED", "IDEMPOTENCY_KEY_REUSED"}
+              "CONFIGURATION_CHANGED", "IDEMPOTENCY_KEY_REUSED", "RESERVATION_CHANGED",
+              "INVALID_TRANSITION", "RESERVATION_NOT_STARTED"}
 _MESSAGES = {
     "INVALID_INPUT": "Revisa los campos de la solicitud.",
     "CSRF_FAILED": "La comprobación CSRF ha fallado.",
@@ -44,6 +45,10 @@ _MESSAGES = {
     "NOT_FOUND": "Recurso no disponible.",
     "UNSUPPORTED_MEDIA_TYPE": "Utiliza Content-Type: application/json.",
     "NOT_ACCEPTABLE": "El formato de respuesta solicitado no está disponible.",
+    "INVALID_CREDENTIALS": "No se pudo acceder con esas credenciales.",
+    "RESERVATION_CHANGED": "Otra persona ha modificado la reserva. Consulta la agenda actualizada.",
+    "INVALID_TRANSITION": "La operación no está disponible en el estado actual de la reserva.",
+    "RESERVATION_NOT_STARTED": "La ausencia solo puede registrarse a partir del inicio de la reserva.",
 }
 
 

@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Restaurante Alfonso — API pública de reservas",
-    "version": "1.0.0",
-    "description": "Paso 2.5. PostgreSQL es la autoridad. Consultas sin retención, en REPEATABLE READ READ ONLY. Alta online con sesión Django y CSRF también para invitados. Todos los cuerpos y parámetros rechazan desconocidos/duplicados y coerciones. JSON UTF-8 hasta 16384 bytes. Las consultas son fotografías informativas; el alta revalida y responde después del commit. No existe consulta ni listado público de reservas. Ver reservation-api.md para bootstrap, Unicode, límites de despliegue y errores."
+    "title": "Restaurante Alfonso — Reservas públicas y operativa del personal",
+    "version": "1.1.0",
+    "description": "Paso 2.5. PostgreSQL es la autoridad. Consultas sin retención, en REPEATABLE READ READ ONLY. Alta online con sesión Django y CSRF también para invitados. Todos los cuerpos y parámetros rechazan desconocidos/duplicados y coerciones. JSON UTF-8 hasta 16384 bytes. Las consultas son fotografías informativas; el alta revalida y responde después del commit. No existe consulta ni listado público de reservas. Ver reservation-api.md para bootstrap, Unicode, límites de despliegue y errores. Paso 2.7: sesión Django, grupos Camarero/Encargado, agenda y comandos operativos privados. Consultar staff-operations.md. Las confirmaciones incluyen condiciones civiles y offsets congelados."
   },
   "servers": [
     {
@@ -19,6 +19,9 @@
     },
     {
       "name": "Reservas"
+    },
+    {
+      "name": "Personal"
     }
   ],
   "paths": {
@@ -680,7 +683,12 @@
                   ],
                   "zone": "terraza",
                   "configuration_id": 1,
-                  "revision": 1
+                  "revision": 1,
+                  "local_date": "2030-06-15",
+                  "local_time": "13:00",
+                  "time_zone": "Atlantic/Canary",
+                  "start_utc_offset_seconds": 3600,
+                  "end_utc_offset_seconds": 3600
                 }
               }
             }
@@ -870,6 +878,3301 @@
                 "schema": {
                   "$ref": "#/components/schemas/Error"
                 }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/session/": {
+      "get": {
+        "operationId": "staffSession",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Preparar CSRF y consultar la sesión de personal.",
+        "description": "Sin iniciar sesión devuelve authenticated=false y user=null. No crea una identidad invitada de reservas ni expone perfiles de clientes. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/login/": {
+      "post": {
+        "operationId": "staffLogin",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Acceder con una cuenta Django de personal.",
+        "description": "CSRF obligatorio incluso anónimo: consultar antes staff/session. authenticate/login de Django; rota sesión y CSRF. Error genérico INVALID_CREDENTIALS para cuenta inexistente, inactiva, clave errónea o sin permiso. Límite por IP 5/min por defecto; no admite alta de cuentas. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffLogin"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/logout/": {
+      "post": {
+        "operationId": "staffLogout",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Cerrar la sesión de personal.",
+        "description": "Destruye la sesión Django y emite un token CSRF nuevo. No admite query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSession"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmptyBody"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/agenda/": {
+      "get": {
+        "operationId": "staffAgenda",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Consultar agenda diaria y cambios de revisión.",
+        "description": "REPEATABLE READ READ ONLY. Sin paginación: una fecha de servicio. Polling recomendado cada 30 segundos, suspendido en pestañas ocultas; usar known_date y known_revision para omitir filas sin cambios. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffAgenda"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Fecha civil original en time_zone, años 0001–9999. Debe coincidir con la solicitud.",
+              "example": "2030-06-15"
+            },
+            "description": "Por defecto hoy según reloj y zona activa del servidor. Fecha anterior solo para encargado."
+          },
+          {
+            "name": "known_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "description": "Fecha civil original en time_zone, años 0001–9999. Debe coincidir con la solicitud.",
+              "example": "2030-06-15"
+            },
+            "description": "Fecha del último snapshot; enviar junto con known_revision."
+          },
+          {
+            "name": "known_revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            },
+            "description": "Entero decimal canónico. Revisión del último snapshot; enviar junto con known_date."
+          }
+        ]
+      }
+    },
+    "/staff/availability/slots/": {
+      "get": {
+        "operationId": "staffSlots",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Consultar disponibilidad operativa. ",
+        "description": "Mismo motor/configuración/inventario que la API pública, con la única excepción aprobada de antelación mínima. No permite pasado, cierre, cupo, sillas ni mesas incompatibles. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Slots"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "example": "2030-06-15",
+              "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante."
+            }
+          },
+          {
+            "name": "guest_count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "description": "Entero decimal canónico: sin signos, ceros iniciales, espacios, decimales o exponentes. Se comprueba el máximo de la configuración activa."
+          },
+          {
+            "name": "reservation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Reserva autorizada que se modifica; excluye su propio consumo al consultar."
+          }
+        ]
+      }
+    },
+    "/staff/availability/tables/": {
+      "get": {
+        "operationId": "staffTables",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Consultar disponibilidad operativa. ",
+        "description": "Mismo motor/configuración/inventario que la API pública, con la única excepción aprobada de antelación mínima. No permite pasado, cierre, cupo, sillas ni mesas incompatibles. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tables"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "example": "2030-06-15",
+              "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante."
+            }
+          },
+          {
+            "name": "guest_count",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "description": "Entero decimal canónico: sin signos, ceros iniciales, espacios, decimales o exponentes. Se comprueba el máximo de la configuración activa."
+          },
+          {
+            "name": "time",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+              "example": "13:00"
+            }
+          },
+          {
+            "name": "preference",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "automatic",
+                "specific"
+              ]
+            }
+          },
+          {
+            "name": "table_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "description": "Obligatorio solo si preference=specific. Debe omitirse para automatic."
+          },
+          {
+            "name": "reservation_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Reserva autorizada que se modifica; excluye su propio consumo al consultar."
+          }
+        ]
+      }
+    },
+    "/staff/reservations/": {
+      "post": {
+        "operationId": "staffCreateReservation",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Registrar reserva telefónica o manual sin cuenta del cliente.",
+        "description": "Autor de la sesión Django; customer_user=null. No vincula cuentas por teléfono/nombre ni admite customer_user_id. Un único create_reservation; mismo bloqueo y reglas que las reservas públicas, salvo antelación autorizada. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/reservations/{reservation_id}/edit/": {
+      "post": {
+        "operationId": "staffEditReservation",
+        "tags": [
+          "Personal"
+        ],
+        "summary": "Modificar selección y contacto de forma atómica.",
+        "description": "Solo confirmed. Revalida el motor excluyendo su propia reserva; conserva ID, originales, origen, autor y titular. Revisión obsoleta: 409 RESERVATION_CHANGED. Cualquier fallo conserva íntegramente la reserva anterior. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/reservations/{reservation_id}/arrive/": {
+      "post": {
+        "operationId": "staffArrive",
+        "tags": [
+          "Personal"
+        ],
+        "summary": " Registrar llegada",
+        "description": "confirmed → arrived; conserva recursos y cupo. Llegar no finaliza la reserva. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTransition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/reservations/{reservation_id}/complete/": {
+      "post": {
+        "operationId": "staffComplete",
+        "tags": [
+          "Personal"
+        ],
+        "summary": " Finalizar visita",
+        "description": "arrived → completed; libera/trunca recursos al instante efectivo y conserva final confirmado/cupo/histórico. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTransition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/reservations/{reservation_id}/no-show/": {
+      "post": {
+        "operationId": "staffNoShow",
+        "tags": [
+          "Personal"
+        ],
+        "summary": " Registrar ausencia",
+        "description": "confirmed → no_show, manual desde el inicio. Libera recursos y conserva histórico/titular. No crea penalizaciones, contadores ni puntos. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTransition"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/reservations/{reservation_id}/cancel/": {
+      "post": {
+        "operationId": "staffCancel",
+        "tags": [
+          "Personal"
+        ],
+        "summary": " Cancelar reserva",
+        "description": "confirmed → cancelled; desactiva recursos y conserva histórico. No elimina reservas. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicto de disponibilidad/configuración/idempotencia; conserva códigos del motor.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Respuesta autorizada; Cache-Control: no-store.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReceipt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "reservation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+              "maxLength": 128
+            },
+            "description": "Una sola cabecera. Usar UUID aleatorio por intención y reutilizarla sin cambiar el cuerpo al reintentar."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffTransition"
               }
             }
           }
@@ -1437,7 +4740,7 @@
             },
             "minItems": 1,
             "uniqueItems": true,
-            "description": "Orden original de asignación, conservado en reintentos."
+            "description": "Identificadores internos del motor en orden de asignación, conservados en reintentos. Los números visibles proceden del inventario de la configuración original."
           },
           "zone": {
             "type": "string",
@@ -1455,6 +4758,42 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 9223372036854775807
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Fecha civil original en time_zone, años 0001–9999. Debe coincidir con la solicitud.",
+            "example": "2030-06-15"
+          },
+          "local_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "minLength": 5,
+            "maxLength": 5,
+            "description": "Hora civil original HH:mm. Debe coincidir con la solicitud.",
+            "example": "13:00"
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Identificador IANA de la configuración ORIGINAL confirmada; no se sustituye por la configuración activa ni por la zona del navegador.",
+            "example": "Atlantic/Canary"
+          },
+          "start_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del inicio en segundos, congelado en la fotografía. Inicio UTC + offset = local_date/local_time. Puede diferir del offset final al cruzar DST.",
+            "example": 3600
+          },
+          "end_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del final en segundos, congelado en la fotografía; el intervalo absoluto dura duration_minutes, incluso durante cambios estacionales.",
+            "example": 3600
           }
         },
         "required": [
@@ -1468,8 +4807,14 @@
           "table_ids",
           "zone",
           "configuration_id",
-          "revision"
-        ]
+          "revision",
+          "local_date",
+          "local_time",
+          "time_zone",
+          "start_utc_offset_seconds",
+          "end_utc_offset_seconds"
+        ],
+        "description": "Fotografía original tras commit. Intervalo absoluto positivo de duration_minutes. table_ids son identificadores internos del motor, no números visibles; resolverlos en el inventario de la configuración original y verificar la zona. La asignación automática puede diferir de una consulta anterior. Los recibos antiguos recuperan offsets de su zona original con tzdata fijado, sin consultar condiciones actuales."
       },
       "FieldIssue": {
         "type": "object",
@@ -1531,6 +4876,627 @@
         "required": [
           "error"
         ]
+      },
+      "StaffSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "csrf_token": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]{64}$"
+          },
+          "user": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "name": {
+                "type": "string"
+              },
+              "can_view_history": {
+                "type": "boolean"
+              },
+              "can_manage_configuration": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "can_view_history",
+              "can_manage_configuration"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "authenticated",
+          "csrf_token",
+          "user"
+        ]
+      },
+      "StaffLogin": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "username": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 150
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ]
+      },
+      "EmptyBody": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "StaffCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2030-06-15",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante."
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "example": "13:00"
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "preference": {
+            "$ref": "#/components/schemas/Preference"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "Original conservado. Nombre recortado con espacios ECMAScript: 2–80 unidades UTF-16 (String.length). Sin NFC/NFKC. Se mantiene el rechazo técnico de nombres solo de espacios/control de Python; NUL y surrogates aislados prohibidos.",
+            "x-trimmed-utf16-min-length": 2,
+            "x-trimmed-utf16-max-length": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Original conservado (hasta 80 caracteres Unicode). Retirar espacios ECMAScript y ().-; exigir ^\\+[1-9][0-9]{6,14}$. Solo dígitos ASCII, sin inferir país."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "default": "",
+            "description": "Máximo 500 unidades UTF-16, sin recortar ni normalizar. NUL y surrogates aislados prohibidos.",
+            "x-utf16-max-length": 500
+          },
+          "expected_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "phone",
+              "staff_manual"
+            ]
+          }
+        },
+        "required": [
+          "date",
+          "time",
+          "guest_count",
+          "preference",
+          "name",
+          "phone",
+          "expected_configuration_id",
+          "origin"
+        ]
+      },
+      "StaffEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "example": "2030-06-15",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante."
+          },
+          "time": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+            "example": "13:00"
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "preference": {
+            "$ref": "#/components/schemas/Preference"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160,
+            "description": "Original conservado. Nombre recortado con espacios ECMAScript: 2–80 unidades UTF-16 (String.length). Sin NFC/NFKC. Se mantiene el rechazo técnico de nombres solo de espacios/control de Python; NUL y surrogates aislados prohibidos.",
+            "x-trimmed-utf16-min-length": 2,
+            "x-trimmed-utf16-max-length": 80
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Original conservado (hasta 80 caracteres Unicode). Retirar espacios ECMAScript y ().-; exigir ^\\+[1-9][0-9]{6,14}$. Solo dígitos ASCII, sin inferir país."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 500,
+            "default": "",
+            "description": "Máximo 500 unidades UTF-16, sin recortar ni normalizar. NUL y surrogates aislados prohibidos.",
+            "x-utf16-max-length": 500
+          },
+          "expected_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": [
+          "date",
+          "time",
+          "guest_count",
+          "preference",
+          "name",
+          "phone",
+          "expected_configuration_id",
+          "expected_revision"
+        ]
+      },
+      "StaffTransition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          }
+        },
+        "required": [
+          "expected_revision"
+        ]
+      },
+      "StaffTable": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "terraza",
+              "interior"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "zone"
+        ]
+      },
+      "StaffReceipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmation_code": {
+            "type": "string",
+            "pattern": "^ALF-[A-F0-9]{32}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "arrived",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string"
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante indicada en la respuesta.",
+            "example": "2030-06-15"
+          },
+          "local_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "minLength": 5,
+            "maxLength": 5,
+            "description": "Hora civil original HH:mm. Debe coincidir con la solicitud.",
+            "example": "13:00"
+          },
+          "tables": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/StaffTable"
+            }
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "terraza",
+              "interior"
+            ]
+          },
+          "configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "online",
+              "phone",
+              "staff_manual"
+            ]
+          },
+          "customer_registered": {
+            "type": "boolean"
+          },
+          "created_by_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true,
+            "description": "Empleado que introdujo el alta telefónica/manual. Null para reservas online; no expone el ID de la cuenta del cliente."
+          }
+        },
+        "required": [
+          "id",
+          "confirmation_code",
+          "revision",
+          "status",
+          "guest_count",
+          "name",
+          "phone",
+          "notes",
+          "local_date",
+          "local_time",
+          "tables",
+          "zone",
+          "configuration_id",
+          "origin",
+          "customer_registered",
+          "created_by_id"
+        ],
+        "description": "Lista autorizada sobre la fotografía original de la operación tras el commit, también al repetir clave y cuerpo. Las mesas incluyen id interno y number visible congelados. No representa cambios posteriores de la misma reserva."
+      },
+      "StaffReservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "confirmation_code": {
+            "type": "string",
+            "pattern": "^ALF-[A-F0-9]{32}$"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "arrived",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "notes": {
+            "type": "string"
+          },
+          "local_date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante indicada en la respuesta.",
+            "example": "2030-06-15"
+          },
+          "local_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$",
+            "minLength": 5,
+            "maxLength": 5,
+            "description": "Hora civil original HH:mm. Debe coincidir con la solicitud.",
+            "example": "13:00"
+          },
+          "tables": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/StaffTable"
+            }
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "terraza",
+              "interior"
+            ]
+          },
+          "configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "online",
+              "phone",
+              "staff_manual"
+            ]
+          },
+          "customer_registered": {
+            "type": "boolean"
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "created_by": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9223372036854775807
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "nullable": true,
+            "description": "Autor del alta del personal. Null para reservas online; no expone el perfil de la cuenta del cliente."
+          },
+          "preference": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "automatic"
+                    ]
+                  },
+                  "table_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "enum": [
+                      null
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "table_id"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "specific"
+                    ]
+                  },
+                  "table_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "table_id"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "confirmation_code",
+          "revision",
+          "status",
+          "guest_count",
+          "name",
+          "phone",
+          "notes",
+          "local_date",
+          "local_time",
+          "tables",
+          "zone",
+          "configuration_id",
+          "origin",
+          "customer_registered",
+          "time_zone",
+          "starts_at",
+          "ends_at",
+          "duration_minutes",
+          "created_by",
+          "preference"
+        ]
+      },
+      "StaffAgenda": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante indicada en la respuesta.",
+            "example": "2030-06-15"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "description": "Fecha civil válida YYYY-MM-DD, años 0001–9999, en la zona del restaurante indicada en la respuesta.",
+            "example": "2030-06-15"
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "calculated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "availability_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "unchanged": {
+            "type": "boolean"
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StaffReservation"
+            }
+          }
+        },
+        "required": [
+          "date",
+          "today",
+          "time_zone",
+          "calculated_at",
+          "configuration_id",
+          "availability_revision",
+          "unchanged",
+          "reservations"
+        ],
+        "description": "Foto coherente de reservas cuya fecha civil ORIGINAL es date, incluidos estados terminales. Con known_date y known_revision iguales responde unchanged=true y reservations=[]; el cliente conserva las filas anteriores. Una medianoche devuelve otro día aunque no cambie la revisión. El camarero consulta hoy y futuro; el histórico anterior requiere view_reservation_history."
       }
     },
     "securitySchemes": {

@@ -109,6 +109,8 @@ def reservation_snapshot(reservation):
         "preference": {"kind": reservation.preference_kind, "table_id": reservation.preference_table_id},
         "assignment": {
             "table_ids": list(block.allocations.order_by("position").values_list("table__engine_id", flat=True)),
+            "tables": [{"id": row.table.engine_id, "number": row.table.number, "zone": reservation.assigned_zone}
+                       for row in block.allocations.select_related("table").order_by("position")],
             "zone": reservation.assigned_zone, "head_seats_used": reservation.head_seats_used,
             "is_exceptional": reservation.is_exceptional, "mode": reservation.assignment_mode,
         },
@@ -273,13 +275,17 @@ def _existing(restaurant, reservation_id, expected_revision):
 
 
 def _edit(restaurant_id, reservation_id, selection, *, expected_revision, context, idempotency_key,
-          expected_configuration_id, reactivate, reason):
+          expected_configuration_id, reactivate, reason, contact=None):
     _validate_selection(selection)
+    if contact is not None:
+        _validate_contact(contact)
     if not isinstance(reason, str) or (reactivate and not reason.strip()):
         raise ServiceError("REASON_REQUIRED")
     payload = {"operation": "reactivate" if reactivate else "reschedule", "id": str(reservation_id),
                "selection": asdict(selection), "expected_revision": expected_revision,
                "expected_configuration_id": expected_configuration_id, "reason": reason}
+    if contact is not None:
+        payload["contact"] = asdict(contact)
     with restaurant_transaction(restaurant_id) as restaurant:
         actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
         if replay:
@@ -295,6 +301,9 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
             expected_configuration_id=expected_configuration_id, exclude_id=reservation.pk,
         )
         _apply_assignment(reservation, version, configuration, assignment, interval, selection)
+        if contact is not None:
+            reservation.contact_name, reservation.contact_phone = contact.name, contact.phone
+            reservation.normalized_phone, reservation.notes = _normalized_phone(contact.phone), contact.notes
         reservation.status = Reservation.Status.CONFIRMED
         reservation.revision += 1
         reservation.updated_at = reference
@@ -306,10 +315,10 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
 
 
 def reschedule_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,
-                           idempotency_key, expected_configuration_id=None, reason=""):
+                           idempotency_key, expected_configuration_id=None, reason="", contact=None):
     return _edit(restaurant_id, reservation_id, selection, expected_revision=expected_revision,
                  context=context, idempotency_key=idempotency_key, expected_configuration_id=expected_configuration_id,
-                 reactivate=False, reason=reason)
+                 reactivate=False, reason=reason, contact=contact)
 
 
 def reactivate_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,

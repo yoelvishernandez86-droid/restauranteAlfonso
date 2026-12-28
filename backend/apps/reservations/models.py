@@ -57,8 +57,12 @@ class Reservation(ServiceModel):
     updated_at = models.DateTimeField()
 
     class Meta:
-        permissions = [("operate_reservation", "Gestionar reservas y registrar altas del personal")]
+        permissions = [
+            ("operate_reservation", "Gestionar reservas y registrar altas del personal"),
+            ("view_reservation_history", "Consultar el histórico general de reservas"),
+        ]
         indexes = [
+            models.Index(fields=["restaurant", "local_date", "local_time"], name="reservation_rest_local_day"),
             models.Index(fields=["restaurant", "starts_at", "status"], name="reservation_rest_start_state"),
             models.Index(fields=["customer_user", "starts_at"], name="reservation_customer_start"),
         ]

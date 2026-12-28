@@ -13,6 +13,9 @@ pública de configuración, disponibilidad y alta, con sesión automática y CSR
 también para invitados. El paso 2.6 conecta React, conserva el intento idempotente
 durante la navegación y muestra únicamente confirmaciones persistidas. El motor
 TypeScript queda como referencia histórica y comparativa, fuera del flujo real.
+El paso 2.7 incorpora `/personal`: sesión Django, roles Camarero/Encargado,
+agenda con actualización automática, altas telefónicas/manuales y gestión del
+ciclo de vida con el mismo motor, historial y control de concurrencia.
 
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
@@ -33,7 +36,10 @@ describe los servicios e inicialización del paso 2.4 y su
 sesión/CSRF, idempotencia y límites de despliegue. La
 [guía de integración](docs/frontend-backend-integration.md) explica el desarrollo
 conjunto, el proxy y las pruebas de navegador; el
-[informe del paso 2.6](docs/backend-step-2.6-report.md) recoge decisiones y resultados. El
+[informe del paso 2.6](docs/backend-step-2.6-report.md) recoge decisiones y resultados. La
+[guía del personal](docs/staff-operations.md) explica roles, cuentas, agenda,
+operaciones y recuperación; su [informe del paso 2.7](docs/backend-step-2.7-report.md)
+registra correcciones y verificaciones. El
 [informe del paso 2.2](docs/backend-step-2.2-report.md) detalla archivos,
 decisiones, pruebas ejecutadas y limitaciones del arranque técnico. El
 [informe de documentación](docs/documentation-review.md) recoge el inventario,
@@ -176,8 +182,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health/
 
 Con PostgreSQL accesible responde `{"status":"ok","database":"ok"}`. Si la
 comprobación de base de datos falla devuelve `503` con un mensaje genérico, sin
-credenciales ni detalles de conexión. Es un endpoint técnico público; el resto
-de la API exige autenticación por defecto y todavía no hay endpoints de reservas.
+credenciales ni detalles de conexión. Es un endpoint técnico público; la API
+mantiene autenticación por defecto y declara explícitamente las excepciones
+públicas de reservas y preparación/acceso de sesión.
 
 Para detener PostgreSQL conservando los datos, usa `docker compose down` desde
 `backend`. La configuración de producción y las comprobaciones adicionales se
@@ -190,8 +197,8 @@ Ese módulo importa fuentes, estilos globales e i18next y monta `App` dentro de
 `StrictMode` y `BrowserRouter`. Los efectos con suscripciones y temporizadores
 incluyen limpiezas para su desmontaje.
 
-`App.tsx` declara las rutas `/`, `/carta` y `/reservas`, con `Header` y `Footer`
-compartidos. Sus hooks comparten configuración pública y estado de reservas:
+`App.tsx` separa `/personal`, con estructura propia, de las rutas `/`, `/carta`
+y `/reservas`, con `Header` y `Footer` compartidos. Los hooks públicos comparten configuración y estado de reservas:
 el pie y el formulario usan la misma respuesta de PostgreSQL, sin valores mock.
 `routes/AppRouter.tsx` sigue siendo un marcador; no organiza las rutas actuales.
 
@@ -277,10 +284,12 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
   parser estricto y validación de contacto compartida.
 - `.github/workflows`: comprobaciones del frontend y del backend con PostgreSQL.
 
-Los subpaquetes de carta, QR, reseñas y personal mantienen su estructura. Los
+Los subpaquetes de carta, QR y reseñas mantienen su estructura. Los
 servicios de reservas y configuración comprueban permisos Django explícitos;
-la API pública admite reservas online con o sin cuenta. Los paneles, el registro
-quedan para sus etapas posteriores; la conexión pública con React ya está operativa.
+la API pública admite reservas online con o sin cuenta. El panel del personal
+reutiliza `accounts.User`, grupos y permisos Django; no hay credenciales
+predeterminadas. Consulta la [preparación de cuentas del personal](docs/staff-operations.md#preparación-y-acceso).
+El panel del encargado, el registro de clientes y autoservicio quedan para sus etapas posteriores.
 
 ## Configuración y contratos
 

@@ -1,6 +1,6 @@
 /**
- * Compone la estructura compartida del sitio y las tres rutas implementadas.
- * Header y Footer permanecen visibles alrededor de Home, Carta y Reservas.
+ * Separa el panel privado /personal de la estructura compartida del sitio.
+ * Header y Footer rodean Home, Carta y Reservas; el personal usa su cabecera propia.
  * Comparte la configuración pública de PostgreSQL y el estado del flujo de reservas.
  * El BrowserRouter se crea en main.tsx; este módulo declara sus Routes.
  */
@@ -13,12 +13,13 @@ import Home from "./pages/home/home";
 import Carta from "./pages/carta/Carta";
 import Reservas from "./pages/reservations/Reservas";
 import { useReservations } from "./hooks/useReservations.ts";
+import StaffPanel from "./pages/staff/StaffPanel.tsx";
 
 /**
  * Muestra la página correspondiente a la URL entre la cabecera y el pie comunes.
  * @returns Árbol de rutas de la aplicación; requiere un router en un ancestro.
  */
-export default function App() {
+function PublicSite() {
   const { state, flow, wait } = useReservations();
   return (
     <>
@@ -36,4 +37,8 @@ export default function App() {
       <Footer configuration={state.configurationStatus === "ready" ? state.configuration : null} loading={state.configurationStatus === "idle" || state.configurationStatus === "loading"} retryDisabled={wait > 0 || flow.hasPending()} onRetry={() => { void flow.loadConfiguration(true); }} />
     </>
   );
+}
+
+export default function App() {
+  return <Routes><Route path="/personal" element={<StaffPanel />} /><Route path="*" element={<PublicSite />} /></Routes>;
 }

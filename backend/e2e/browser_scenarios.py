@@ -9,16 +9,56 @@ import os
 from pathlib import Path
 import socket
 import subprocess
+from uuid import uuid4
 from tempfile import TemporaryDirectory
 from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.request import urlopen
 
 from django.test import LiveServerTestCase
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 
 from apps.reservations.models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock
 from apps.reservations.services import validate_reservation_projection
 from apps.tables.services import initialize_restaurant
+
+
+def run_browser_scenarios(case, extra_environment=None):
+    frontend = Path(__file__).resolve().parents[2] / "frontend"
+    case.assertTrue((frontend / "node_modules/@playwright/test").is_dir(), "Ejecuta npm ci en frontend y playwright install chromium.")
+    with socket.socket() as available:
+        available.bind(("127.0.0.1", 0))
+        port = available.getsockname()[1]
+    origin = f"http://127.0.0.1:{port}"
+    with TemporaryDirectory(prefix="alfonso-e2e-") as temporary:
+        report = Path(temporary) / "confirmations.jsonl"
+        environment = os.environ | (extra_environment or {}) | {"DJANGO_PROXY_TARGET": case.live_server_url, "ALFONSO_E2E_BASE_URL": origin, "ALFONSO_E2E_RESULT_FILE": str(report)}
+        with (Path(temporary) / "vite.log").open("w+") as log:
+            process = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", str(port), "--strictPort"], cwd=frontend, env=environment, stdout=log, stderr=subprocess.STDOUT)
+            try:
+                deadline = monotonic() + 25
+                while True:
+                    try:
+                        with urlopen(origin, timeout=1) as response:
+                            case.assertEqual(response.status, 200)
+                        break
+                    except (URLError, TimeoutError):
+                        if process.poll() is not None or monotonic() >= deadline:
+                            log.seek(0)
+                            case.fail("No se pudo iniciar Vite: " + log.read())
+                        sleep(0.1)
+                result = subprocess.run(["npm", "run", "test:e2e:live"], cwd=frontend, env=environment, capture_output=True, text=True, timeout=240)
+                case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                confirmations = [json.loads(line) for line in report.read_text().splitlines()]
+            finally:
+                process.terminate()
+                try:
+                    process.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+    return confirmations
 
 
 class RealReservationBrowserTests(LiveServerTestCase):
@@ -27,39 +67,7 @@ class RealReservationBrowserTests(LiveServerTestCase):
     def test_desktop_and_mobile_confirm_and_recover_real_commits(self):
         restaurant = initialize_restaurant()
         revision = restaurant.availability_revision
-        frontend = Path(__file__).resolve().parents[2] / "frontend"
-        self.assertTrue((frontend / "node_modules/@playwright/test").is_dir(), "Ejecuta npm ci en frontend y playwright install chromium.")
-        with socket.socket() as available:
-            available.bind(("127.0.0.1", 0))
-            port = available.getsockname()[1]
-        origin = f"http://127.0.0.1:{port}"
-        with TemporaryDirectory(prefix="alfonso-e2e-") as temporary:
-            report = Path(temporary) / "confirmations.jsonl"
-            environment = os.environ | {"DJANGO_PROXY_TARGET": self.live_server_url, "ALFONSO_E2E_BASE_URL": origin, "ALFONSO_E2E_RESULT_FILE": str(report)}
-            with (Path(temporary) / "vite.log").open("w+") as log:
-                process = subprocess.Popen(["node", "node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--port", str(port), "--strictPort"], cwd=frontend, env=environment, stdout=log, stderr=subprocess.STDOUT)
-                try:
-                    deadline = monotonic() + 25
-                    while True:
-                        try:
-                            with urlopen(origin, timeout=1) as response:
-                                self.assertEqual(response.status, 200)
-                            break
-                        except (URLError, TimeoutError):
-                            if process.poll() is not None or monotonic() >= deadline:
-                                log.seek(0)
-                                self.fail("No se pudo iniciar Vite: " + log.read())
-                            sleep(0.1)
-                    result = subprocess.run(["npm", "run", "test:e2e:live"], cwd=frontend, env=environment, capture_output=True, text=True, timeout=180)
-                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                    confirmations = [json.loads(line) for line in report.read_text().splitlines()]
-                finally:
-                    process.terminate()
-                    try:
-                        process.wait(timeout=10)
-                    except subprocess.TimeoutExpired:
-                        process.kill()
-                        process.wait(timeout=5)
+        confirmations = run_browser_scenarios(self)
         self.assertEqual(len(confirmations), 6)
         self.assertEqual(len({entry["id"] for entry in confirmations}), 6)
         self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (6, 6, 6, 6))
@@ -77,3 +85,37 @@ class RealReservationBrowserTests(LiveServerTestCase):
             self.assertEqual(reservation.normalized_phone, "+34600123456")
         restaurant.refresh_from_db()
         self.assertEqual(restaurant.availability_revision, revision + 6)
+
+
+class RealStaffBrowserTests(LiveServerTestCase):
+    host = "127.0.0.1"
+
+    def test_tablet_and_mobile_operate_real_public_and_staff_reservations(self):
+        restaurant = initialize_restaurant()
+        revision = restaurant.availability_revision
+        password = uuid4().hex
+        user = get_user_model().objects.create_user(username="personal-e2e", password=password)
+        user.user_permissions.add(Permission.objects.get(codename="operate_reservation"))
+        reports = run_browser_scenarios(self, {
+            "ALFONSO_E2E_STAFF_ONLY": "1", "ALFONSO_E2E_STAFF_USERNAME": user.username,
+            "ALFONSO_E2E_STAFF_PASSWORD": password,
+        })
+        self.assertEqual(len(reports), 2)
+        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (4, 4, 12, 12))
+        for report in reports:
+            manual = Reservation.objects.get(pk=report["manual_id"])
+            public = Reservation.objects.get(pk=report["public_id"])
+            self.assertEqual((manual.status, manual.revision, manual.origin, manual.created_by_id), ("completed", 4, "staff_manual", user.pk))
+            self.assertEqual((manual.original_name, manual.contact_name), ("Cliente del personal", "Contacto actualizado"))
+            self.assertEqual(manual.local_time, "16:00")
+            self.assertIsNone(manual.customer_user_id)
+            self.assertFalse(manual.resource_block.blocks_availability)
+            self.assertEqual((public.status, public.revision, public.origin), ("cancelled", 2, "online"))
+            self.assertIsNone(public.created_by_id)
+            self.assertIsNone(public.customer_user_id)
+            for booking in (manual, public):
+                validate_reservation_projection(booking)
+                self.assertEqual(booking.events.count(), booking.revision)
+            self.assertEqual(report["edit_attempts"], 2)
+        restaurant.refresh_from_db()
+        self.assertEqual(restaurant.availability_revision, revision + 12)

@@ -16,6 +16,12 @@ sesión/CSRF, Unicode, idempotencia y límites de despliegue. Los apartados
 históricos siguientes conservan su contexto de diseño aprobado.
 El paso 2.6 materializa la [integración React/Django](frontend-backend-integration.md)
 sin trasladar autoridad de negocio al navegador.
+El paso 2.7 materializa la [operativa del personal](staff-operations.md): sesión
+y grupos Django, agenda incremental, altas telefónicas/manuales y ciclo de vida.
+La edición conjunta de selección/contacto amplía el servicio central existente;
+no introduce otro motor. El encargado añade histórico y conserva el permiso de
+configuración. El panel de configuración, cuentas de clientes, puntos y auditoría
+integral del paso 2.8 mantienen su alcance posterior.
 
 El backend será una aplicación Django con Django REST Framework (DRF) y
 PostgreSQL. React, TypeScript y Vite se mantienen. La disponibilidad definitiva,

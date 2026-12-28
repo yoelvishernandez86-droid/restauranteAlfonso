@@ -5,6 +5,9 @@ El asistente React de cinco pasos confirma reservas mediante la
 comparten una única configuración pública remota. El motor TypeScript y los
 mocks se conservan exclusivamente como referencia histórica y para las pruebas
 comparativas del motor Python; no participan en el flujo productivo.
+El paso 2.7 añade `/personal` con estructura y estado privados, documentados en
+[operativa del personal](staff-operations.md). El sitio público conserva su flujo
+y su intención idempotente; entrar en el panel no inicia el bootstrap público.
 
 ## Desarrollo conjunto
 
@@ -260,5 +263,5 @@ cabecera reenviada requieren un contrato de confianza explícito; no se modifica
 `SECURE_PROXY_SSL_HEADER` ni se confía en XFF automáticamente. Conservar Host y
 Origin de forma verificable, aplicar límites de tráfico y, para varios workers,
 la caché compartida descrita en la guía de API. Esta integración no despliega
-la aplicación ni implementa paneles, registro, perfiles, autoservicio, puntos u
+la aplicación ni implementa registro, perfiles, autoservicio, puntos u
 ocupación física.

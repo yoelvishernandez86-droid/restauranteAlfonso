@@ -101,6 +101,7 @@ PUBLIC_API_THROTTLE_RATES = {
     "public_read": os.environ.get("PUBLIC_API_READ_RATE", "120/min"),
     "reservation_create_ip": os.environ.get("PUBLIC_API_CREATE_IP_RATE", "20/min"),
     "reservation_create_actor": os.environ.get("PUBLIC_API_CREATE_ACTOR_RATE", "10/min"),
+    "staff_login": os.environ.get("STAFF_LOGIN_RATE", "5/min"),
 }
 PUBLIC_API_MAX_BODY_BYTES = 16_384
 SESSION_COOKIE_HTTPONLY = True

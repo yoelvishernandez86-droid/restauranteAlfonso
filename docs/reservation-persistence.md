@@ -252,6 +252,11 @@ la versión que lee bajo el bloqueo, incluso cuando no se envía esa expectativa
 | `mark_no_show` | `confirmed → no_show` manual desde el inicio; desactiva recursos y conserva historial. |
 | `reactivate_reservation` | Desde cancelación/ausencia, con selección y motivo explícitos; vuelve a validar y asignar, con condiciones actuales y evento de corrección. |
 
+Desde el paso 2.7, `reschedule_reservation` admite `contact` opcional para guardar
+selección y contacto como un único comando, revisión y evento. Su ausencia
+conserva el contrato y huella anteriores. El panel delega en este servicio; no
+ejecuta primero un cambio de selección y después un cambio de contacto.
+
 Los comandos de gestión requieren `expected_revision`; una revisión obsoleta
 produce `RESERVATION_CHANGED`. Una modificación incompatible no deja cambios
 parciales. Los estados no son un campo de edición arbitraria. Repetir una
@@ -351,8 +356,11 @@ consulta `pg_stat_activity` para demostrar una espera de bloqueo real y cruza
 la antelación online antes de permitir que el servicio tome el reloj.
 
 El paso 2.4 no implementó API; el paso 2.5 incorpora la
-[API pública](reservation-api.md). Siguen fuera de alcance paneles, registro, puntos, ocupación física, contador
-personal, permisos de autoservicio, notificaciones ni retención/anonimización.
+[API pública](reservation-api.md). El paso 2.7 incorpora el
+[panel y API de personal](staff-operations.md), con sesión y roles Django.
+Siguen fuera de alcance el panel de configuración del encargado, registro,
+puntos, ocupación física, contador personal, autoservicio, notificaciones y
+retención/anonimización.
 La activación audita el conjunto de compromisos relevantes bajo un bloqueo global;
 es una estrategia inicial de consistencia, no una prueba de carga. El alcance
 de rendimiento y los índices adicionales se revisarán con volúmenes reales.

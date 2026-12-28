@@ -12,6 +12,7 @@ from core.persistence import public_read_snapshot
 from . import services
 from .domain.availability import get_reservation_availability, get_time_slots
 from .domain.dates import get_reservation_interval, is_valid_guest_count
+from .domain.types import ONLINE_POLICY
 from .intervals import representable_utc_interval
 from .selectors import reservation_inputs
 
@@ -52,11 +53,11 @@ def _validate_guests(guest_count, configuration):
         raise ServiceError("INVALID_GUEST_COUNT")
 
 
-def public_slots(date, guest_count):
+def public_slots(date, guest_count, *, policy=ONLINE_POLICY, exclude_id=None):
     with public_read_snapshot():
         restaurant, configuration, reference, result = _configuration_snapshot()
         _validate_guests(guest_count, configuration)
-        arguments = dict(configuration=configuration, reference=reference)
+        arguments = dict(configuration=configuration, reference=reference, policy=policy)
         candidates = get_time_slots(date, guest_count, reservations=(), arrivals=(), **arguments)
         intervals, out_of_range = [], set()
         for slot in candidates:
@@ -72,7 +73,7 @@ def public_slots(date, guest_count):
         resources, arrivals = (), ()
         if intervals:
             resources, arrivals = reservation_inputs(
-                restaurant.pk, min(i[0] for i in intervals), max(i[1] for i in intervals),
+                restaurant.pk, min(i[0] for i in intervals), max(i[1] for i in intervals), exclude_id=exclude_id,
             )
         slots = get_time_slots(date, guest_count, reservations=resources, arrivals=arrivals, **arguments)
         result.update(date=date, guest_count=guest_count, slots=[
@@ -82,7 +83,7 @@ def public_slots(date, guest_count):
         return result
 
 
-def public_tables(date, time, guest_count, preference):
+def public_tables(date, time, guest_count, preference, *, policy=ONLINE_POLICY, exclude_id=None):
     with public_read_snapshot():
         restaurant, configuration, reference, result = _configuration_snapshot()
         _validate_guests(guest_count, configuration)
@@ -90,10 +91,10 @@ def public_tables(date, time, guest_count, preference):
         if interval is None:
             raise ServiceError("INVALID_TIME")
         starts_at, ends_at = representable_utc_interval(interval)
-        resources, arrivals = reservation_inputs(restaurant.pk, starts_at, ends_at)
+        resources, arrivals = reservation_inputs(restaurant.pk, starts_at, ends_at, exclude_id=exclude_id)
         availability = get_reservation_availability(
             date, time, guest_count, preference, configuration=configuration,
-            reservations=resources, arrivals=arrivals, reference=reference,
+            reservations=resources, arrivals=arrivals, reference=reference, policy=policy,
         )
         result.update(date=date, time=time, guest_count=guest_count, **asdict(availability))
         return result

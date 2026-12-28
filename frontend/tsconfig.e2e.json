@@ -7,7 +7,7 @@
     "composite": true
   },
   "include": [
-    "playwright*.config.ts", "e2e/**/*.ts", "tests/publicApiFixtures.ts",
+    "playwright*.config.ts", "e2e/**/*.ts", "tests/publicApiFixtures.ts", "tests/staffFixtures.ts",
     "src/mocks/**/*.ts", "src/services/**/*.ts", "src/types/**/*.ts",
     "src/utils/**/*.ts", "src/pages/reservations/reservationWizard.ts"
   ]

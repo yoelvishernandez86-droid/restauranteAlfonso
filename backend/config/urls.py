@@ -7,4 +7,5 @@ from core.health import HealthView
 urlpatterns = [
     path("api/health/", HealthView.as_view(), name="health"),
     path("api/v1/", include("apps.reservations.api.urls")),
+    path("api/v1/staff/", include("apps.staff.urls")),
 ]
