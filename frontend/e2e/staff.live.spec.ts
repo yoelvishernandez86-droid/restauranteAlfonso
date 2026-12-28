@@ -44,6 +44,7 @@ test("operativa real: reserva pública automática, alta manual, edición atómi
   await page.clock.runFor(250);
   await expect(form.getByRole("combobox", { name: "Hora", exact: true })).toBeEnabled();
   await form.getByRole("combobox", { name: "Hora", exact: true }).selectOption("15:00");
+  await page.clock.runFor(250);
   await form.getByRole("combobox", { name: "Origen", exact: true }).selectOption("staff_manual");
   const createdResponse = page.waitForResponse(r => r.url().endsWith("/api/v1/staff/reservations/") && r.request().method() === "POST");
   await form.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
@@ -55,7 +56,13 @@ test("operativa real: reserva pública automática, alta manual, edición atómi
   const attempts: { body: string | null; key: string }[] = [];
   await page.route(`**/api/v1/staff/reservations/${manual.id}/edit/`, async route => {
     attempts.push({ body: route.request().postData(), key: route.request().headers()["idempotency-key"] });
-    if (attempts.length === 1) { const result = await route.fetch(); expect(result.status()).toBe(201); await route.abort("failed"); }
+    if (attempts.length === 1) {
+      const result = await route.fetch(); expect(result.status()).toBe(201);
+      if (testInfo.project.name === "tablet") {
+        const inconsistent: StaffReceipt = await result.json(); inconsistent.tables[0].number += 1000;
+        await route.fulfill({ response: result, json: inconsistent });
+      } else await route.abort("failed");
+    }
     else await route.continue();
   });
   await card.getByRole("button", { name: "Modificar" }).click();
@@ -65,6 +72,7 @@ test("operativa real: reserva pública automática, alta manual, edición atómi
   await page.clock.runFor(250);
   await expect(edit.getByRole("combobox", { name: "Hora", exact: true })).toBeEnabled();
   await edit.getByRole("combobox", { name: "Hora", exact: true }).selectOption("16:00");
+  await page.clock.runFor(250);
   await edit.getByRole("button", { name: "Guardar cambios" }).click();
   await expect(edit.getByRole("button", { name: "Repetir la misma operación" })).toBeVisible();
   await expect(edit.getByLabel("Nombre", { exact: true })).toBeDisabled();

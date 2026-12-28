@@ -1,8 +1,9 @@
 /** Sesión Django y adaptación del contrato operativo. Reutiliza transporte y DTO públicos. */
 import { APIClient, ReservationAPIError } from "./api.ts";
-import { adaptConfiguration, decodeConfiguration, decodeSlots } from "./reservation-api.ts";
+import { adaptConfiguration, decodeConfiguration, decodeSlots, decodeTables, decodeConfirmation, adaptTables } from "./reservation-api.ts";
 import { isCivilDate } from "../utils/publicReservationDate.ts";
 import { instantMicroseconds } from "../utils/confirmedReservation.ts";
+import type { TablePreference } from "../types/reservation.type.ts";
 import type { StaffAgenda, StaffReceipt, StaffReservation, StaffSession, StaffTable } from "../types/staff.type.ts";
 import type { PublicConfiguration } from "../types/reservation-api.type.ts";
 
@@ -23,16 +24,24 @@ function staffTables(value: unknown): StaffTable[] {
 }
 export function decodeStaffReceipt(value: unknown): StaffReceipt {
   const v = record(value);
+  const tables = staffTables(v.tables), preference = record(v.preference);
+  const temporal = decodeConfirmation({ ...v, status: "confirmed", table_ids: tables.map(t => t.id) });
+  const kind = choice(preference.kind, ["automatic", "specific"] as const), tableId = nullableId(preference.table_id);
+  if ((kind === "automatic") !== (tableId === null)) invalid();
   const result: StaffReceipt = {
     id: text(v.id), confirmation_code: text(v.confirmation_code), revision: integer(v.revision),
     status: choice(v.status, ["confirmed", "arrived", "completed", "cancelled", "no_show"]),
     guest_count: integer(v.guest_count), name: text(v.name), phone: text(v.phone), notes: text(v.notes),
-    local_date: date(v.local_date), local_time: time(v.local_time), tables: staffTables(v.tables),
+    local_date: date(v.local_date), local_time: time(v.local_time), tables,
     zone: choice(v.zone, ["terraza", "interior"]), configuration_id: integer(v.configuration_id),
     origin: choice(v.origin, ["online", "phone", "staff_manual"]), customer_registered: bool(v.customer_registered),
     created_by_id: nullableId(v.created_by_id),
+    customer_user_id: nullableId(v.customer_user_id),
+    time_zone: temporal.time_zone, starts_at: temporal.starts_at, ends_at: temporal.ends_at, duration_minutes: temporal.duration_minutes,
+    start_utc_offset_seconds: temporal.start_utc_offset_seconds, end_utc_offset_seconds: temporal.end_utc_offset_seconds,
+    preference: { kind, table_id: tableId },
   };
-  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(result.id) || !/^ALF-[A-F0-9]{32}$/.test(result.confirmation_code) || result.tables.some(t => t.zone !== result.zone)) invalid();
+  if (result.customer_registered !== (result.customer_user_id !== null) || result.tables.some(t => t.zone !== result.zone)) invalid();
   return result;
 }
 export function decodeStaffSession(value: unknown): StaffSession {
@@ -42,16 +51,10 @@ export function decodeStaffSession(value: unknown): StaffSession {
   return session;
 }
 function decodeReservation(value: unknown): StaffReservation {
-  const v = record(value), author = v.created_by === null ? null : record(v.created_by), preference = record(v.preference);
-  const receipt = decodeStaffReceipt({ ...v, created_by_id: author?.id ?? null });
-  const { created_by_id: authorId, ...data } = receipt;
-  void authorId;
-  const start = text(v.starts_at), end = text(v.ends_at), duration = integer(v.duration_minutes);
-  if (instantMicroseconds(end) - instantMicroseconds(start) !== BigInt(duration) * 60_000_000n) invalid();
-  const kind = choice(preference.kind, ["automatic", "specific"] as const), tableId = nullableId(preference.table_id);
-  if ((kind === "automatic") !== (tableId === null)) invalid();
-  return { ...data, time_zone: text(v.time_zone), starts_at: start, ends_at: end, duration_minutes: duration,
-    created_by: author && { id: integer(author.id), name: text(author.name) }, preference: { kind, table_id: tableId } };
+  const v = record(value), author = v.created_by === null ? null : record(v.created_by);
+  const data = decodeStaffReceipt(v);
+  if (author && author.id !== data.created_by_id) invalid();
+  return { ...data, created_by: author && { id: integer(author.id), name: text(author.name) } };
 }
 export function decodeAgenda(value: unknown): StaffAgenda {
   const v = record(value);
@@ -84,6 +87,15 @@ export class StaffAPI {
     return this.transport.request(`staff/availability/slots/?${query}`, decodeSlots, { signal }).then(dto => {
       if (dto.date !== day || dto.guest_count !== guests) throw new ReservationAPIError("protocol");
       return dto;
+    });
+  }
+  tables(day: string, time: string, guests: number, preference: TablePreference, reservationId: string | undefined, signal: AbortSignal) {
+    const query = new URLSearchParams({ date: day, time, guest_count: String(guests), preference: preference.kind });
+    if (preference.kind === "specific") query.set("table_id", String(preference.tableId));
+    if (reservationId) query.set("reservation_id", reservationId);
+    return this.transport.request(`staff/availability/tables/?${query}`, decodeTables, { signal }).then(dto => {
+      if (dto.date !== day || dto.time !== time || dto.guest_count !== guests) throw new ReservationAPIError("protocol");
+      try { return adaptTables(dto, preference); } catch { throw new ReservationAPIError("protocol"); }
     });
   }
   operate(path: string, body: string, key: string, csrf: string) { return this.transport.request(`staff/reservations/${path}`, decodeStaffReceipt, { body, key, csrf }); }

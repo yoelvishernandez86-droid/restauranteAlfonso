@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Restaurante Alfonso — Reservas públicas y operativa del personal",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "description": "Paso 2.5. PostgreSQL es la autoridad. Consultas sin retención, en REPEATABLE READ READ ONLY. Alta online con sesión Django y CSRF también para invitados. Todos los cuerpos y parámetros rechazan desconocidos/duplicados y coerciones. JSON UTF-8 hasta 16384 bytes. Las consultas son fotografías informativas; el alta revalida y responde después del commit. No existe consulta ni listado público de reservas. Ver reservation-api.md para bootstrap, Unicode, límites de despliegue y errores. Paso 2.7: sesión Django, grupos Camarero/Encargado, agenda y comandos operativos privados. Consultar staff-operations.md. Las confirmaciones incluyen condiciones civiles y offsets congelados."
   },
   "servers": [
@@ -1135,7 +1135,6 @@
         "description": "CSRF obligatorio incluso anónimo: consultar antes staff/session. authenticate/login de Django; rota sesión y CSRF. Error genérico INVALID_CREDENTIALS para cuenta inexistente, inactiva, clave errónea o sin permiso. Límite por IP 5/min por defecto; no admite alta de cuentas. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
         "security": [
           {
-            "sessionCookie": [],
             "csrfCookie": [],
             "csrfHeader": []
           }
@@ -1389,10 +1388,9 @@
           "Personal"
         ],
         "summary": "Cerrar la sesión de personal.",
-        "description": "Destruye la sesión Django y emite un token CSRF nuevo. No admite query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "description": "Cierra solo la sesión Django propia, incluso sin permisos operativos o ya anónima. CSRF obligatorio para todos. No borra ni resuelve operaciones inciertas; al recuperar se exige la misma identidad y la misma intención idempotente. Sin query string.",
         "security": [
           {
-            "sessionCookie": [],
             "csrfCookie": [],
             "csrfHeader": []
           }
@@ -5219,7 +5217,97 @@
             "minimum": 1,
             "maximum": 9223372036854775807,
             "nullable": true,
-            "description": "Empleado que introdujo el alta telefónica/manual. Null para reservas online; no expone el ID de la cuenta del cliente."
+            "description": "Referencia interna del autor original; puede ser el titular en altas online autenticadas. Solo para validación de integridad, no se muestra como perfil del cliente."
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Identificador IANA de la configuración ORIGINAL confirmada; no se sustituye por la configuración activa ni por la zona del navegador.",
+            "example": "Atlantic/Canary"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Instante con offset explícito; UTC se expresa +00:00."
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Instante con offset explícito; UTC se expresa +00:00."
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "start_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del inicio en segundos, congelado en la fotografía. Inicio UTC + offset = local_date/local_time. Puede diferir del offset final al cruzar DST.",
+            "example": 3600
+          },
+          "end_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del final en segundos, congelado en la fotografía; el intervalo absoluto dura duration_minutes, incluso durante cambios estacionales.",
+            "example": 3600
+          },
+          "customer_user_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true,
+            "description": "Referencia interna del titular registrado, solo para comprobar integridad en operativa autorizada. Null para invitados; no se muestra en interfaz ni se admite en escrituras."
+          },
+          "preference": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "automatic"
+                    ]
+                  },
+                  "table_id": {
+                    "type": "integer",
+                    "nullable": true,
+                    "enum": [
+                      null
+                    ]
+                  }
+                },
+                "required": [
+                  "kind",
+                  "table_id"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "specific"
+                    ]
+                  },
+                  "table_id": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "kind",
+                  "table_id"
+                ]
+              }
+            ]
           }
         },
         "required": [
@@ -5238,9 +5326,17 @@
           "configuration_id",
           "origin",
           "customer_registered",
-          "created_by_id"
+          "created_by_id",
+          "time_zone",
+          "starts_at",
+          "ends_at",
+          "duration_minutes",
+          "start_utc_offset_seconds",
+          "end_utc_offset_seconds",
+          "customer_user_id",
+          "preference"
         ],
-        "description": "Lista autorizada sobre la fotografía original de la operación tras el commit, también al repetir clave y cuerpo. Las mesas incluyen id interno y number visible congelados. No representa cambios posteriores de la misma reserva."
+        "description": "Lista autorizada sobre la fotografía original de la operación tras el commit, también al repetir clave y cuerpo. Las mesas incluyen id interno y number visible congelados. No representa cambios posteriores de la misma reserva. Incluye intervalo/offsets/preferencia originales y referencia del titular. Altas y modificaciones se contrastan con inventario/configuración congelados; transiciones preservan todos los campos salvo estado y revisión."
       },
       "StaffReservation": {
         "type": "object",
@@ -5333,19 +5429,24 @@
           "time_zone": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "Identificador IANA de la configuración ORIGINAL confirmada; no se sustituye por la configuración activa ni por la zona del navegador.",
+            "example": "Atlantic/Canary"
           },
           "starts_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante con offset explícito; UTC se expresa +00:00."
           },
           "ends_at": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instante con offset explícito; UTC se expresa +00:00."
           },
           "duration_minutes": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 2147483647
           },
           "created_by": {
             "type": "object",
@@ -5413,6 +5514,34 @@
                 ]
               }
             ]
+          },
+          "start_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del inicio en segundos, congelado en la fotografía. Inicio UTC + offset = local_date/local_time. Puede diferir del offset final al cruzar DST.",
+            "example": 3600
+          },
+          "end_utc_offset_seconds": {
+            "type": "integer",
+            "minimum": -86399,
+            "maximum": 86399,
+            "description": "Offset UTC del final en segundos, congelado en la fotografía; el intervalo absoluto dura duration_minutes, incluso durante cambios estacionales.",
+            "example": 3600
+          },
+          "customer_user_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true,
+            "description": "Referencia interna del titular registrado, solo para comprobar integridad en operativa autorizada. Null para invitados; no se muestra en interfaz ni se admite en escrituras."
+          },
+          "created_by_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true,
+            "description": "Referencia interna del autor original; puede ser el titular en altas online autenticadas. Solo para validación de integridad, no se muestra como perfil del cliente."
           }
         },
         "required": [
@@ -5436,7 +5565,11 @@
           "ends_at",
           "duration_minutes",
           "created_by",
-          "preference"
+          "preference",
+          "start_utc_offset_seconds",
+          "end_utc_offset_seconds",
+          "customer_user_id",
+          "created_by_id"
         ]
       },
       "StaffAgenda": {

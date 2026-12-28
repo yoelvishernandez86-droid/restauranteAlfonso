@@ -6,7 +6,8 @@ import { StaffAPI, decodeAgenda, decodeStaffSession } from "../src/services/staf
 import { StaffFlow } from "../src/services/staffFlow.ts";
 import { failure, json } from "./publicApiFixtures.ts";
 import type { RequestCall } from "./publicApiFixtures.ts";
-import { receipt, staffAgenda, staffCreate, staffReservation, staffSession } from "./staffFixtures.ts";
+import { receipt, staffConditions, staffAgenda, staffCreate, staffReservation, staffSession } from "./staffFixtures.ts";
+import type { StaffReceipt, StaffAction } from "../src/types/staff.type.ts";
 
 function harness(handler?: (call: RequestCall) => Response | Promise<Response>) {
   let now = 0, keys = 0;
@@ -48,21 +49,21 @@ it("nuevas reservas públicas reemplazan el snapshot al aumentar la revisión", 
 });
 it("doble pulsación de alta envía un único cuerpo, autor de sesión y clave", async () => {
   const h = harness(); await ready(h.flow);
-  await Promise.all([h.flow.save("create", staffCreate), h.flow.save("create", staffCreate)]);
+  await Promise.all([h.flow.save("create", staffCreate, undefined, staffConditions), h.flow.save("create", staffCreate, undefined, staffConditions)]);
   const posts = h.calls.filter(c => c.options.method === "POST");
   assert.equal(posts.length, 1); assert.equal(h.keys(), 1);
   const body = JSON.parse(posts[0].options.body as string);
   assert.equal(body.origin, "phone"); assert.equal("created_by_id" in body, false); assert.equal("customer_user_id" in body, false);
   assert.equal((posts[0].options.headers as Record<string, string>)["X-CSRFToken"], staffSession.csrf_token);
 });
-it("la incertidumbre conserva cuerpo/clave/CSRF y bloquea otra operación, sesión y cambio de día", async () => {
+it("la incertidumbre conserva cuerpo/clave/CSRF y bloquea otras reservas y cambios de día", async () => {
   let posts = 0;
   const h = harness(call => call.options.method === "POST" && ++posts === 1 ? Promise.reject(new TypeError("lost response")) : defaults(call));
-  await ready(h.flow); await h.flow.save("create", staffCreate);
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
   assert.equal(h.flow.getSnapshot().submission, "uncertain");
   const count = h.calls.length;
-  await h.flow.save("create", { ...staffCreate, name: "Otra" });
-  await h.flow.login("otro", "clave"); await h.flow.logout(); await h.flow.loadSession(); await h.flow.refresh(); h.flow.setDate("2030-06-16");
+  await h.flow.save("create", { ...staffCreate, name: "Otra" }, undefined, staffConditions);
+  await h.flow.login("otro", "clave"); await h.flow.refresh(); h.flow.setDate("2030-06-16");
   assert.equal(h.calls.length, count);
   await h.flow.retry();
   const attempts = h.calls.filter(c => c.options.method === "POST");
@@ -72,21 +73,30 @@ it("la incertidumbre conserva cuerpo/clave/CSRF y bloquea otra operación, sesi�
 it("recibo incoherente no confirma ni consume una nueva intención", async () => {
   let posts = 0;
   const h = harness(call => call.options.method === "POST" && ++posts === 1 ? json({ ...receipt(), local_time: "13:30" }, 201) : defaults(call));
-  await ready(h.flow); await h.flow.save("create", staffCreate);
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
   assert.equal(h.flow.getSnapshot().submission, "uncertain"); assert.equal(h.flow.getSnapshot().message, "");
   await h.flow.retry(); assert.equal(h.flow.getSnapshot().message, "Reserva registrada."); assert.equal(h.keys(), 1);
 });
-it("sesión perdida tras un resultado incierto bloquea el reintento sin hacer bootstrap", async () => {
-  let posts = 0;
-  const h = harness(call => call.options.method === "POST" ? ++posts === 1 ? Promise.reject(new TypeError("offline")) : failure("PERMISSION_DENIED", 403) : defaults(call));
-  await ready(h.flow); await h.flow.save("create", staffCreate); await h.flow.retry();
-  assert.equal(h.flow.getSnapshot().submission, "blocked"); await h.flow.loadSession(); await h.flow.retry();
-  assert.equal(posts, 2); assert.equal(h.keys(), 1); assert.equal(h.calls.filter(c => c.path.includes("session")).length, 1);
+it("la pérdida de permisos retira los datos privados y permite comprobar la sesión sin repetir el POST", async () => {
+  let posts = 0, revoked = false;
+  const h = harness(call => {
+    if (call.path.includes("/session/") && revoked) return json({ ...staffSession, authenticated: false, user: null });
+    if (call.options.method === "POST") { if (++posts === 1) return Promise.reject(new TypeError("offline")); revoked = true; return failure("PERMISSION_DENIED", 403); }
+    return defaults(call);
+  });
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions); await h.flow.retry();
+  assert.equal(h.flow.getSnapshot().submission, "blocked");
+  assert.equal(h.flow.getSnapshot().agenda, null); assert.equal(h.flow.getSnapshot().session, null);
+  await h.flow.retry(); assert.equal(posts, 2);
+  await h.flow.loadSession(true);
+  assert.equal(h.flow.getSnapshot().session?.authenticated, false); assert.equal(h.flow.hasUnresolved(), true);
+  assert.equal(posts, 2); assert.equal(h.keys(), 1); assert.equal(h.calls.filter(c => c.path.includes("session")).length, 2);
 });
+
 it("rechazos de disponibilidad y revisión actualizan agenda sin repetir la operación automáticamente", async () => {
   for (const code of ["REQUESTED_TABLE_UNAVAILABLE", "RESERVATION_CHANGED", "INVALID_TRANSITION"]) {
     const h = harness(call => call.options.method === "POST" ? failure(code) : defaults(call));
-    await ready(h.flow); await h.flow.save("create", staffCreate);
+    await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
     assert.equal(h.flow.hasPending(), false); assert.equal(h.calls.filter(c => c.options.method === "POST").length, 1);
     assert.equal(h.flow.getSnapshot().agenda!.reservations[0].id, staffReservation.id); assert.ok(h.flow.getSnapshot().error.length);
   }
@@ -130,7 +140,7 @@ it("denegación de acceso y salida borran los datos personales del store", async
 it("Retry-After se respeta en las operaciones inciertas y las lecturas", async () => {
   let posts = 0;
   const h = harness(call => call.options.method === "POST" ? ++posts === 1 ? Promise.reject(new TypeError("offline")) : failure("RATE_LIMITED", 429, {}, { "Retry-After": "5" }) : defaults(call));
-  await ready(h.flow); await h.flow.save("create", staffCreate); await h.flow.retry();
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions); await h.flow.retry();
   assert.equal(h.flow.waitSeconds(), 5); await h.flow.retry(); assert.equal(posts, 2);
   h.advance(5000); await h.flow.retry(); assert.equal(posts, 3); assert.equal(h.keys(), 1);
 });
@@ -158,11 +168,91 @@ it("mantiene bloqueadas las acciones hasta terminar la lectura posterior a una e
   let reads = 0, release!: (response: Response) => void;
   const h = harness(call => call.path.includes("/agenda/") && ++reads > 1 ? new Promise<Response>(resolve => { release = resolve; }) : defaults(call));
   await ready(h.flow);
-  const saved = h.flow.save("create", staffCreate);
+  const saved = h.flow.save("create", staffCreate, undefined, staffConditions);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(h.flow.hasPending(), true); assert.equal(h.flow.getSnapshot().submission, "submitting");
-  const duplicate = h.flow.save("create", { ...staffCreate, name: "Nueva solicitud" });
+  const duplicate = h.flow.save("create", { ...staffCreate, name: "Nueva solicitud" }, undefined, staffConditions);
   assert.equal(h.keys(), 1);
   release(json(staffAgenda)); await Promise.all([saved, duplicate]);
   assert.equal(h.flow.hasPending(), false); assert.equal(h.flow.getSnapshot().submission, "idle");
+});
+const createdReceipt = (): StaffReceipt => ({ ...receipt(), origin: "phone", created_by_id: staffSession.user!.id });
+for (const [label, change] of [
+  ["mesa inexistente", { tables: [{ id: 999, number: 22, zone: "terraza" }] }],
+  ["número visible incorrecto", { tables: [{ id: 101, number: 999, zone: "terraza" }] }],
+  ["zona ajena al inventario", { zone: "interior", tables: [{ id: 101, number: 22, zone: "interior" }] }],
+] as const) {
+  it(`un recibo con ${label} queda incierto y reintenta exactamente la misma intención`, async () => {
+    let posts = 0;
+    const h = harness(call => call.options.method === "POST" ? json(++posts === 1 ? { ...createdReceipt(), ...change } : createdReceipt(), 201) : defaults(call));
+    await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
+    assert.equal(h.flow.getSnapshot().submission, "uncertain"); assert.equal(h.flow.getSnapshot().message, "");
+    await h.flow.retry();
+    const attempts = h.calls.filter(c => c.options.method === "POST");
+    assert.equal(attempts[0].options.body, attempts[1].options.body); assert.deepEqual(attempts[0].options.headers, attempts[1].options.headers);
+    assert.equal(h.keys(), 1); assert.equal(h.flow.hasUnresolved(), false);
+  });
+}
+it("admite una asignación automática alternativa válida con ID y número originales diferentes", async () => {
+  const h = harness(call => call.options.method === "POST" ? json({ ...createdReceipt(), tables: [{ id: 102, number: 23, zone: "terraza" }] }, 201) : defaults(call));
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
+  assert.equal(h.flow.getSnapshot().message, "Reserva registrada."); assert.equal(h.flow.hasPending(), false);
+});
+it("congela condiciones e inventario durante el POST del personal", async () => {
+  let release!: (response: Response) => void;
+  const h = harness(call => call.options.method === "POST" ? new Promise<Response>(resolve => { release = resolve; }) : defaults(call));
+  await ready(h.flow); const configuration = structuredClone(staffConditions);
+  const saving = h.flow.save("create", staffCreate, undefined, configuration);
+  configuration.tables[0].number = 999; configuration.tables[0].zone = "interior";
+  configuration.durationMinutes = 120; configuration.timeZone = "Europe/Madrid";
+  release(json(createdReceipt(), 201)); await saving;
+  assert.equal(h.flow.getSnapshot().message, "Reserva registrada.");
+});
+for (const action of ["arrive", "complete", "cancel", "no-show"] as const) {
+  it(`${action} rechaza cambios de fecha, asignación, comensales, contacto, titular o condiciones`, async () => {
+    const original = { ...structuredClone(staffReservation), customer_registered: true, customer_user_id: 17, ...(action === "complete" ? { status: "arrived" as const, revision: 2 } : {}) };
+    const status = { arrive: "arrived", complete: "completed", cancel: "cancelled", "no-show": "no_show" }[action] as StaffReceipt["status"];
+    const valid = { ...receipt(original), status, revision: original.revision + 1 };
+    const corruptions: Partial<StaffReceipt>[] = [
+      { local_date: "2030-06-16" }, { local_time: "13:30" }, { guest_count: 3 },
+      { name: "Otro cliente" }, { phone: "+34600777888" }, { notes: "Otra nota" },
+      { customer_user_id: 18 }, { origin: "phone" }, { configuration_id: 9 },
+      { created_by_id: 999 },
+      { tables: [{ id: 102, number: 23, zone: "terraza" }] },
+      { starts_at: "2030-06-15T12:30:00+00:00", ends_at: "2030-06-15T14:00:00+00:00" },
+      { preference: { kind: "specific", table_id: 101 } },
+    ];
+    for (const change of corruptions) {
+      const h = harness(call => call.options.method === "POST" ? json({ ...valid, ...change }, 201) : defaults(call));
+      await ready(h.flow); await h.flow.save(action as StaffAction, { expected_revision: original.revision }, original);
+      assert.equal(h.flow.getSnapshot().submission, "uncertain", JSON.stringify(change));
+      assert.equal(h.flow.getSnapshot().message, ""); assert.equal(h.flow.hasPending(), true);
+    }
+  });
+}
+it("recupera un intento tras revocación y logout solo con la misma identidad y cuerpo/clave originales", async () => {
+  let authorized = true, actor = 8, posts = 0, logout = 0, token = staffSession.csrf_token;
+  const session = () => ({ ...staffSession, csrf_token: token, authenticated: authorized, user: authorized ? { ...staffSession.user!, id: actor } : null });
+  const h = harness(call => {
+    if (call.path.includes("/session/")) return json(session());
+    if (call.path.includes("/login/")) { actor = JSON.parse(call.options.body as string).username === "otro" ? 9 : 8; authorized = true; token = "b".repeat(64); return json(session(), 201); }
+    if (call.path.includes("/logout/")) { logout++; authorized = false; token = "c".repeat(64); return json(session(), 201); }
+    if (call.options.method === "POST") { posts++; if (posts === 1) return Promise.reject(new TypeError("lost commit response")); return authorized ? json(createdReceipt(), 201) : failure("PERMISSION_DENIED", 403); }
+    return defaults(call);
+  });
+  await ready(h.flow); await h.flow.save("create", staffCreate, undefined, staffConditions);
+  authorized = false; await h.flow.retry();
+  assert.equal(h.flow.getSnapshot().agenda, null); assert.equal(h.flow.getSnapshot().session, null);
+  assert.equal(h.flow.getSnapshot().recovery, true);
+  await h.flow.loadSession(true); await h.flow.login("otro", "password");
+  assert.equal(h.flow.getSnapshot().session?.authenticated, false);
+  await h.flow.retry(); await h.flow.save("create", staffCreate, undefined, staffConditions); assert.equal(posts, 2);
+  await h.flow.logout(); assert.equal(logout, 1); assert.equal(h.flow.hasUnresolved(), true);
+  await h.flow.login("original", "password");
+  assert.equal(h.flow.getSnapshot().submission, "uncertain"); assert.equal(posts, 2);
+  await h.flow.retry(); assert.equal(posts, 3); assert.equal(h.flow.getSnapshot().message, "Reserva registrada.");
+  const attempts = h.calls.filter(c => c.path.includes("/staff/reservations/"));
+  assert.ok(attempts.every(c => c.options.body === attempts[0].options.body));
+  assert.ok(attempts.every(c => (c.options.headers as Record<string, string>)["Idempotency-Key"] === "staff-key-1"));
+  assert.equal((attempts[2].options.headers as Record<string, string>)["X-CSRFToken"], "b".repeat(64));
 });

@@ -5,7 +5,7 @@ import { staffFlow } from "../services/staffFlow.ts";
 export function useStaff() {
   const state = useSyncExternalStore(staffFlow.subscribe, staffFlow.getSnapshot);
   const [wait, setWait] = useState(staffFlow.waitSeconds());
-  useEffect(() => { void staffFlow.loadSession(); }, []);
+  useEffect(() => { if (!staffFlow.hasUnresolved()) void staffFlow.loadSession(); }, []);
   const authenticated = state.session?.authenticated;
   useEffect(() => {
     if (!authenticated) return;

@@ -4,6 +4,8 @@ from django.http import Http404
 from django.utils import timezone
 
 from apps.reservations import public_services, services
+from apps.reservations.api.serializers import ConfirmationSerializer
+from apps.reservations.intervals import confirmed_utc_offsets
 from apps.reservations.domain.dates import get_local_date_key
 from apps.reservations.domain.types import AUTHORIZED_STAFF_POLICY
 from apps.reservations.models import IdempotencyRecord, Reservation
@@ -62,9 +64,12 @@ def booking_data(booking):
         "local_date": booking.local_date.isoformat(), "local_time": booking.local_time, "time_zone": booking.time_zone,
         "starts_at": booking.starts_at.isoformat(), "ends_at": booking.ends_at.isoformat(),
         "duration_minutes": booking.duration_minutes, "zone": booking.assigned_zone,
+        **confirmed_utc_offsets(booking.starts_at, booking.ends_at, booking.time_zone),
         "tables": [{"id": row.table.engine_id, "number": row.table.number, "zone": booking.assigned_zone}
                    for row in booking.resource_block.allocations.all()],
         "origin": booking.origin, "customer_registered": booking.customer_user_id is not None,
+        "customer_user_id": booking.customer_user_id,
+        "created_by_id": booking.created_by_id,
         "created_by": None if booking.created_by_id is None or booking.origin == Reservation.Origin.ONLINE else {
             "id": booking.created_by_id, "name": booking.created_by.get_full_name() or booking.created_by.username,
         },
@@ -84,12 +89,14 @@ def receipt(snapshot, *, restaurant_id):
         ids = snapshot["assignment"]["table_ids"]
         numbers = dict(RestaurantTable.objects.filter(restaurant_id=restaurant_id, engine_id__in=ids).values_list("engine_id", "number"))
         tables = [{"id": table_id, "number": numbers[table_id], "zone": snapshot["assignment"]["zone"]} for table_id in ids]
-    return {"id": snapshot["id"], "revision": snapshot["revision"], "status": snapshot["status"],
-            "confirmation_code": snapshot["public_code"], "local_date": snapshot["local_date"],
-            "local_time": snapshot["local_time"], "guest_count": snapshot["guest_count"],
+    confirmation = dict(ConfirmationSerializer(snapshot).data)
+    del confirmation["table_ids"]
+    return {**confirmation,
             "name": snapshot["contact_name"], "phone": snapshot["contact_phone"], "notes": snapshot["notes"],
-            "origin": snapshot["origin"], "created_by_id": snapshot["created_by_id"] if snapshot["origin"] != Reservation.Origin.ONLINE else None,
+            "origin": snapshot["origin"], "created_by_id": snapshot["created_by_id"],
             "customer_registered": snapshot["customer_user_id"] is not None,
+            "customer_user_id": snapshot["customer_user_id"],
+            "preference": {"kind": snapshot["preference"]["kind"], "table_id": snapshot["preference"]["table_id"]},
             "tables": [{"id": row["id"], "number": row["number"], "zone": row["zone"]}
                        for row in tables], "zone": snapshot["assignment"]["zone"],
             "configuration_id": snapshot["configuration_id"]}

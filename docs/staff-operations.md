@@ -66,6 +66,8 @@ identidad invitada de reservas. Login y logout utilizan `authenticate`, `login`
 y `logout` de Django. Login exige CSRF también sin autenticar, rota sesión/token
 y comprueba el permiso operativo antes de abrir acceso. La respuesta nueva
 incluye el token vigente. Todos los errores de credenciales son genéricos.
+Logout conserva CSRF, pero no requiere permiso operativo: puede cerrar la sesión
+propia después de revocar el rol, incluso si Django ya la considera anónima.
 
 Se mantienen cookies HttpOnly/SameSite, HTTPS/Secure en producción y comprobación
 de Origin/CSRF del proyecto. `STAFF_LOGIN_RATE`, por defecto `5/min`, limita por
@@ -75,18 +77,32 @@ caché compartida y los límites de proxy descritos en
 
 No se consulta la agenda antes del acceso. Las respuestas operativas llevan
 `Cache-Control: no-store`; el acceso público a cada listado y comando se deniega
-en el backend. No se exponen perfiles, identificadores de cuentas de clientes,
-contacto original, teléfono normalizado ni snapshots/eventos internos. El booleano
+en el backend. No se exponen perfiles, contacto original, teléfono normalizado
+ni snapshots/eventos internos. Las referencias internas `customer_user_id` y
+`created_by_id` se devuelven únicamente al personal autorizado para comprobar
+la conservación de titular y autor; no se muestran como datos de cliente en la
+interfaz ni se admiten en escrituras. El booleano
 `customer_registered` indica si hay titular registrado; su FK se conserva en
 PostgreSQL. El autor mostrado corresponde a altas del personal. No se asocian
 cuentas por coincidencia de nombre/teléfono ni se vincula al empleado como cliente.
 
 La agenda, formularios e intenciones se guardan solo en memoria. Al cerrar sesión
-o recibir una denegación de lectura se borra la agenda y se desmontan los
+o recibir una denegación de acceso, incluida la de un reintento incierto, se borra la agenda y se desmontan los
 formularios privados. Un fallo de transporte durante login permite comprobar de
 nuevo la sesión Django; al salir se retiran los datos locales incluso si se
 pierde la respuesta. No se escriben contactos, claves ni contraseñas en URL,
 localStorage o sessionStorage.
+
+La pérdida de acceso durante incertidumbre conserva exclusivamente la intención
+privada en memoria (cuerpo, clave, identidad original y condiciones), sin agenda
+ni formularios visibles. Se puede «Comprobar sesión» y cerrar sesión. La lectura
+de sesión no crea un invitado ni escribe reservas. Solo volver a autenticar o
+verificar al mismo ID de empleado con permiso permite ofrecer el reintento;
+se renueva CSRF y se conservan cuerpo/clave/ámbito `user:ID`. Otra cuenta no recibe
+agenda ni puede ejecutar ese intento. La recuperación siempre requiere pulsar
+«Repetir la misma operación». Si la identidad original no puede recuperar acceso
+o hay conflicto de clave, debe intervenir el encargado antes de registrar una
+operación equivalente. Una denegación no demuestra que el commit anterior fallara.
 
 ## Agenda y actualización automática
 
@@ -117,6 +133,16 @@ comensales, fecha y hora; origen telefónico por defecto. Puede elegirse «En el
 restaurante» y, opcionalmente, una mesa específica y observaciones. La asignación
 automática es la opción inicial. Franjas y límites proceden del servidor. Una
 consulta de modificación excluye su propio consumo de mesas, sillas y cupo.
+
+Tras seleccionar fecha, hora y grupo, el formulario consulta
+`staff/availability/tables/`, con `reservation_id` durante una modificación.
+Indica disponibles/no disponibles y deshabilita las mesas incompatibles. Conserva
+la preferencia seleccionada si queda ocupada, bloqueando el guardado hasta que
+el empleado revise su elección. Cambios relevantes cancelan/descartan respuestas
+anteriores; no se mezcla otra versión o inventario. Se actualiza cada 30 segundos
+solo con formulario visible/conectado y al recuperar visibilidad/conexión. La
+asignación automática puede cambiar entre consulta y confirmación; el motor
+vuelve a validar bajo bloqueo al guardar.
 
 Todos los canales llaman al mismo `create_reservation`. La política de personal
 solo omite la antelación mínima online, como se aprobó anteriormente. Conserva
@@ -160,6 +186,16 @@ IDs internos y los números visibles congelados de las mesas. Fotografías previ
 sin números los recuperan de identidades SQL inmutables, conservando IDs, orden
 y zona originales. No se relee la reserva actual para representar un reintento.
 
+El recibo amplía las condiciones civiles, intervalo, duración y offsets originales,
+preferencia y referencias internas de titular/autor. Para altas y modificaciones,
+`captureConfirmationConditions` congela configuración e inventario y
+`confirmedReservation` valida las condiciones solicitadas. Se comprueba además
+la correspondencia ID/número visible/zona. Se admiten alternativas automáticas
+válidas del inventario, sin exigir la asignación de una consulta anterior.
+Las transiciones contrastan ID, código, estado, revisión y todos los datos que
+deben conservarse con una fotografía serializada inmutable de la reserva origen.
+Una respuesta HTTP 201 incoherente no publica éxito ni borra la intención.
+
 Un empleado puede recuperar su recibo idempotente después de medianoche sin
 adquirir acceso general al histórico: el comando verifica de nuevo usuario,
 ámbito, clave y huella. Eso no autoriza otra operación ni la consulta del día
@@ -167,9 +203,10 @@ pasado; los permisos revocados siguen impidiendo el acceso.
 
 El frontend crea una sola clave y serialización por intención. Doble pulsación
 comparte promesa. Timeout, conexión perdida, 5xx o recibo incoherente conservan
-cuerpo, clave y CSRF y bloquean edición, otra operación y cambio de sesión. Se
-ofrece «Repetir la misma operación». Una pérdida de sesión o conflicto de clave
-durante incertidumbre exige intervención del encargado. Se respeta Retry-After.
+cuerpo, clave y CSRF y bloquean edición y otra operación. Se ofrece
+«Repetir la misma operación», «Comprobar sesión» y cierre de sesión seguro.
+Tras volver a identificar al mismo empleado puede renovarse el token CSRF sin
+cambiar cuerpo ni clave. Un conflicto de clave requiere al encargado. Se respeta Retry-After.
 Un rechazo recibido después de incertidumbre no se interpreta como rollback de
 un commit anterior. Cerrar/recargar pierde el estado en memoria: el aviso indica
 no hacerlo antes de resolver el intento. No hay almacenamiento persistente del
@@ -178,7 +215,8 @@ contacto ni recuperación web por código.
 ## Rutas y responsabilidades
 
 Todas las rutas siguientes se sitúan bajo `/api/v1/staff/`; excepto `session` y
-el intento de login, requieren permiso operativo. Todos los POST exigen CSRF.
+el intento de login y el cierre de sesión propia, requieren permiso operativo.
+Todos los POST exigen CSRF.
 Los POST de negocio requieren una clave idempotente y responden `201` también
 al recuperar una operación. Formatos, límites, ejemplos públicos y errores se
 describen en [OpenAPI](reservation-api.openapi.json).
@@ -227,7 +265,8 @@ Desde `backend`, con Python/dependencias, PostgreSQL, Node y Chromium preparados
 La suite live reutiliza su arranque Vite/Django y una base `test_` creada por
 Django. Prueba seis recorridos públicos existentes y dos de personal (tablet y
 móvil): contextos independientes de cliente/empleado, alta pública recibida por
-sondeo, alta manual, edición con respuesta perdida tras commit, reintento exacto,
+sondeo, alta manual, edición con recibo incoherente en tablet y respuesta perdida
+en móvil tras commit real, reintento exacto,
 llegada, finalización y cancelación. Después verifica reservas, autor/titular,
 recursos, eventos, idempotencia y revisión en PostgreSQL. No crea endpoints de
 prueba ni utiliza la base de desarrollo. Los resultados están en el

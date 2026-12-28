@@ -106,7 +106,7 @@ class StaffAPITests(PublicAPICase):
         self.assertEqual(row["tables"], [{"id": 1, "number": 1, "zone": "terraza"}])
         self.assertNotIn("original_phone", row)
         self.assertNotIn("normalized_phone", row)
-        self.assertNotIn("customer_user_id", row)
+        self.assertIsNone(row["customer_user_id"])
         self.assertEqual(self.operator.get(ROOT + "agenda/")["Cache-Control"], "no-store")
 
     def test_internal_identifiers_are_distinct_from_visible_numbers(self):
@@ -357,7 +357,7 @@ class StaffAPITests(PublicAPICase):
         self.assertEqual(first.content, replay.content)
         self.assertEqual(replay.json()["tables"][0]["id"], 1)
 
-    def test_registered_customer_account_identifiers_and_profile_are_not_exposed_in_agenda(self):
+    def test_registered_customer_reference_is_private_and_does_not_expose_profile(self):
         customer = get_user_model().objects.create_user(username="cuenta-privada", first_name="Perfil privado")
         client, token = self.new_client(user=customer)
         self.assertEqual(self.post(client=client, csrf=token).status_code, 201)
@@ -365,9 +365,58 @@ class StaffAPITests(PublicAPICase):
         row = response.json()["reservations"][0]
         self.assertTrue(row["customer_registered"])
         self.assertIsNone(row["created_by"])
-        self.assertNotIn("customer_user_id", row)
+        self.assertEqual(row["customer_user_id"], customer.pk)
         self.assertNotIn("cuenta-privada", response.content.decode())
         self.assertNotIn("Perfil privado", response.content.decode())
+        self.assert_error(self.client.get(ROOT + "agenda/"), 403, "PERMISSION_DENIED")
+
+    def test_revoked_employee_can_check_session_and_logout_with_csrf(self):
+        booking = self.create()
+        committed = self.action(booking, "arrive", key="revoked-arrival")
+        self.assertEqual(committed.status_code, 201)
+        self.waiter.groups.clear()
+        self.assert_error(self.action(booking, "arrive", key="revoked-arrival"), 403, "PERMISSION_DENIED")
+        session = self.operator.get(ROOT + "session/").json()
+        self.assertFalse(session["authenticated"])
+        self.assertIsNone(session["user"])
+        missing = self.operator.post(ROOT + "logout/", {}, format="json")
+        self.assert_error(missing, 403, "CSRF_FAILED")
+        logged_out = self.operate("logout/", {}, token=session["csrf_token"])
+        self.assertEqual(logged_out.status_code, 201)
+        self.assertFalse(logged_out.json()["authenticated"])
+        self.assertNotIn("_auth_user_id", self.operator.session)
+        booking.refresh_from_db()
+        self.assertEqual((booking.status, booking.revision, booking.events.count()), ("arrived", 2, 2))
+
+    def test_reauthentication_replays_same_user_scope_but_other_employee_does_not_recover_receipt(self):
+        body = self.payload(origin="phone", preference={"kind": "specific", "table_id": 1})
+        first = self.operate("reservations/", body, key="reauth")
+        booking = Reservation.objects.get(pk=first.json()["id"])
+        self.waiter.groups.clear()
+        self.assert_error(self.operate("reservations/", body, key="reauth"), 403, "PERMISSION_DENIED")
+        self.waiter.groups.add(Group.objects.get(name="Camarero"))
+        client = APIClient(enforce_csrf_checks=True)
+        token = client.get(ROOT + "session/").json()["csrf_token"]
+        login = self.operate("login/", {"username": "camarero", "password": "test-only-staff-password"}, client=client, token=token).json()
+        replay = self.operate("reservations/", body, key="reauth", client=client, token=login["csrf_token"])
+        self.assertEqual(first.content, replay.content)
+        manager, csrf = self.new_client(user=self.manager)
+        other = self.operate("reservations/", body, key="reauth", client=manager, token=csrf)
+        self.assert_error(other, 409, "REQUESTED_TABLE_UNAVAILABLE")
+        self.assertEqual((Reservation.objects.count(), booking.events.count()), (1, 1))
+
+    def test_table_availability_tracks_new_commit_and_excludes_own_resources(self):
+        self.activate(small_configuration(max_reservations_per_slot=10))
+        query = {"date": DAY, "time": "13:00", "guest_count": 2, "preference": "specific", "table_id": 1}
+        before = self.operator.get(ROOT + "availability/tables/", query).json()
+        self.assertIsNotNone(before["requested_assignment"])
+        booking = self.create(table=1)
+        busy = self.operator.get(ROOT + "availability/tables/", query).json()
+        self.assertGreater(busy["availability_revision"], before["availability_revision"])
+        self.assertFalse(next(t["available"] for t in busy["tables"] if t["id"] == 1))
+        own = self.operator.get(ROOT + "availability/tables/", query | {"reservation_id": str(booking.pk)}).json()
+        self.assertIsNotNone(own["requested_assignment"])
+        self.assertTrue(next(t["available"] for t in own["tables"] if t["id"] == 1))
 
     def test_all_staff_responses_match_strict_openapi(self):
         def contract(response, path, method="get"):

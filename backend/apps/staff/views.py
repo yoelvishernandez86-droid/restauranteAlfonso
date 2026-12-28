@@ -60,7 +60,10 @@ class StaffView(PublicAPIView):
     permission_classes = (CanOperateReservations,)
 
 
-class LogoutView(StaffView):
+class LogoutView(PublicAPIView):
+    # Cerrar la sesión propia no requiere conservar permisos operativos. CSRF
+    # sigue siendo obligatorio, incluso si Django ya considera anónima la sesión.
+    permission_classes = (AllowAny,)
     http_method_names = ["post", "options"]
 
     def post(self, request):
