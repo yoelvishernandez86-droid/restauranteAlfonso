@@ -60,6 +60,7 @@ class Reservation(ServiceModel):
         permissions = [
             ("operate_reservation", "Gestionar reservas y registrar altas del personal"),
             ("view_reservation_history", "Consultar el histórico general de reservas"),
+            ("correct_no_show", "Corregir ausencias justificadas"),
         ]
         indexes = [
             models.Index(fields=["restaurant", "local_date", "local_time"], name="reservation_rest_local_day"),
@@ -153,3 +154,8 @@ class IdempotencyRecord(ServiceModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["restaurant", "scope", "key"], name="idempotency_scope_key_unique")]
+
+
+class NoShowCorrection(ServiceModel):
+    absence_event = models.OneToOneField(ReservationEvent, on_delete=models.PROTECT, related_name="absence_correction")
+    correction_event = models.OneToOneField(ReservationEvent, on_delete=models.PROTECT, related_name="corrected_absence")

@@ -22,6 +22,7 @@ const navLinks = [
   { label: "nav.menu", path: "/carta" },
   { label: "nav.reviews", path: "/opiniones" },
   { label: "nav.contact", path: "/contacto" },
+  { label: "nav.account", path: "/mi-cuenta" },
 ];
 
 /**

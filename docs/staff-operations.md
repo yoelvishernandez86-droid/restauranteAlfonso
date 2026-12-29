@@ -5,7 +5,7 @@ negro/blanco/naranja existentes. Botones, campos y enlaces de teléfono tienen
 objetivos de al menos 48 px; los diálogos nativos conservan recorrido de teclado,
 foco, Escape y fondo inerte. La agenda presenta hora civil, contacto, comensales,
 números visibles de mesas, zona, estado, observaciones y origen. Las altas del
-personal incluyen el empleado que las introdujo.
+personal identifican el acceso institucional o administrativo que las introdujo.
 
 ## Preparación y acceso
 
@@ -16,100 +16,61 @@ cd backend
 .venv/bin/python manage.py migrate
 ```
 
-Las migraciones crean los grupos `Camarero` y `Encargado`, sin usuarios ni
-contraseñas predeterminados y sin cambiar `is_staff`. Crear una cuenta desde una
-terminal del servidor, con contraseña solicitada de forma interactiva:
+La fase 3 sustituye el acceso individual del camarero por un dispositivo
+institucional. El encargado crea su cuenta por el [procedimiento protegido](accounts-authentication.md#crear-la-cuenta-privada-del-encargado)
+y autoriza la tablet introduciendo sus credenciales en `/personal`. El servidor
+inicia sesión como usuario técnico con contraseña inutilizable y solo permiso
+`operate_reservation`; no conserva las credenciales del encargado ni abre su sesión privada.
+Cualquier camarero puede usar después esa tablet sin identificarse.
 
-```bash
-.venv/bin/python manage.py shell
-```
+Cada dispositivo conserva un usuario Django estable y un registro de autorización.
+`/encargado` permite consultar y revocar accesos. La revocación y los comandos
+operativos comparten el bloqueo del restaurante: una operación admitida antes de
+revocar puede completar su commit, pero las posteriores se rechazan. Revocar
+inactiva al usuario e invalida sus sesiones. Reautorizar la misma tablet conserva
+su usuario y ámbito `user:ID`, invalida sesiones antiguas y registra otro evento.
+Salir conserva únicamente la referencia de dispositivo emitida en la sesión por
+el servidor; si se borran las cookies no se puede prometer recuperar esa identidad.
 
-```python
-from django.contrib.auth import get_user_model
-from getpass import getpass
-get_user_model().objects.create_user(username="camarero", password=getpass("Contraseña: "))
-```
-
-Asignar un rol a esa cuenta existente y activa:
-
-```bash
-.venv/bin/python manage.py set_staff_role camarero --role Camarero
-# Para otra cuenta existente:
-.venv/bin/python manage.py set_staff_role encargado --role Encargado
-```
-
-El comando sustituye únicamente la pertenencia a esos dos grupos. Conserva otros
-grupos, permisos directos y flags administrativos; un despliegue que haya
-concedido permisos adicionales debe revisarlos al reducir responsabilidades.
-`changepassword` de Django permite renovar la contraseña. No se habilita registro
-público, creación web de empleados, JWT ni otro almacén de credenciales.
-
-| Capacidad | Público / cliente | Camarero | Encargado |
+| Capacidad | Cliente | Dispositivo institucional | Encargado |
 | --- | --- | --- | --- |
-| Reserva online con/sin cuenta | Sí, con política online | Sí, con política online | Sí, con política online |
-| Agenda de hoy y días futuros | No | Sí | Sí |
-| Histórico de días anteriores | No | No | Sí |
-| Alta telefónica/manual, llegada, finalización, ausencia, cancelación y modificación | No | Sí, en su ámbito de agenda | Sí |
-| Permiso del servicio de configuración existente | No | No | Sí |
+| Reserva online anónima | Sí | Sí | Sí |
+| Reservas propias y datos de cliente | Sí | No | Consulta autorizada de clientes |
+| Agenda actual/futura y operativa | No | Sí | Sí |
+| Histórico general | No | No | Sí |
+| Corregir ausencia con justificación | No | No | Sí |
+| Autorizar/revocar dispositivos | No | No | Sí |
 
-Los permisos son `reservations.operate_reservation`,
-`reservations.view_reservation_history` y `tables.manage_configuration`.
-Los servicios vuelven a resolver al usuario activo y sus permisos. `is_staff`
-por sí solo no autoriza la operativa. El panel del encargado y la edición web de
-configuración pertenecen a otra entrega; aquí se utiliza su permiso ya existente
-y se añade la consulta del histórico por fecha.
+## Sesiones, auditoría y recuperación
 
-## Sesión y protección de datos
+La tablet usa `/api/v1/staff/` con `sessionid`/`csrftoken`. El encargado usa
+`/api/v1/manager/` con `alfonso_manager_sessionid` y `alfonso_manager_csrftoken`.
+El middleware selecciona estas cookies antes de autenticación y CSRF de Django.
+La sesión administrativa caduca en 15 minutos. Iniciarla o cerrarla en la misma
+tablet no altera los permisos ni las cookies de su acceso institucional.
+Las contraseñas del encargado no se guardan en URL, código ni almacenamiento web;
+los campos de autorización no solicitan al navegador recordar la clave.
 
-`GET /api/v1/staff/session/` prepara CSRF y devuelve exclusivamente la identidad
-de personal autorizada, o `authenticated=false` y `user=null`. No inicializa una
-identidad invitada de reservas. Login y logout utilizan `authenticate`, `login`
-y `logout` de Django. Login exige CSRF también sin autenticar, rota sesión/token
-y comprueba el permiso operativo antes de abrir acceso. La respuesta nueva
-incluye el token vigente. Todos los errores de credenciales son genéricos.
-Logout conserva CSRF, pero no requiere permiso operativo: puede cerrar la sesión
-propia después de revocar el rol, incluso si Django ya la considera anónima.
+Login exige CSRF también anónimo y credenciales de encargado con
+`manage_institutional_access`. Logout rota CSRF y puede cerrar una sesión revocada.
+`staff/session` no crea sesiones invitadas de reservas ni devuelve datos de clientes.
+Las respuestas conservan `no-store`, cookies seguras y límites descritos en
+[autenticación](accounts-authentication.md). `is_staff` no concede operativa.
 
-Se mantienen cookies HttpOnly/SameSite, HTTPS/Secure en producción y comprobación
-de Origin/CSRF del proyecto. `STAFF_LOGIN_RATE`, por defecto `5/min`, limita por
-IP real del par. La limitación DRF es aproximada: varios workers necesitan la
-caché compartida y los límites de proxy descritos en
-[la guía de API](reservation-api.md). No se confía automáticamente en XFF.
+Los autores de nuevas operaciones son la identidad institucional o el encargado,
+sin atribución a camareros individuales. Se conservan los autores históricos.
+No se devuelve `customer_user_id`, ni el contacto original, teléfono normalizado
+o eventos internos en la agenda. `customer_reference` mantiene la referencia opaca
+por reserva de la fase 2 y los autores online siguen ocultos en las respuestas.
+No se vinculan cuentas por teléfono, nombre o email.
 
-No se consulta la agenda antes del acceso. Las respuestas operativas llevan
-`Cache-Control: no-store`; el acceso público a cada listado y comando se deniega
-en el backend. No se exponen perfiles, contacto original, teléfono normalizado
-ni snapshots/eventos internos. No se devuelve `customer_user_id`. `customer_reference` es una referencia opaca
-HMAC-SHA-256 de reserva/titular con separación de propósito y la clave privada
-de Django; cambia entre reservas del mismo cliente y vale null para invitados.
-Permite comprobar recibos sin identificar la cuenta. `created_by_id` y
-`created_by` valen null en reservas online, incluidas las autenticadas.
-Para altas telefónicas/manuales se conserva el empleado autor. Ninguna de estas
-referencias se admite en escrituras. La relación real permanece en PostgreSQL,
-eventos y fotografías internas; también se adaptan fotografías antiguas sin
-reescribirlas. Una rotación de SECRET_KEY requiere resolver previamente intentos
-pendientes: puede cambiar referencias y sesiones; un recibo divergente no se acepta. El booleano
-`customer_registered` indica si hay titular registrado; su FK se conserva en
-PostgreSQL. El autor mostrado corresponde a altas del personal. No se asocian
-cuentas por coincidencia de nombre/teléfono ni se vincula al empleado como cliente.
-
-La agenda, formularios e intenciones se guardan solo en memoria. Al cerrar sesión
-o recibir una denegación de acceso, incluida la de un reintento incierto, se borra la agenda y se desmontan los
-formularios privados. Un fallo de transporte durante login permite comprobar de
-nuevo la sesión Django; al salir se retiran los datos locales incluso si se
-pierde la respuesta. No se escriben contactos, claves ni contraseñas en URL,
-localStorage o sessionStorage.
-
-La pérdida de acceso durante incertidumbre conserva exclusivamente la intención
-privada en memoria (cuerpo, clave, identidad original y condiciones), sin agenda
-ni formularios visibles. Se puede «Comprobar sesión» y cerrar sesión. La lectura
-de sesión no crea un invitado ni escribe reservas. Solo volver a autenticar o
-verificar al mismo ID de empleado con permiso permite ofrecer el reintento;
-se renueva CSRF y se conservan cuerpo/clave/ámbito `user:ID`. Otra cuenta no recibe
-agenda ni puede ejecutar ese intento. La recuperación siempre requiere pulsar
-«Repetir la misma operación». Si la identidad original no puede recuperar acceso
-o hay conflicto de clave, debe intervenir el encargado antes de registrar una
-operación equivalente. Una denegación no demuestra que el commit anterior fallara.
+Las intenciones inciertas conservan cuerpo, clave y usuario técnico en memoria,
+incluso al retirar la agenda o cerrar el formulario. Solo comprobar o reautorizar
+la misma identidad permite renovar CSRF y ofrecer «Repetir la misma operación».
+Otra identidad no recupera el recibo. La revocación no descarta la intención.
+Si la sesión/cookies se pierde y no puede recuperarse el dispositivo original,
+el encargado debe comprobar PostgreSQL/histórico antes de registrar una reserva
+equivalente. Un error de red o permisos no demuestra que el commit haya fallado.
 
 ## Agenda y actualización automática
 

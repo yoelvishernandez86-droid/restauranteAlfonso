@@ -32,7 +32,13 @@ _CONFLICTS = {"SLOT_FULL", "INSUFFICIENT_CHAIRS", "REQUESTED_TABLE_UNAVAILABLE",
               "NO_AVAILABLE_TABLES", "INDOOR_EXCEPTION_NOT_ALLOWED", "NO_VALID_COMBINATION",
               "CONFIGURATION_CHANGED", "IDEMPOTENCY_KEY_REUSED", "RESERVATION_CHANGED",
               "INVALID_TRANSITION", "RESERVATION_NOT_STARTED"}
+_CONFLICTS |= {"CUSTOMER_EDIT_TOO_LATE", "CUSTOMER_CANCEL_TOO_LATE"}
+_BUSINESS_INPUTS |= {"REASON_REQUIRED"}
 _MESSAGES = {
+    "TOKEN_INVALID": "El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.",
+    "CUSTOMER_EDIT_TOO_LATE": "Para modificar una reserva debe faltar al menos una hora para el inicio original y el nuevo horario.",
+    "CUSTOMER_CANCEL_TOO_LATE": "La reserva ya ha comenzado y no admite cancelación automática.",
+    "REASON_REQUIRED": "Indica una justificación para la corrección.",
     "INVALID_INPUT": "Revisa los campos de la solicitud.",
     "CSRF_FAILED": "La comprobación CSRF ha fallado.",
     "SESSION_REQUIRED": "Inicializa la sesión consultando la configuración del restaurante.",

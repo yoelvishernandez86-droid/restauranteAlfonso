@@ -34,7 +34,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    "apps.accounts.middleware.IdentitySessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -76,6 +76,7 @@ DATABASES = {
 }
 
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.EmailBackend", "django.contrib.auth.backends.ModelBackend"]
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
@@ -102,6 +103,9 @@ PUBLIC_API_THROTTLE_RATES = {
     "reservation_create_ip": os.environ.get("PUBLIC_API_CREATE_IP_RATE", "20/min"),
     "reservation_create_actor": os.environ.get("PUBLIC_API_CREATE_ACTOR_RATE", "10/min"),
     "staff_login": os.environ.get("STAFF_LOGIN_RATE", "5/min"),
+    "account_auth": os.environ.get("ACCOUNT_AUTH_RATE", "10/min"),
+    "account_identity": os.environ.get("ACCOUNT_IDENTITY_RATE", "5/min"),
+    "account_recovery": os.environ.get("ACCOUNT_RECOVERY_RATE", "5/hour"),
 }
 PUBLIC_API_MAX_BODY_BYTES = 16_384
 SESSION_COOKIE_HTTPONLY = True
@@ -118,3 +122,15 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = "DENY"
+
+PASSWORD_RESET_TIMEOUT = 3600
+EMAIL_BACKEND = os.environ.get("DJANGO_EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", default=True)
+EMAIL_TIMEOUT = 10
+DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Restaurante Alfonso <noreply@localhost>")
+ACCOUNT_FRONTEND_ORIGIN = os.environ.get("ACCOUNT_FRONTEND_ORIGIN", "http://localhost:5173").rstrip("/")
+MANAGER_SESSION_AGE = 900

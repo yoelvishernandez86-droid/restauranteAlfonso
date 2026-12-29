@@ -2,11 +2,13 @@
 
 from dataclasses import asdict, dataclass
 from datetime import date as civil_date
+from datetime import timedelta
 import hashlib
 import json
 import uuid
 
 from django.utils import timezone
+from django.http import Http404
 
 from apps.tables.selectors import configuration_to_domain
 from core.actors import idempotency_scope, require_permission, resolve_actor
@@ -17,7 +19,7 @@ from core.validators import normalize_phone
 from .domain.availability import get_assignment_result
 from .domain.dates import get_reservation_interval, is_integer
 from .domain.types import AUTHORIZED_STAFF_POLICY, ONLINE_POLICY, TablePreference
-from .models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock, TableAllocation
+from .models import IdempotencyRecord, NoShowCorrection, Reservation, ReservationEvent, ResourceBlock, TableAllocation
 from .selectors import reservation_inputs
 from .intervals import confirmed_utc_offsets, representable_utc_interval as _representable_utc_interval
 
@@ -240,7 +242,9 @@ def create_reservation(restaurant_id, selection, contact, *, context, idempotenc
         if origin == Reservation.Origin.ONLINE:
             if customer_user is not None and (actor is None or customer_user.pk != actor.pk):
                 raise ServiceError("INVALID_CUSTOMER_IDENTITY")
-            owner, policy = actor, ONLINE_POLICY
+            owner = actor if (actor is not None and actor.identity_kind == "customer" and not actor.is_staff
+                              and not actor.is_superuser and not actor.has_perm("reservations.operate_reservation")) else None
+            policy = ONLINE_POLICY
         else:
             # La vinculación es explícita en este contrato interno; su verificación
             # corresponde al futuro flujo autorizado, nunca a nombre/teléfono.
@@ -275,7 +279,7 @@ def _existing(restaurant, reservation_id, expected_revision):
 
 
 def _edit(restaurant_id, reservation_id, selection, *, expected_revision, context, idempotency_key,
-          expected_configuration_id, reactivate, reason, contact=None):
+          expected_configuration_id, reactivate, reason, contact=None, customer=False):
     _validate_selection(selection)
     if contact is not None:
         _validate_contact(contact)
@@ -287,7 +291,9 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
     if contact is not None:
         payload["contact"] = asdict(contact)
     with restaurant_transaction(restaurant_id) as restaurant:
-        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if customer:
+            _customer_booking(restaurant, context, reservation_id)
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=not customer)
         if replay:
             return replay
         reservation = _existing(restaurant, reservation_id, expected_revision)
@@ -296,10 +302,17 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
             raise ServiceError("INVALID_TRANSITION")
         before = reservation_snapshot(reservation)
         reference = timezone.now()
+        if customer and reservation.starts_at - reference < timedelta(hours=1):
+            raise ServiceError("CUSTOMER_EDIT_TOO_LATE")
+        if reactivate and reservation.status == Reservation.Status.NO_SHOW:
+            from apps.accounts.permissions import manager_actor
+            manager_actor(context, "reservations.correct_no_show")
         version, configuration, assignment, interval = _assign(
-            restaurant, selection, reference, policy=AUTHORIZED_STAFF_POLICY,
+            restaurant, selection, reference, policy=ONLINE_POLICY if customer else AUTHORIZED_STAFF_POLICY,
             expected_configuration_id=expected_configuration_id, exclude_id=reservation.pk,
         )
+        if customer and interval[0] - reference < timedelta(hours=1):
+            raise ServiceError("CUSTOMER_EDIT_TOO_LATE")
         _apply_assignment(reservation, version, configuration, assignment, interval, selection)
         if contact is not None:
             reservation.contact_name, reservation.contact_phone = contact.name, contact.phone
@@ -309,16 +322,19 @@ def _edit(restaurant_id, reservation_id, selection, *, expected_revision, contex
         reservation.updated_at = reference
         reservation.save()
         _persist_commitment(reservation, assignment)
-        return _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
+        result = _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key,
                        fingerprint=fingerprint, reference=reference,
                        event_type="reactivated" if reactivate else "rescheduled", before=before, reason=reason)
+        if reactivate and before["status"] == Reservation.Status.NO_SHOW:
+            _record_absence_correction(reservation)
+        return result
 
 
 def reschedule_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,
-                           idempotency_key, expected_configuration_id=None, reason="", contact=None):
+                           idempotency_key, expected_configuration_id=None, reason="", contact=None, customer=False):
     return _edit(restaurant_id, reservation_id, selection, expected_revision=expected_revision,
                  context=context, idempotency_key=idempotency_key, expected_configuration_id=expected_configuration_id,
-                 reactivate=False, reason=reason, contact=contact)
+                 reactivate=False, reason=reason, contact=contact, customer=customer)
 
 
 def reactivate_reservation(restaurant_id, reservation_id, selection, *, expected_revision, context,
@@ -348,7 +364,7 @@ def update_reservation_contact(restaurant_id, reservation_id, contact, *, expect
                        fingerprint=fingerprint, reference=reference, event_type="contact_updated", before=before, reason=reason)
 
 
-def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason=""):
+def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason="", customer=False):
     transitions = {
         Reservation.Status.ARRIVED: (Reservation.Status.CONFIRMED,),
         Reservation.Status.COMPLETED: (Reservation.Status.ARRIVED,),
@@ -357,7 +373,11 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
     }
     payload = {"operation": target, "id": str(reservation_id), "expected_revision": expected_revision, "reason": reason}
     with restaurant_transaction(restaurant_id) as restaurant:
-        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if customer:
+            if target != Reservation.Status.CANCELLED:
+                raise Http404
+            _customer_booking(restaurant, context, reservation_id)
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=not customer)
         if replay:
             return replay
         reservation = _existing(restaurant, reservation_id, expected_revision)
@@ -365,6 +385,8 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
             raise ServiceError("INVALID_TRANSITION")
         before = reservation_snapshot(reservation)
         reference = timezone.now()
+        if customer and reference >= reservation.starts_at:
+            raise ServiceError("CUSTOMER_CANCEL_TOO_LATE")
         if target == Reservation.Status.NO_SHOW and reference < reservation.starts_at:
             raise ServiceError("RESERVATION_NOT_STARTED")
         block = reservation.resource_block
@@ -399,3 +421,42 @@ def cancel_reservation(restaurant_id, reservation_id, **kwargs):
 
 def mark_no_show(restaurant_id, reservation_id, **kwargs):
     return _transition(restaurant_id, reservation_id, Reservation.Status.NO_SHOW, **kwargs)
+
+
+def _customer_booking(restaurant, context, reservation_id):
+    from apps.accounts.permissions import customer_actor
+    actor = customer_actor(context)
+    if not restaurant.reservations.filter(pk=reservation_id, customer_user=actor).exists():
+        raise Http404
+    return actor
+
+
+def _record_absence_correction(reservation):
+    absence = reservation.events.filter(event_type="no_show").order_by("-revision").first()
+    if absence is not None and not NoShowCorrection.objects.filter(absence_event=absence).exists():
+        NoShowCorrection.objects.create(absence_event=absence, correction_event=reservation.events.get(revision=reservation.revision))
+
+
+def correct_no_show(restaurant_id, reservation_id, *, expected_revision, context, idempotency_key, reason):
+    from apps.accounts.permissions import manager_actor
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 500:
+        raise ServiceError("REASON_REQUIRED")
+    payload = {"operation": "correct_no_show", "id": str(reservation_id), "expected_revision": expected_revision, "reason": reason}
+    with restaurant_transaction(restaurant_id) as restaurant:
+        manager_actor(context, "reservations.correct_no_show")
+        actor, scope, fingerprint, replay = _operation(restaurant, context, idempotency_key, payload, staff=True)
+        if replay:
+            return replay
+        reservation = _existing(restaurant, reservation_id, expected_revision)
+        absence = reservation.events.filter(event_type="no_show").order_by("-revision").first()
+        if (reservation.status != Reservation.Status.NO_SHOW or absence is None
+                or NoShowCorrection.objects.filter(absence_event=absence).exists()):
+            raise ServiceError("INVALID_TRANSITION")
+        before, reference = reservation_snapshot(reservation), timezone.now()
+        reservation.revision += 1
+        reservation.updated_at = reference
+        reservation.save(update_fields=["revision", "updated_at"])
+        result = _finish(restaurant, reservation, actor=actor, scope=scope, key=idempotency_key, fingerprint=fingerprint,
+                         reference=reference, event_type="no_show_corrected", before=before, reason=reason)
+        _record_absence_correction(reservation)
+        return result

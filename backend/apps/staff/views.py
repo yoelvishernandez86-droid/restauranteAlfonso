@@ -1,6 +1,6 @@
 """Sesión Django y endpoints de personal cerrados por defecto, con CSRF real."""
 from django.contrib.auth import authenticate, login, logout
-from django.middleware.csrf import get_token
+from django.middleware.csrf import get_token, rotate_token
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
@@ -16,6 +16,7 @@ from .serializers import (
     AgendaQuerySerializer, LoginSerializer, StaffCreateSerializer, StaffEditSerializer,
     StaffSlotsQuerySerializer, StaffTablesQuerySerializer, TransitionSerializer,
 )
+from apps.accounts import services as account_services
 
 
 def session_data(request):
@@ -48,11 +49,15 @@ class LoginView(PublicAPIView):
     def post(self, request):
         validated(EmptyQuerySerializer, request.query_params)
         values = validated(LoginSerializer, request.data)
-        user = authenticate(request=request._request, **values)
-        if user is None or not user.has_perm("reservations.operate_reservation"):
+        identity = values.pop("username")
+        user = authenticate(request=request._request, **({"email": identity} if "@" in identity else {"username": identity}), **values)
+        if (user is None or user.identity_kind != "manager"
+                or not user.has_perm("accounts.manage_institutional_access")):
             raise PublicAPIError("INVALID_CREDENTIALS", 403)
-        login(request._request, user)
-        request.user = user
+        device = account_services.authorize_device(request, user)
+        login(request._request, device.user, backend="django.contrib.auth.backends.ModelBackend")
+        request.session[account_services.DEVICE_SESSION_KEY] = str(device.pk)
+        request.user = device.user
         return Response(session_data(request), status=201)
 
 
@@ -69,7 +74,11 @@ class LogoutView(PublicAPIView):
     def post(self, request):
         validated(EmptyQuerySerializer, request.query_params)
         validated(EmptyQuerySerializer, request.data)
+        device_id = request.session.get(account_services.DEVICE_SESSION_KEY)
         logout(request._request)
+        rotate_token(request._request)
+        if device_id:
+            request.session[account_services.DEVICE_SESSION_KEY] = device_id
         request.user = request._request.user
         return Response(session_data(request), status=201)
 

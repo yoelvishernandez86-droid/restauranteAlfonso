@@ -2,7 +2,7 @@
 import type { CreateReservationDTO, PublicTableDTO } from "./reservation-api.type.ts";
 
 export type ReservationStatus = "confirmed" | "arrived" | "completed" | "cancelled" | "no_show";
-export type StaffAction = "create" | "edit" | "arrive" | "complete" | "no-show" | "cancel";
+export type StaffAction = "create" | "edit" | "arrive" | "complete" | "no-show" | "cancel" | "correct-no-show";
 export type StaffTable = Pick<PublicTableDTO, "id" | "number" | "zone">;
 export type StaffSession = { authenticated: boolean; csrf_token: string; user: { id: number; name: string; can_view_history: boolean; can_manage_configuration: boolean } | null };
 export type StaffReceipt = {

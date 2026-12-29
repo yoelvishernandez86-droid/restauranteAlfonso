@@ -276,3 +276,19 @@ producto. PostgreSQL verifica la titularidad además de las condiciones y recurs
 Las pruebas del modal comprueban cierre seguro, retirada de datos privados,
 conservación de intención y reintento exacto; el conflicto idempotente bloquea
 nuevas operaciones incluso después de comprobar o cerrar sesión.
+
+## Integración de la fase 3
+
+`/mi-cuenta` consume `/api/v1/accounts/`; los datos de contacto se precargan al
+entrar en el último paso y pueden editarse sin escribir el perfil. El bootstrap
+público precede a la consulta de sesión para conservar una sola sesión/CSRF.
+`AccountFlow` conserva las intenciones inciertas y verifica identidad, revisión
+y recibo. Los guardas compartidos impiden navegar hacia otra alta mientras existe
+una operación incierta. Los formularios de autogestión consultan slots/mesas del
+backend excluyendo solo la reserva propia; no incluyen otro motor.
+
+`StaffFlow` y la agenda existente se reutilizan también en `/encargado` con
+prefijo API y cookies independientes. Playwright añade `accounts.live.spec.ts`
+al runner real Django/PostgreSQL existente; `manage.py test e2e.browser_scenarios`
+ejecuta las tres suites reales. No cambia la arquitectura React/CSS Modules ni
+se incorpora Tailwind. Ver [Identidades y permisos](identities-and-permissions.md).

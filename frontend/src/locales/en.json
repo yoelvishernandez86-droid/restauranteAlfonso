@@ -6,7 +6,8 @@
     "contact": "Contact",
     "label": "Main navigation",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "account": "My account"
   },
   "hero": {
     "subtitle": "Where every detail bears our signature."

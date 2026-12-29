@@ -19,6 +19,11 @@ from django.test import Client, LiveServerTestCase
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
+from django.utils import timezone
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
+from apps.accounts.models import InstitutionalDevice
+from apps.accounts.tokens import email_verification_token
 
 from apps.reservations.models import IdempotencyRecord, Reservation, ReservationEvent, ResourceBlock
 from apps.reservations.services import validate_reservation_projection
@@ -104,8 +109,8 @@ class RealStaffBrowserTests(LiveServerTestCase):
         restaurant = initialize_restaurant()
         revision = restaurant.availability_revision
         password = uuid4().hex
-        user = get_user_model().objects.create_user(username="personal-e2e", password=password)
-        user.user_permissions.add(Permission.objects.get(codename="operate_reservation"))
+        user = get_user_model().objects.create_user(username="encargado-e2e", email="encargado-e2e@example.test", identity_kind="manager", password=password)
+        user.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "manage_institutional_access"]))
         reports = run_browser_scenarios(self, {
             "ALFONSO_E2E_STAFF_ONLY": "1", "ALFONSO_E2E_STAFF_USERNAME": user.username,
             "ALFONSO_E2E_STAFF_PASSWORD": password,
@@ -115,7 +120,7 @@ class RealStaffBrowserTests(LiveServerTestCase):
         for report in reports:
             manual = Reservation.objects.get(pk=report["manual_id"])
             public = Reservation.objects.get(pk=report["public_id"])
-            self.assertEqual((manual.status, manual.revision, manual.origin, manual.created_by_id), ("completed", 4, "staff_manual", user.pk))
+            self.assertEqual((manual.status, manual.revision, manual.origin, manual.created_by_id), ("completed", 4, "staff_manual", InstitutionalDevice.objects.get(user_id=manual.created_by_id).user_id))
             self.assertEqual((manual.original_name, manual.contact_name), ("Cliente del personal", "Contacto actualizado"))
             self.assertEqual(manual.local_time, "16:00")
             self.assertIsNone(manual.customer_user_id)
@@ -129,3 +134,41 @@ class RealStaffBrowserTests(LiveServerTestCase):
             self.assertEqual(report["edit_attempts"], 2)
         restaurant.refresh_from_db()
         self.assertEqual(restaurant.availability_revision, revision + 12)
+
+
+class RealAccountsBrowserTests(LiveServerTestCase):
+    host = "127.0.0.1"
+
+    def test_customer_accounts_and_separate_institutional_and_manager_access(self):
+        from django.test import override_settings
+        initialize_restaurant()
+        password = uuid4().hex + "-TestOnly!"
+        fixtures = {}
+        for project in ("desktop", "mobile"):
+            user = get_user_model().objects.create_user(username=f"customer-{project}", email=f"customer-{project}@example.test",
+                password=password, first_name="Carlos", last_name="Pérez", mobile="+34 600 123 456")
+            fixtures[project] = {"email": user.email, "password": password,
+                "uid": urlsafe_base64_encode(force_bytes(user.pk)), "token": email_verification_token.make_token(user)}
+        manager = get_user_model().objects.create_user(username="manager-accounts-e2e", email="manager-accounts@example.test", identity_kind="manager", password=password)
+        manager.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "view_reservation_history",
+            "manage_institutional_access", "view_customer_accounts", "correct_no_show"]))
+        with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
+            reports = run_browser_scenarios(self, {"ALFONSO_E2E_ACCOUNTS_ONLY": "1", "ALFONSO_E2E_CUSTOMERS": json.dumps(fixtures),
+                "ALFONSO_E2E_MANAGER_EMAIL": manager.email, "ALFONSO_E2E_MANAGER_PASSWORD": password})
+        self.assertEqual(len(reports), 4)
+        for report in reports:
+            if report["type"] == "customer":
+                user = get_user_model().objects.get(email=report["email"])
+                reservation = Reservation.objects.get(pk=report["id"])
+                self.assertEqual((reservation.customer_user_id, reservation.status, reservation.revision), (user.pk, "cancelled", 3))
+                self.assertEqual((user.get_full_name(), user.mobile), ("Carlos Pérez", "+34 600 123 456"))
+                self.assertEqual((reservation.original_name, reservation.contact_name), ("María Pérez", "María Actualizada"))
+                self.assertEqual((reservation.events.count(), reservation.idempotency_records.count()), (3, 3))
+                self.assertEqual(report["attempts"], 2)
+                self.assertTrue(get_user_model().objects.filter(email=report["registered_email"], identity_kind="customer").exists())
+            else:
+                device = InstitutionalDevice.objects.get(pk=report["device"])
+                self.assertEqual(device.user_id, report["actor"])
+                self.assertEqual(device.events.count(), 3)
+                self.assertFalse(device.user.has_usable_password())
+                self.assertFalse(device.user.has_perm("accounts.manage_institutional_access"))

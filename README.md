@@ -20,6 +20,15 @@ El paso 2.8 verifica el conjunto, corrige la recuperación del modal y minimiza
 identidades de clientes en la API operativa; incorpora auditoría de concurrencia
 y mediciones reproducibles con histórico sintético.
 
+La fase 3 añade `/mi-cuenta`: registro y email verificado, sesión, recuperación,
+perfil, reservas propias y contador de ausencias derivado del histórico. `/personal`
+utiliza una identidad institucional por tablet autorizada por el encargado;
+`/encargado` conserva una sesión privada separada con histórico general, consulta
+de clientes, correcciones justificadas y revocación de dispositivos. Se mantienen
+las reservas anónimas y el motor de fase 2. La [arquitectura de identidades](docs/identities-and-permissions.md),
+la [autenticación y correo](docs/accounts-authentication.md) y el
+[informe de fase 3](docs/phase-3-report.md) describen instalación, decisiones y pruebas.
+
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
 textos propios en español, por lo que la traducción todavía es parcial.

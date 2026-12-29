@@ -38,8 +38,11 @@ class ReservationPersistenceTests(PersistenceCase):
         validate_reservation_projection(booking)
 
     def test_authenticated_online_customer_is_owner_and_author(self):
-        booking = self.create(context=self.context)
-        self.assertEqual((booking.customer_user_id, booking.created_by_id), (self.staff.pk, self.staff.pk))
+        from django.contrib.auth import get_user_model
+        from core.actors import ActorContext
+        customer = get_user_model().objects.create_user(username="titular-online")
+        booking = self.create(context=ActorContext(user=customer))
+        self.assertEqual((booking.customer_user_id, booking.created_by_id), (customer.pk, customer.pk))
         self.staff.first_name = "Perfil modificado"
         self.staff.save()
         booking.refresh_from_db()

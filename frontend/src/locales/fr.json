@@ -6,7 +6,8 @@
     "contact": "Contact",
     "label": "Navigation principale",
     "openMenu": "Ouvrir le menu",
-    "closeMenu": "Fermer le menu"
+    "closeMenu": "Fermer le menu",
+    "account": "Mon compte"
   },
   "hero": {
     "subtitle": "Chaque détail porte notre signature."

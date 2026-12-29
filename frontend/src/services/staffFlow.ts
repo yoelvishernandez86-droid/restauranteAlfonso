@@ -125,7 +125,7 @@ export class StaffFlow {
     }).finally(() => { if (generation === this.generation) { this.agendaTask = null; this.set({ loading: false }); } });
     return this.agendaTask;
   };
-  save = (action: StaffAction, data: StaffCreate | StaffEdit | { expected_revision: number }, target?: StaffReservation, configuration?: PublicConfiguration): Promise<boolean> => {
+  save = (action: StaffAction, data: StaffCreate | StaffEdit | { expected_revision: number; reason?: string }, target?: StaffReservation, configuration?: PublicConfiguration): Promise<boolean> => {
     if (this.writeTask) return this.writeTask;
     if (this.pending || !this.state.session?.authenticated || this.waitSeconds()) return Promise.resolve(false);
     if ((action === "create" || action === "edit") && !configuration) { this.set({ error: "Actualiza las condiciones del formulario antes de guardar." }); return Promise.resolve(false); }
@@ -139,7 +139,7 @@ export class StaffFlow {
     const sent = JSON.parse(intent.body) as Partial<StaffCreate & StaffEdit>;
     const original = intent.original ? JSON.parse(intent.original) as StaffReservation : null;
     const invalid = () => { throw new ReservationAPIError("protocol"); };
-    const status = { create: "confirmed", edit: "confirmed", arrive: "arrived", complete: "completed", cancel: "cancelled", "no-show": "no_show" }[intent.action];
+    const status = { create: "confirmed", edit: "confirmed", arrive: "arrived", complete: "completed", cancel: "cancelled", "no-show": "no_show", "correct-no-show": "no_show" }[intent.action];
     if (result.status !== status || result.revision !== (sent.expected_revision ? sent.expected_revision + 1 : 1) || (original && result.id !== original.id)) invalid();
     if (original && (result.confirmation_code !== original.confirmation_code || result.origin !== original.origin || result.customer_reference !== original.customer_reference || result.customer_registered !== original.customer_registered || result.created_by_id !== original.created_by_id)) invalid();
     if (intent.action === "create" || intent.action === "edit") {
@@ -161,7 +161,7 @@ export class StaffFlow {
     this.writeTask = this.api.operate(intent.path, intent.body, intent.key, intent.csrf).then(async result => {
       this.validateReceipt(result, intent);
       this.pending = null;
-      const messages = { create: "Reserva registrada", edit: "Reserva modificada", arrive: "Llegada registrada", complete: "Visita finalizada", "no-show": "Ausencia registrada", cancel: "Reserva cancelada" };
+      const messages = { create: "Reserva registrada", edit: "Reserva modificada", arrive: "Llegada registrada", complete: "Visita finalizada", "no-show": "Ausencia registrada", cancel: "Reserva cancelada", "correct-no-show": "Ausencia corregida" };
       this.set({ message: `${messages[intent.action]}.`, ...(intent.action === "create" || intent.action === "edit" ? { date: result.local_date === this.state.agenda?.today ? null : result.local_date } : {}) });
       await this.refresh(true); this.set({ submission: "idle" });
       return true;
@@ -183,3 +183,4 @@ export class StaffFlow {
   }
 }
 export const staffFlow = new StaffFlow();
+export const managerFlow = new StaffFlow(new StaffAPI(undefined, "manager"));

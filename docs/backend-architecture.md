@@ -1,4 +1,12 @@
-# Arquitectura del backend de reservas — paso 2.1
+# Arquitectura del backend de reservas
+
+La arquitectura vigente de la fase 3 se describe en [Identidades y permisos](identities-and-permissions.md)
+y [Autenticación y correo](accounts-authentication.md). Conserva el motor, las
+transacciones y las referencias históricas descritas aquí. El documento siguiente
+recoge el diseño original de fase 2; las menciones a cuentas personales de camareros
+y a perfiles como trabajo futuro quedan sustituidas por esas decisiones de fase 3.
+
+## Diseño aprobado del paso 2.1
 
 Estado: arquitectura del paso 2.1 aprobada. Fecha del diseño: 25 de diciembre de
 2026. Base analizada: `cf807c3`. El paso 2.2 materializa el arranque técnico;

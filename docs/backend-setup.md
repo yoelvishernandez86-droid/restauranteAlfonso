@@ -13,6 +13,13 @@ del mismo origen y pruebas de extremo a extremo en PostgreSQL temporal. La
 el [README](../README.md#preparación-del-backend) contiene el recorrido de arranque
 para Linux, macOS y Windows con PowerShell.
 
+La fase 3 requiere aplicar las migraciones de cuentas/correcciones y configurar
+el [correo y la cuenta privada del encargado](accounts-authentication.md).
+El [modelo de identidades](identities-and-permissions.md) sustituye las antiguas
+cuentas individuales de camareros por tablets autorizadas. El registro de
+clientes y la autogestión ya están implementados; los apartados de fase 2
+siguientes conservan su contexto técnico e histórico.
+
 ## Versiones y reproducibilidad
 
 Selección revisada el 25 de diciembre de 2026:

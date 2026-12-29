@@ -15,11 +15,13 @@ import { reservationErrorMessage } from "../../utils/reservationErrors.ts";
 import type { ReservationDraft, TablePreference } from "../../types/reservation.type.ts";
 import type { ReservationStep } from "./reservationWizard.ts";
 import styles from "./Reservas.module.css";
+import { useAccount } from "../../hooks/useAccount.ts";
 
 const STEP_TITLES = { 1: "¿Cuántas personas sois?", 2: "¿Qué día quieres venir?", 3: "¿A qué hora?", 4: "¿Dónde quieres sentarte?", 5: "¿A nombre de quién?" };
 
 export default function Reservas() {
   const { state: shared, flow, wait } = useReservations();
+  const { state: account } = useAccount();
   useAvailability(flow, shared);
   const state = shared.wizard, draft = state.draft;
   const configuration = shared.configuration;
@@ -32,6 +34,14 @@ export default function Reservas() {
   const current = availability.key === flow.queryKey() && availability.status === "ready";
   const tables = current ? availability.tables : null;
   const assignment = tables?.requestedAssignment;
+
+  useEffect(() => {
+    const user = account.session?.user;
+    if (state.step !== 5 || !user || flow.hasPending()) return;
+    const draft = flow.getSnapshot().wizard.draft;
+    if (!draft.name) flow.dispatch({ type: "update-contact", field: "name", value: user.full_name });
+    if (!draft.phone) flow.dispatch({ type: "update-contact", field: "phone", value: user.mobile });
+  }, [flow, state.step, account.session?.user]);
 
   useEffect(() => {
     const previousTitle = document.title;

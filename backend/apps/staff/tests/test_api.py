@@ -15,6 +15,8 @@ from django.test import override_settings
 from rest_framework.test import APIClient
 from openapi_schema_validator import OAS30Validator, oas30_format_checker
 
+from apps.accounts.models import InstitutionalDevice
+from apps.accounts.services import DEVICE_SESSION_KEY
 from apps.reservations.models import IdempotencyRecord, Reservation, ReservationEvent
 from apps.reservations.services import reservation_snapshot, validate_reservation_projection
 from apps.reservations.tests_api.support import PublicAPICase, UNLIMITED
@@ -30,11 +32,16 @@ class StaffAPITests(PublicAPICase):
         super().setUp()
         # TransactionTestCase vacía grupos; aplica el mismo inicializador idempotente.
         import_module("apps.accounts.migrations.0002_staff_roles").create_roles(apps, connection.schema_editor())
-        self.waiter = get_user_model().objects.create_user(username="camarero", password="test-only-staff-password")
+        import_module("apps.accounts.migrations.0003_deviceaccessevent_institutionaldevice_and_more").manager_permissions(apps, connection.schema_editor())
+        self.waiter = get_user_model().objects.create_user(username="tablet-institucional", identity_kind="institutional")
         self.waiter.groups.add(Group.objects.get(name="Camarero"))
-        self.manager = get_user_model().objects.create_user(username="encargado", password="test-only-manager-password")
+        self.manager = get_user_model().objects.create_user(username="encargado", email="encargado@example.test", identity_kind="manager", password="test-only-manager-password")
         self.manager.groups.add(Group.objects.get(name="Encargado"))
         self.operator, self.token = self.new_client(user=self.waiter)
+        self.device = InstitutionalDevice.objects.create(user=self.waiter, authorized_by=self.manager, authorized_at=REFERENCE)
+        session = self.operator.session
+        session[DEVICE_SESSION_KEY] = str(self.device.pk)
+        session.save()
 
     def operate(self, path, body, *, key=None, client=None, token=None):
         return (client or self.operator).post(ROOT + path, body, format="json",
@@ -51,12 +58,12 @@ class StaffAPITests(PublicAPICase):
         client = APIClient(enforce_csrf_checks=True)
         initial = client.get(ROOT + "session/").json()
         self.assertEqual((initial["authenticated"], initial["user"]), (False, None))
-        missing = client.post(ROOT + "login/", {"username": "camarero", "password": "test-only-staff-password"}, format="json")
+        missing = client.post(ROOT + "login/", {"username": "encargado", "password": "test-only-manager-password"}, format="json")
         self.assert_error(missing, 403, "CSRF_FAILED")
-        for username, password in (("camarero", "incorrecta"), ("inexistente", "incorrecta")):
+        for username, password in (("encargado", "incorrecta"), ("inexistente", "incorrecta")):
             self.assert_error(self.operate("login/", {"username": username, "password": password}, client=client,
                                            token=initial["csrf_token"]), 403, "INVALID_CREDENTIALS")
-        response = self.operate("login/", {"username": "camarero", "password": "test-only-staff-password"}, client=client, token=initial["csrf_token"])
+        response = self.operate("login/", {"username": "encargado", "password": "test-only-manager-password"}, client=client, token=initial["csrf_token"])
         self.assertEqual(response.status_code, 201, response.content)
         session = response.json()
         self.assertTrue(session["authenticated"])
@@ -460,16 +467,17 @@ class StaffAPITests(PublicAPICase):
         booking.refresh_from_db()
         self.assertEqual((booking.customer_user_id, booking.created_by_id), (customer.pk, customer.pk))
 
-    def test_reauthentication_replays_same_user_scope_but_other_employee_does_not_recover_receipt(self):
+    def test_reauthorization_replays_same_device_scope_but_manager_does_not_recover_receipt(self):
         body = self.payload(origin="phone", preference={"kind": "specific", "table_id": 1})
         first = self.operate("reservations/", body, key="reauth")
         booking = Reservation.objects.get(pk=first.json()["id"])
         self.waiter.groups.clear()
         self.assert_error(self.operate("reservations/", body, key="reauth"), 403, "PERMISSION_DENIED")
         self.waiter.groups.add(Group.objects.get(name="Camarero"))
-        client = APIClient(enforce_csrf_checks=True)
+        client = self.operator
+        self.operate("logout/", {}, client=client)
         token = client.get(ROOT + "session/").json()["csrf_token"]
-        login = self.operate("login/", {"username": "camarero", "password": "test-only-staff-password"}, client=client, token=token).json()
+        login = self.operate("login/", {"username": "encargado", "password": "test-only-manager-password"}, client=client, token=token).json()
         replay = self.operate("reservations/", body, key="reauth", client=client, token=login["csrf_token"])
         self.assertEqual(first.content, replay.content)
         manager, csrf = self.new_client(user=self.manager)
@@ -515,5 +523,5 @@ class StaffAPITests(PublicAPICase):
         contract(self.operator.get(ROOT + "agenda/?unknown=1"), "agenda/")
         contract(self.client.get(ROOT + "agenda/"), "agenda/")
         session = self.client.get(ROOT + "session/").json()
-        logged_in = contract(self.operate("login/", {"username": "camarero", "password": "test-only-staff-password"}, client=self.client, token=session["csrf_token"]), "login/", "post")
+        logged_in = contract(self.operate("login/", {"username": "encargado", "password": "test-only-manager-password"}, client=self.client, token=session["csrf_token"]), "login/", "post")
         contract(self.operate("logout/", {}, client=self.client, token=logged_in["csrf_token"]), "logout/", "post")

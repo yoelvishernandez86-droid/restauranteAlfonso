@@ -70,15 +70,16 @@ export function decodeAgenda(value: unknown): StaffAgenda {
 export class StaffAPI {
   transport: APIClient;
   private configurationTask: Promise<PublicConfiguration> | null = null;
-  constructor(transport = new APIClient()) { this.transport = transport; }
-  session() { return this.transport.request("staff/session/", decodeStaffSession); }
-  login(username: string, password: string, csrf: string) { return this.transport.request("staff/login/", decodeStaffSession, { body: JSON.stringify({ username, password }), csrf }); }
-  logout(csrf: string) { return this.transport.request("staff/logout/", decodeStaffSession, { body: "{}", csrf }); }
+  scope: "staff" | "manager";
+  constructor(transport = new APIClient(), scope: "staff" | "manager" = "staff") { this.transport = transport; this.scope = scope; }
+  session() { return this.transport.request(`${this.scope}/session/`, decodeStaffSession); }
+  login(username: string, password: string, csrf: string) { return this.transport.request(`${this.scope}/login/`, decodeStaffSession, { body: JSON.stringify(this.scope === "manager" ? { email: username, password } : { username, password }), csrf }); }
+  logout(csrf: string) { return this.transport.request(`${this.scope}/logout/`, decodeStaffSession, { body: "{}", csrf }); }
   agenda(day: string | null, previous: StaffAgenda | null, signal?: AbortSignal) {
     const query = new URLSearchParams();
     if (day) query.set("date", day);
     if (previous && (!day || previous.date === day)) { query.set("known_date", previous.date); query.set("known_revision", String(previous.availability_revision)); }
-    return this.transport.request(`staff/agenda/?${query}`, decodeAgenda, { signal });
+    return this.transport.request(`${this.scope}/agenda/?${query}`, decodeAgenda, { signal });
   }
   configuration() {
     if (!this.configurationTask) this.configurationTask = this.transport.request("restaurant/configuration/", decodeConfiguration).then(adaptConfiguration).finally(() => { this.configurationTask = null; });
@@ -87,7 +88,7 @@ export class StaffAPI {
   slots(day: string, guests: number, reservationId: string | undefined, signal: AbortSignal) {
     const query = new URLSearchParams({ date: day, guest_count: String(guests) });
     if (reservationId) query.set("reservation_id", reservationId);
-    return this.transport.request(`staff/availability/slots/?${query}`, decodeSlots, { signal }).then(dto => {
+    return this.transport.request(`${this.scope}/availability/slots/?${query}`, decodeSlots, { signal }).then(dto => {
       if (dto.date !== day || dto.guest_count !== guests) throw new ReservationAPIError("protocol");
       return dto;
     });
@@ -96,10 +97,10 @@ export class StaffAPI {
     const query = new URLSearchParams({ date: day, time, guest_count: String(guests), preference: preference.kind });
     if (preference.kind === "specific") query.set("table_id", String(preference.tableId));
     if (reservationId) query.set("reservation_id", reservationId);
-    return this.transport.request(`staff/availability/tables/?${query}`, decodeTables, { signal }).then(dto => {
+    return this.transport.request(`${this.scope}/availability/tables/?${query}`, decodeTables, { signal }).then(dto => {
       if (dto.date !== day || dto.time !== time || dto.guest_count !== guests) throw new ReservationAPIError("protocol");
       try { return adaptTables(dto, preference); } catch { throw new ReservationAPIError("protocol"); }
     });
   }
-  operate(path: string, body: string, key: string, csrf: string) { return this.transport.request(`staff/reservations/${path}`, decodeStaffReceipt, { body, key, csrf }); }
+  operate(path: string, body: string, key: string, csrf: string) { return this.transport.request(`${this.scope}/reservations/${path}`, decodeStaffReceipt, { body, key, csrf }); }
 }
