@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "Restaurante Alfonso — Reservas, cuentas e identidades",
-    "version": "1.4.0",
-    "description": "Sesiones Django, CSRF obligatorio, PostgreSQL como autoridad y comandos atómicos con revisión e idempotencia. Registro de clientes por email verificado; reservas anónimas conservadas. Acceso institucional autorizado por el encargado y sesión administrativa separada. Ver accounts-authentication.md, identities-and-permissions.md y staff-operations.md. Las consultas de disponibilidad son informativas; el motor revalida al guardar. No existe consulta pública de reservas."
+    "title": "Restaurante Alfonso — Reservas, cuentas y configuración",
+    "version": "1.5.0",
+    "description": "Sesiones Django, CSRF obligatorio, PostgreSQL como autoridad y comandos atómicos con revisión e idempotencia. Registro de clientes por email verificado; reservas anónimas conservadas. Acceso institucional autorizado por el encargado y sesión administrativa separada. Ver accounts-authentication.md, identities-and-permissions.md y staff-operations.md. Las consultas de disponibilidad son informativas; el motor revalida al guardar. No existe consulta pública de reservas. La fase 4 añade preparación, validación, activación e histórico de configuración privada; ver manager-configuration.md."
   },
   "servers": [
     {
@@ -22,6 +22,10 @@
     },
     {
       "name": "Personal"
+    },
+    {
+      "name": "Configuración del encargado",
+      "description": "Horario común, inventario por formularios y versiones auditadas."
     }
   ],
   "paths": {
@@ -13226,6 +13230,1560 @@
           }
         }
       }
+    },
+    "/manager/configurations/": {
+      "get": {
+        "operationId": "managerConfigurationState",
+        "summary": "Consultar configuración activa e identidades históricas de mesas",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "security": [
+          {
+            "managerSessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagerConfigurationState"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "managerConfigurationPrepare",
+        "summary": "Preparar una versión completa sin activarla",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationVersion"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationPrepare"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manager/configurations/history/": {
+      "get": {
+        "operationId": "managerConfigurationHistory",
+        "summary": "Consultar versiones, autores, motivos y diferencias históricas",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "security": [
+          {
+            "managerSessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationHistory"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1
+            },
+            "description": "Paginación de 25 versiones, de más reciente a más antigua; incluye borradores."
+          }
+        ]
+      }
+    },
+    "/manager/configurations/{version_id}/": {
+      "get": {
+        "operationId": "managerConfigurationDetail",
+        "summary": "Consultar una versión y sus cambios respecto a su base",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "security": [
+          {
+            "managerSessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationVersion"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        ]
+      }
+    },
+    "/manager/configurations/{version_id}/validate/": {
+      "post": {
+        "operationId": "managerConfigurationValidate",
+        "summary": "Comprobar compatibilidad con reservas existentes",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationValidation"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationExpectedVersion"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        ]
+      }
+    },
+    "/manager/configurations/{version_id}/activate/": {
+      "post": {
+        "operationId": "managerConfigurationActivate",
+        "summary": "Activar atómicamente tras confirmación y motivo",
+        "tags": [
+          "Configuración del encargado"
+        ],
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar. Un reintento de la misma versión ya activa devuelve su activación original, sin alterar motivo, autor, fecha ni revisión. Una versión sustituida nunca se reactiva. No necesita Idempotency-Key: la identidad de la versión impide activaciones duplicadas.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "INVALID_INPUT: formas y tipos estrictos, configuración inválida según el motor, motivo vacío o confirmación distinta de true.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, PERMISSION_DENIED o INVALID_CREDENTIALS (login). No expone la existencia ni el rol de una cuenta.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND: versión inexistente o fuera del restaurante.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía autorizada. Las escrituras se devuelven tras el commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConfigurationVersion"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfigurationActivate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9223372036854775807
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -15291,6 +16849,528 @@
         "required": [
           "expected_revision",
           "reason"
+        ]
+      },
+      "ManagerReservationSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "opening_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "first_reservation_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "closing_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "latest_start_time": {
+            "type": "string",
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "max_reservations_per_slot": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "max_guests": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "total_chairs": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "time_zone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "minimum_advance_minutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "allow_indoor_head_seats_as_last_resort": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opening_time",
+          "first_reservation_time",
+          "closing_time",
+          "latest_start_time",
+          "slot_minutes",
+          "duration_minutes",
+          "max_reservations_per_slot",
+          "max_guests",
+          "total_chairs",
+          "time_zone",
+          "minimum_advance_minutes",
+          "allow_indoor_head_seats_as_last_resort"
+        ]
+      },
+      "ManagerAssignmentSettings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "terrace_three_table_alternatives": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "terrace_three_person_priority": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "terrace_small_table_priority": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "interior_table_order": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "interior_reverse_order_origins": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          },
+          "terrace_preferred_sequences": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "terrace_origin_two_sequences": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "terrace_pair_tables": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            }
+          },
+          "terrace_eight_person_preferences": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2147483647
+              }
+            },
+            "description": "Claves canónicas de ID de mesa: enteros positivos escritos sin ceros iniciales."
+          },
+          "seats_per_table": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "single_table_capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "single_table_head_seats": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "group_head_seats": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "terrace_three_table_alternatives",
+          "terrace_three_person_priority",
+          "terrace_small_table_priority",
+          "interior_table_order",
+          "interior_reverse_order_origins",
+          "terrace_preferred_sequences",
+          "terrace_origin_two_sequences",
+          "terrace_pair_tables",
+          "terrace_eight_person_preferences",
+          "seats_per_table",
+          "single_table_capacity",
+          "single_table_head_seats",
+          "group_head_seats"
+        ]
+      },
+      "ManagerConfiguration": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reservation": {
+            "$ref": "#/components/schemas/ManagerReservationSettings"
+          },
+          "tables": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/Table"
+            }
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/ManagerAssignmentSettings"
+          }
+        },
+        "required": [
+          "reservation",
+          "tables",
+          "assignment"
+        ]
+      },
+      "ConfigurationChange": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "before": {},
+          "after": {}
+        },
+        "required": [
+          "path",
+          "before",
+          "after"
+        ]
+      },
+      "ConfigurationAuthor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "nullable": true
+      },
+      "ConfigurationVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "base_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "draft",
+              "superseded"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_by": {
+            "$ref": "#/components/schemas/ConfigurationAuthor"
+          },
+          "activated_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activated_by": {
+            "$ref": "#/components/schemas/ConfigurationAuthor"
+          },
+          "activation_reason": {
+            "type": "string"
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/ManagerConfiguration"
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationChange"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "base_configuration_id",
+          "status",
+          "created_at",
+          "created_by",
+          "activated_at",
+          "activated_by",
+          "activation_reason",
+          "configuration",
+          "changes"
+        ]
+      },
+      "ManagerConfigurationState": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "$ref": "#/components/schemas/ConfigurationVersion"
+          },
+          "table_identities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "engine_id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "number": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "engine_id",
+                "number"
+              ]
+            }
+          }
+        },
+        "required": [
+          "active",
+          "table_identities"
+        ]
+      },
+      "ConfigurationHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "versions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationVersion"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "has_more": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "versions",
+          "page",
+          "has_more"
+        ]
+      },
+      "ConfigurationExpectedVersion": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_active_version_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": [
+          "expected_active_version_id"
+        ]
+      },
+      "ConfigurationPrepare": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_active_version_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "configuration": {
+            "$ref": "#/components/schemas/ManagerConfiguration"
+          }
+        },
+        "required": [
+          "expected_active_version_id",
+          "configuration"
+        ]
+      },
+      "ConfigurationActivate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_active_version_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "description": "Motivo obligatorio; no admite solo espacios."
+          }
+        },
+        "required": [
+          "expected_active_version_id",
+          "confirmed",
+          "reason"
+        ]
+      },
+      "ConfigurationConflict": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "TABLE_REMOVED",
+              "ASSIGNMENT_INCOMPATIBLE",
+              "SCHEDULE_INCOMPATIBLE",
+              "INSUFFICIENT_CHAIRS",
+              "SLOT_FULL"
+            ]
+          },
+          "reservation": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minute": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647
+          },
+          "at_microseconds": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        "required": [
+          "rule"
+        ]
+      },
+      "ConfigurationValidation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "version_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "active_version_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "compatible": {
+            "type": "boolean"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConfigurationConflict"
+            }
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "version_id",
+          "active_version_id",
+          "compatible",
+          "conflicts",
+          "checked_at"
         ]
       }
     },

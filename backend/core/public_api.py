@@ -35,6 +35,10 @@ _CONFLICTS = {"SLOT_FULL", "INSUFFICIENT_CHAIRS", "REQUESTED_TABLE_UNAVAILABLE",
 _CONFLICTS |= {"CUSTOMER_EDIT_TOO_LATE", "CUSTOMER_CANCEL_TOO_LATE"}
 _BUSINESS_INPUTS |= {"REASON_REQUIRED"}
 _MESSAGES = {
+    "CONFIGURATION_CHANGED": "La configuración activa ha cambiado. Consulta la versión actual y prepara de nuevo los cambios.",
+    "CONFIGURATION_INCOMPATIBLE": "La configuración entra en conflicto con reservas existentes.",
+    "CONFIGURATION_ALREADY_ACTIVATED": "Esta versión ya fue activada. Prepara una nueva versión.",
+    "TABLE_IDENTITY_CHANGED": "Los identificadores y números históricos de las mesas deben conservarse.",
     "TOKEN_INVALID": "El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.",
     "CUSTOMER_EDIT_TOO_LATE": "Para modificar una reserva debe faltar al menos una hora para el inicio original y el nuevo horario.",
     "CUSTOMER_CANCEL_TOO_LATE": "La reserva ya ha comenzado y no admite cancelación automática.",

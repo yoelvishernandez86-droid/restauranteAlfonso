@@ -1,0 +1,35 @@
+.panel { margin: 48px 0; padding-top: 40px; border-top: 1px solid var(--color-border); color: var(--color-text); line-height: 1.6; min-width: 0; }
+.panel h2 { font: 500 clamp(1.6rem, 3vw, 2.2rem) var(--font-heading); margin-bottom: 12px; }
+.panel h3 { font-size: 1.25rem; margin: 20px 0 12px; }
+.title { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: start; gap: 24px; }
+.eyebrow { color: var(--color-primary); text-transform: uppercase; letter-spacing: .12em; font-size: .85rem; }
+.panel button, .dialog button { min-height: 48px; padding: 10px 20px; border-radius: 8px; border: 1px solid var(--color-border); font: inherit; background: var(--color-surface); color: var(--color-text); cursor: pointer; }
+.panel button[type=submit], .dialog button[type=submit] { background: var(--color-primary); color: #080808; font-weight: 600; }
+.panel button[aria-pressed=true] { border-color: var(--color-primary); color: var(--color-primary); }
+.panel button:disabled, .dialog button:disabled { opacity: .5; cursor: default; }
+.panel :is(button,input,select,textarea,summary):focus-visible, .dialog :is(button,input,textarea,summary):focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 24px 0; }
+.active, .draft, .table, .history article { background: var(--color-surface); padding: 24px; border: 1px solid var(--color-border); border-radius: 12px; margin: 24px 0; min-width: 0; overflow-wrap: anywhere; }
+.active { border-left: 4px solid var(--color-primary); }
+.form { display: grid; gap: 24px; margin-top: 24px; }
+.form > fieldset { border: 0; padding: 0; min-width: 0; }
+.form > fieldset > legend { font-weight: 600; font-size: 1.35rem; margin-bottom: 16px; }
+.form fieldset[hidden] { display: none; }
+.grid, .tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 24px; }
+.tables { grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); }
+.form label { display: grid; gap: 8px; min-width: 0; }
+.form :is(input,textarea,select) { width: 100%; min-width: 0; min-height: 48px; padding: 10px 12px; border: 1px solid #777; border-radius: 8px; background: #080808; color: #fff; font: inherit; }
+.form textarea { resize: vertical; }
+.form input[readonly] { color: var(--color-text-secondary); }
+.form .check { display: flex; align-items: center; gap: 12px; margin: 20px 0; }
+.form .check input { width: 24px; height: 24px; min-height: 24px; flex: 0 0 24px; accent-color: var(--color-primary); }
+.hint { color: var(--color-text-secondary); font-size: .95rem; margin-bottom: 16px; }
+.notice { border-left: 4px solid var(--color-primary); padding: 16px 24px; background: var(--color-surface); margin: 24px 0; overflow-wrap: anywhere; }
+.changes, .conflicts { list-style: none; padding: 0; }
+.changes li, .conflicts li { display: grid; gap: 6px; border-bottom: 1px solid var(--color-border); padding: 16px 0; overflow-wrap: anywhere; }
+.changes span, .conflicts span { display: block; font-size: .95rem; }
+.active dl > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--color-border); }
+.panel summary, .dialog summary { cursor: pointer; min-height: 48px; padding: 12px 0; }
+.dialog { width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; margin: auto; padding: 32px; border: 1px solid var(--color-primary); border-radius: 16px; background: #121212; color: #fff; line-height: 1.6; }
+.dialog::backdrop { background: #000b; }
+@media (max-width: 600px) { .active, .draft, .table, .history article, .dialog { padding: 20px 16px; } .actions > button { flex: 1 1 180px; } }

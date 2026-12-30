@@ -172,3 +172,39 @@ class RealAccountsBrowserTests(LiveServerTestCase):
                 self.assertEqual(device.events.count(), 3)
                 self.assertFalse(device.user.has_usable_password())
                 self.assertFalse(device.user.has_perm("accounts.manage_institutional_access"))
+
+
+class RealManagerConfigurationBrowserTests(LiveServerTestCase):
+    host = "127.0.0.1"
+
+    def test_tablet_and_mobile_validate_activate_audit_and_recover_real_configuration(self):
+        from apps.tables.models import Restaurant, RestaurantConfigurationVersion
+        from apps.reservations.api.serializers import ConfirmationSerializer
+        from apps.reservations.services import reservation_snapshot
+
+        restaurant = initialize_restaurant()
+        revision = restaurant.availability_revision
+        password = uuid4().hex + "-TestOnly!"
+        manager = get_user_model().objects.create_user(username="manager-configuration-e2e",
+            email="manager-configuration@example.test", identity_kind="manager", password=password)
+        manager.user_permissions.add(*Permission.objects.filter(codename__in=[
+            "operate_reservation", "view_reservation_history", "manage_configuration"]))
+        reports = run_browser_scenarios(self, {"ALFONSO_E2E_CONFIGURATION_ONLY": "1",
+            "ALFONSO_E2E_MANAGER_EMAIL": manager.email, "ALFONSO_E2E_MANAGER_PASSWORD": password})
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(RestaurantConfigurationVersion.objects.count(), 5)
+        self.assertEqual(RestaurantConfigurationVersion.objects.filter(activated_at__isnull=False).count(), 3)
+        self.assertEqual(Reservation.objects.count(), 2)
+        for report in reports:
+            booking = Reservation.objects.get(pk=report["original"]["id"])
+            self.assertEqual(dict(ConfirmationSerializer(reservation_snapshot(booking)).data), report["original"])
+            self.assertEqual((booking.revision, booking.events.count(), booking.status), (1, 1, "confirmed"))
+            version = RestaurantConfigurationVersion.objects.get(pk=report["version_id"])
+            self.assertEqual((version.created_by_id, version.activated_by_id), (manager.pk, manager.pk))
+            self.assertEqual(version.activation_reason, report["reason"])
+            self.assertEqual(version.duration_minutes, report["duration"])
+            self.assertEqual(version.inventory.get(table__engine_id=20).normal_chair_count, report["chairs"])
+            validate_reservation_projection(booking)
+        restaurant = Restaurant.objects.get(pk=restaurant.pk)
+        self.assertEqual(restaurant.availability_revision, revision + 4)
+        self.assertEqual(restaurant.active_configuration_id, reports[-1]["version_id"])

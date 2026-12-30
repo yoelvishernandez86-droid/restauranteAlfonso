@@ -24,6 +24,9 @@ class Restaurant(ServiceModel):
 
 class RestaurantConfigurationVersion(ServiceModel):
     restaurant = models.ForeignKey(Restaurant, on_delete=models.PROTECT, related_name="configurations")
+    base_configuration = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="prepared_versions",
+    )
     version = models.PositiveIntegerField()
     rules_schema_version = models.PositiveIntegerField(default=1)
     time_zone = models.CharField(max_length=100)

@@ -1,0 +1,460 @@
+{
+  "reservation": {
+    "time_zone": "Atlantic/Canary",
+    "opening_time": "12:00",
+    "first_reservation_time": "13:00",
+    "closing_time": "22:00",
+    "latest_start_time": "20:30",
+    "slot_minutes": 30,
+    "duration_minutes": 90,
+    "max_reservations_per_slot": 2,
+    "max_guests": 22,
+    "total_chairs": 42,
+    "allow_indoor_head_seats_as_last_resort": true,
+    "minimum_advance_minutes": 60
+  },
+  "tables": [
+    {
+      "id": 1,
+      "number": 1,
+      "zone": "terraza",
+      "x": 824,
+      "y": 520,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 2,
+      "number": 2,
+      "zone": "terraza",
+      "x": 720,
+      "y": 520,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 3,
+      "number": 3,
+      "zone": "terraza",
+      "x": 824,
+      "y": 416,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 4,
+      "number": 4,
+      "zone": "terraza",
+      "x": 720,
+      "y": 416,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 5,
+      "number": 5,
+      "zone": "terraza",
+      "x": 824,
+      "y": 312,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 6,
+      "number": 6,
+      "zone": "terraza",
+      "x": 720,
+      "y": 312,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 7,
+      "number": 7,
+      "zone": "terraza",
+      "x": 824,
+      "y": 208,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 8,
+      "number": 8,
+      "zone": "terraza",
+      "x": 720,
+      "y": 208,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 9,
+      "number": 9,
+      "zone": "terraza",
+      "x": 552,
+      "y": 208,
+      "normal_chair_count": 3
+    },
+    {
+      "id": 10,
+      "number": 10,
+      "zone": "terraza",
+      "x": 552,
+      "y": 312,
+      "normal_chair_count": 3
+    },
+    {
+      "id": 11,
+      "number": 11,
+      "zone": "interior",
+      "x": 352,
+      "y": 488,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 12,
+      "number": 12,
+      "zone": "interior",
+      "x": 352,
+      "y": 384,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 13,
+      "number": 13,
+      "zone": "interior",
+      "x": 352,
+      "y": 280,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 14,
+      "number": 14,
+      "zone": "interior",
+      "x": 352,
+      "y": 176,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 15,
+      "number": 15,
+      "zone": "interior",
+      "x": 352,
+      "y": 72,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 16,
+      "number": 16,
+      "zone": "interior",
+      "x": 200,
+      "y": 72,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 17,
+      "number": 17,
+      "zone": "interior",
+      "x": 96,
+      "y": 176,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 18,
+      "number": 18,
+      "zone": "interior",
+      "x": 96,
+      "y": 280,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 19,
+      "number": 19,
+      "zone": "interior",
+      "x": 96,
+      "y": 384,
+      "normal_chair_count": 2
+    },
+    {
+      "id": 20,
+      "number": 20,
+      "zone": "interior",
+      "x": 96,
+      "y": 488,
+      "normal_chair_count": 2
+    }
+  ],
+  "assignment": {
+    "terrace_three_table_alternatives": [
+      4,
+      6,
+      8
+    ],
+    "terrace_three_person_priority": [
+      9,
+      10,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "terrace_small_table_priority": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10
+    ],
+    "terrace_preferred_sequences": [
+      [
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        2,
+        4
+      ],
+      [
+        1,
+        2,
+        4,
+        3
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6,
+        5
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6,
+        5,
+        8
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7,
+        9
+      ],
+      [
+        1,
+        2,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7,
+        9,
+        10
+      ]
+    ],
+    "terrace_origin_two_sequences": [
+      [
+        2
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        1,
+        4
+      ],
+      [
+        2,
+        1,
+        4,
+        3
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6,
+        5
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6,
+        5,
+        8
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7,
+        9
+      ],
+      [
+        2,
+        1,
+        4,
+        3,
+        6,
+        5,
+        8,
+        7,
+        9,
+        10
+      ]
+    ],
+    "interior_table_order": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "interior_reverse_order_origins": [
+      16,
+      17,
+      18,
+      19,
+      20
+    ],
+    "terrace_pair_tables": [
+      [
+        1,
+        2
+      ],
+      [
+        3,
+        4
+      ],
+      [
+        5,
+        6
+      ],
+      [
+        7,
+        8
+      ],
+      [
+        9,
+        10
+      ]
+    ],
+    "terrace_eight_person_preferences": {
+      "1": [
+        1,
+        2,
+        4
+      ],
+      "2": [
+        2,
+        1,
+        4
+      ],
+      "3": [
+        3,
+        4,
+        2
+      ],
+      "4": [
+        4,
+        3,
+        2
+      ],
+      "5": [
+        5,
+        6,
+        4
+      ],
+      "6": [
+        6,
+        5,
+        4
+      ],
+      "7": [
+        7,
+        8,
+        6
+      ],
+      "8": [
+        8,
+        7,
+        6
+      ],
+      "9": [
+        9,
+        10,
+        8
+      ],
+      "10": [
+        10,
+        9,
+        6
+      ]
+    },
+    "seats_per_table": 2,
+    "single_table_capacity": 3,
+    "single_table_head_seats": 1,
+    "group_head_seats": 2
+  }
+}

@@ -84,5 +84,15 @@ Las migraciones se prueban tanto desde cero como desde el esquema de fase 2.
 La normalización y revocación de contraseñas antiguas no se deshacen al revertir
 el esquema: antes de actualizar una instalación real debe conservarse una copia.
 
-La fase 4, la configuración avanzada, las estadísticas, la ocupación física,
-los puntos, las sanciones y los bloqueos por ausencias quedan fuera de esta entrega.
+La entrega original de fase 3 no incluía configuración avanzada; la fase 4 la
+incorpora según el apartado siguiente. Las estadísticas, la ocupación física,
+los puntos, las sanciones y los bloqueos por ausencias continúan fuera del alcance.
+
+## Configuración privada (fase 4)
+
+La sección de configuración de `/encargado` y
+`/api/v1/manager/configurations/` requieren identidad `manager` activa y permiso
+`tables.manage_configuration`; disponer del permiso con una identidad cliente
+o institucional no habilita estas operaciones. Se usan las mismas cookies
+administrativas separadas y CSRF de fase 3, sin nuevos roles. Véase
+[configuración del encargado](manager-configuration.md).

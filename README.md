@@ -29,6 +29,14 @@ las reservas anónimas y el motor de fase 2. La [arquitectura de identidades](do
 la [autenticación y correo](docs/accounts-authentication.md) y el
 [informe de fase 3](docs/phase-3-report.md) describen instalación, decisiones y pruebas.
 
+La fase 4 añade configuración general y avanzada en `/encargado`: horario común,
+duración, antelación, franjas, límites, aforo, inventario de mesas mediante
+formularios y reglas de asignación. Las propuestas se preparan y validan antes
+de una activación confirmada y justificada, con control de concurrencia e
+histórico; las reservas existentes conservan sus condiciones. La
+[guía de configuración del encargado](docs/manager-configuration.md) documenta
+el panel, la API privada, la migración y las pruebas de integración.
+
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
 textos propios en español, por lo que la traducción todavía es parcial.

@@ -369,3 +369,13 @@ acota llegadas a un margen absoluto de tres días antes de la referencia y al
 futuro; después aplica la misma comprobación civil exacta en la zona candidata.
 Así evita recorrer el histórico terminado sin cambiar las reglas de activación.
 Se mantienen los índices existentes, sin cachés añadidas.
+
+## Configuración del encargado (fase 4)
+
+Los servicios versionados de este documento también sirven la API privada y los
+formularios de `/encargado`. La versión preparada conserva su configuración
+activa de origen en `base_configuration`, y se comprueba dentro del mismo
+bloqueo al preparar y activar. Las identidades de encargado y el permiso
+`tables.manage_configuration` son obligatorios también en los servicios.
+Consulta [la guía de fase 4](manager-configuration.md) para contratos, histórico,
+confirmación, compatibilidad y pruebas. No cambia el motor de reservas.

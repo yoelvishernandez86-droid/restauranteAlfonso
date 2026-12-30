@@ -10,7 +10,7 @@ from apps.reservations.domain.configuration import (
     DEFAULT_RESTAURANT_CONFIGURATION, ReservationConfiguration, assert_valid_configuration,
 )
 from apps.reservations.selectors import compatibility_inputs
-from core.actors import require_permission, resolve_actor
+from apps.accounts.permissions import manager_actor
 from core.exceptions import ServiceError
 from core.persistence import _initialization_transaction, restaurant_transaction
 
@@ -18,11 +18,21 @@ from .models import ConfigurationTable, Restaurant, RestaurantConfigurationVersi
 from .selectors import assignment_to_json, configuration_to_domain
 
 
+_UNSET = object()
+
+
 def _create_version(restaurant, configuration, actor, reference):
     assert_valid_configuration(configuration)
+    # Las identidades retiradas también reservan su número para siempre.
+    identities = {t.engine_id: t.number for t in restaurant.tables.all()}
+    numbers = {number: identity for identity, number in identities.items()}
+    if any((t.id in identities and identities[t.id] != t.number)
+           or (t.number in numbers and numbers[t.number] != t.id) for t in configuration.tables):
+        raise ServiceError("TABLE_IDENTITY_CHANGED")
     number = (restaurant.configurations.aggregate(value=Max("version"))["value"] or 0) + 1
     version = RestaurantConfigurationVersion.objects.create(
         restaurant=restaurant, version=number, created_by=actor, created_at=reference,
+        base_configuration_id=restaurant.active_configuration_id,
         assignment_rules=assignment_to_json(configuration.assignment),
         **{f.name: getattr(configuration.reservation, f.name) for f in fields(ReservationConfiguration)},
     )
@@ -40,10 +50,11 @@ def _create_version(restaurant, configuration, actor, reference):
     return version
 
 
-def create_configuration_version(restaurant_id, configuration, *, context):
+def create_configuration_version(restaurant_id, configuration, *, context, expected_active_version_id=_UNSET):
     with restaurant_transaction(restaurant_id) as restaurant:
-        actor = resolve_actor(context)
-        require_permission(actor, "tables.manage_configuration")
+        actor = manager_actor(context, "tables.manage_configuration")
+        if expected_active_version_id is not _UNSET and restaurant.active_configuration_id != expected_active_version_id:
+            raise ServiceError("CONFIGURATION_CHANGED")
         return _create_version(restaurant, configuration, actor, timezone.now())
 
 
@@ -54,12 +65,28 @@ def _conflicts(restaurant, version, reference):
     )
 
 
-def validate_configuration_version(restaurant_id, version_id, *, context):
+def _version(restaurant, version_id):
+    if type(version_id) is not int or not 1 <= version_id <= 2**63 - 1:
+        raise ServiceError("CONFIGURATION_NOT_FOUND")
+    try:
+        return restaurant.configurations.get(pk=version_id)
+    except RestaurantConfigurationVersion.DoesNotExist as error:
+        raise ServiceError("CONFIGURATION_NOT_FOUND") from error
+
+
+def _check_base(restaurant, version, expected_active_version_id):
+    if (restaurant.active_configuration_id != expected_active_version_id
+            or version.base_configuration_id != expected_active_version_id):
+        raise ServiceError("CONFIGURATION_CHANGED")
+
+
+def validate_configuration_version(restaurant_id, version_id, *, context, expected_active_version_id=_UNSET):
     """La vista previa se repite al activar, aunque no haya conflictos ahora."""
     with restaurant_transaction(restaurant_id) as restaurant:
-        actor = resolve_actor(context)
-        require_permission(actor, "tables.manage_configuration")
-        version = restaurant.configurations.get(pk=version_id)
+        manager_actor(context, "tables.manage_configuration")
+        version = _version(restaurant, version_id)
+        if expected_active_version_id is not _UNSET:
+            _check_base(restaurant, version, expected_active_version_id)
         return _conflicts(restaurant, version, timezone.now())
 
 
@@ -83,14 +110,12 @@ def activate_configuration_version(restaurant_id, version_id, *, expected_active
     if not isinstance(reason, str) or not reason.strip():
         raise ValueError("La activación requiere un motivo.")
     with restaurant_transaction(restaurant_id) as restaurant:
-        actor = resolve_actor(context)
-        require_permission(actor, "tables.manage_configuration")
-        version = restaurant.configurations.get(pk=version_id)
+        actor = manager_actor(context, "tables.manage_configuration")
+        version = _version(restaurant, version_id)
         if restaurant.active_configuration_id == version.pk:
             return version
-        if restaurant.active_configuration_id != expected_active_version_id:
-            raise ServiceError("CONFIGURATION_CHANGED")
-        return _activate(restaurant, version, actor, reason, timezone.now())
+        _check_base(restaurant, version, expected_active_version_id)
+        return _activate(restaurant, version, actor, reason.strip(), timezone.now())
 
 
 def initialize_restaurant():

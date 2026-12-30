@@ -50,7 +50,7 @@ class PersistenceCase(TransactionTestCase):
         clock.start()
         self.addCleanup(clock.stop)
         self.restaurant = initialize_restaurant()
-        self.staff = get_user_model().objects.create_user(username="operador")
+        self.staff = get_user_model().objects.create_user(username="operador", identity_kind="manager")
         self.staff.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "manage_configuration"]))
         self.context = ActorContext(user=self.staff)
         self.guest = ActorContext(session_id=uuid4())

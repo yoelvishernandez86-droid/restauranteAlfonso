@@ -10,6 +10,8 @@ import type { StaffAction, StaffReservation } from "../../types/staff.type.ts";
 import { StaffReservationForm } from "./StaffReservationForm.tsx";
 import styles from "./StaffPanel.module.css";
 import ManagerTools from "../account/ManagerTools.tsx";
+import ManagerConfiguration from "../account/ManagerConfiguration.tsx";
+import { managerConfigurationFlow } from "../../services/managerConfigurationFlow.ts";
 
 const statuses = { confirmed: "Confirmada", arrived: "En el restaurante", completed: "Finalizada", cancelled: "Cancelada", no_show: "No se presentó" };
 const origins = { online: "Web", phone: "Teléfono", staff_manual: "En el local" };
@@ -26,6 +28,7 @@ function AbsenceCorrection({ reservation, unavailable, onClose }: { reservation:
 }
 function StaffPanel({ manager = false }: { manager?: boolean }) {
   const { state, flow, wait } = useStaff(manager ? managerFlow : staffFlow);
+  const configurationActivation = useSyncExternalStore(managerConfigurationFlow.subscribe, managerConfigurationFlow.getSnapshot);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [form, setForm] = useState<{ reservation: StaffReservation | null } | null>(null);
@@ -34,7 +37,8 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const formWasOpen = useRef(false);
   const locked = flow.hasPending();
-  const unavailable = locked || wait > 0;
+  const configurationPending = manager && configurationActivation.intent !== null;
+  const unavailable = locked || wait > 0 || configurationPending;
   const agenda = state.agenda;
   const closeForm = () => setForm(null);
   useEffect(() => {
@@ -48,7 +52,7 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
   async function login(event: FormEvent) { event.preventDefault(); await flow.login(username, password); setPassword(""); }
   const notice = <>{flow.hasUnresolved() && <div className={styles.notice}><p>Hay una operación pendiente de comprobar. Conservamos su solicitud original. Accede con la misma cuenta para recuperarla; si no puedes, consulta al encargado antes de registrarla de nuevo.</p><button className={styles.secondary} disabled={state.loading || state.submission === "submitting" || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.loadSession(true); }}>Comprobar sesión</button></div>}{state.error && !form && <p role="alert" className={styles.notice}>{state.error}</p>}{wait > 0 && <p role="status" className={styles.notice}>Espera {wait} segundos antes de volver a consultar.</p>}{state.message && <p role="status" className={styles.success}>{state.message}</p>}{state.submission === "uncertain" && !form && <button className={styles.primary} disabled={wait > 0} onClick={() => { void flow.retry(); }}>Repetir la misma operación</button>}</>;
   return <div className={styles.page}>
-    <header className={styles.header}><Link to="/" className={styles.brand}>ALFONSO <span>Personal</span></Link>{(state.session?.user || flow.hasUnresolved()) && <div className={styles.account}>{state.session?.user && <span>{state.session.user.name}<small>{state.session.user.can_view_history ? "Encargado" : "Acceso institucional"}</small></span>}<button className={styles.secondary} disabled={state.submission === "submitting" || state.loading || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.logout(); }}><LogOut aria-hidden size={20} /> {state.session?.authenticated ? "Salir" : "Cerrar sesión"}</button></div>}</header>
+    <header className={styles.header}><Link to="/" className={styles.brand}>ALFONSO <span>Personal</span></Link>{(state.session?.user || flow.hasUnresolved()) && <div className={styles.account}>{state.session?.user && <span>{state.session.user.name}<small>{state.session.user.can_view_history ? "Encargado" : "Acceso institucional"}</small></span>}<button className={styles.secondary} disabled={(manager && configurationActivation.busy) || state.submission === "submitting" || state.loading || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.logout(); }}><LogOut aria-hidden size={20} /> {state.session?.authenticated ? "Salir" : "Cerrar sesión"}</button></div>}</header>
     <main className={styles.main}>
       {!state.session?.authenticated ? <section className={styles.login} aria-labelledby="staff-login-title"><CalendarDays size={32} color="var(--color-primary)" aria-hidden /><p className={styles.eyebrow}>Servicio del restaurante</p><h1 id="staff-login-title">{manager ? "Acceso del encargado" : "Acceso del personal"}</h1><p className={styles.muted}>{manager ? "Acceso personal privado. Se cierra automáticamente tras 15 minutos." : "El encargado autoriza esta tablet. Durante el servicio no es necesario identificarse individualmente."}</p>{notice}
         {state.sessionStatus === "idle" || state.sessionStatus === "loading" ? <p role="status">Preparando acceso…</p> : state.sessionStatus === "error" ? <button className={styles.primary} disabled={wait > 0} onClick={() => { void flow.loadSession(true); }}>Actualizar sesión</button> : <form onSubmit={event => { void login(event); }} className={styles.loginForm}><label>{manager ? "Correo del encargado" : "Usuario"}<input autoComplete="off" required value={username} onChange={event => setUsername(event.target.value)} /></label><label>Contraseña<input autoComplete="off" type="password" required value={password} onChange={event => setPassword(event.target.value)} /></label><button className={styles.primary} disabled={state.loading || wait > 0}>{state.loading ? "Accediendo…" : "Entrar"}</button></form>}
@@ -68,6 +72,7 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
         {!agenda && !state.loading && !state.error && <p role="status">Cargando agenda…</p>}
       </>}
       {manager && state.session?.authenticated && <ManagerTools disabled={unavailable} />}
+      {manager && state.session?.user?.can_manage_configuration && <ManagerConfiguration disabled={locked || wait > 0 || form !== null || confirmation !== null || correction !== null} />}
     </main>
     {manager && state.session?.authenticated && correction && <AbsenceCorrection reservation={correction} unavailable={unavailable} onClose={() => setCorrection(null)} />}
     {state.session?.authenticated && form && <StaffReservationForm flow={flow} day={agenda?.date ?? state.date ?? ""} reservation={form.reservation} locked={locked} wait={wait} onClose={closeForm} />}
