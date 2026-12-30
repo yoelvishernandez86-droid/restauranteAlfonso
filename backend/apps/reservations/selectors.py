@@ -1,6 +1,8 @@
 """Lecturas de compromisos físicos y llegadas contadas una vez por reserva."""
 
 from datetime import datetime, timedelta, timezone
+from django.db.models import Q
+from django.utils import timezone as django_timezone
 
 from .domain.availability import get_arrival_slot_bounds
 from .domain.compatibility import ConfirmedConditions
@@ -12,18 +14,35 @@ from .models import Reservation, ResourceBlock
 ARRIVAL_STATUSES = (Reservation.Status.CONFIRMED, Reservation.Status.ARRIVED, Reservation.Status.COMPLETED)
 
 
-def _resource_input(block):
+def effective_resource_end(block, reference):
+    if block.occupancy_id and block.occupancy.ended_at is None and block.ends_at <= reference:
+        return datetime.max.replace(tzinfo=timezone.utc)
+    return block.ends_at
+
+
+def _resource_input(block, reference):
     return ExistingReservation(
-        block.starts_at, block.ends_at, block.chair_count,
+        block.starts_at, effective_resource_end(block, reference), block.chair_count,
         tuple(row.table.engine_id for row in block.allocations.all()),
     )
 
 
-def reservation_inputs(restaurant_id, starts_at, ends_at, *, exclude_id=None):
+def resource_blocks(restaurant_id, starts_at, ends_at, reference, *, exclude_id=None, exclude_occupancy_id=None):
     blocks = ResourceBlock.objects.filter(
         restaurant_id=restaurant_id, blocks_availability=True,
-        starts_at__lt=ends_at, ends_at__gt=starts_at,
-    ).exclude(reservation_id=exclude_id).prefetch_related("allocations__table")
+        starts_at__lt=ends_at,
+    ).filter(Q(ends_at__gt=starts_at) | Q(occupancy__isnull=False, occupancy__ended_at__isnull=True,
+                                       ends_at__lte=reference)).select_related("occupancy").prefetch_related("allocations__table")
+    if exclude_id is not None:
+        blocks = blocks.exclude(Q(reservation_id=exclude_id) | Q(occupancy__reservation_id=exclude_id))
+    if exclude_occupancy_id is not None:
+        blocks = blocks.exclude(occupancy_id=exclude_occupancy_id)
+    return blocks
+
+
+def reservation_inputs(restaurant_id, starts_at, ends_at, *, exclude_id=None, reference=None):
+    reference = reference or django_timezone.now()
+    blocks = resource_blocks(restaurant_id, starts_at, ends_at, reference, exclude_id=exclude_id)
     # Un margen absoluto de 48h incluye el día civil completo de cualquier zona
     # IANA, sin depender de la zona o versión de tzdata del servidor PostgreSQL.
     try:
@@ -38,7 +57,7 @@ def reservation_inputs(restaurant_id, starts_at, ends_at, *, exclude_id=None):
         restaurant_id=restaurant_id, status__in=ARRIVAL_STATUSES,
         starts_at__gte=lower, starts_at__lte=upper,
     ).exclude(pk=exclude_id).values_list("starts_at", flat=True)
-    return tuple(_resource_input(b) for b in blocks), tuple(ExistingArrival(a) for a in arrivals)
+    return tuple(_resource_input(b, reference) for b in blocks), tuple(ExistingArrival(a) for a in arrivals)
 
 
 def saved_assignment(reservation):
@@ -57,16 +76,14 @@ def compatibility_inputs(restaurant_id, configuration, reference):
     reservations = Reservation.objects.filter(
         restaurant_id=restaurant_id, status__in=[Reservation.Status.CONFIRMED, Reservation.Status.ARRIVED],
         ends_at__gt=reference,
-    ).select_related("resource_block").prefetch_related("resource_block__allocations__table")
+    ).exclude(occupancy__isnull=False).select_related("resource_block").prefetch_related("resource_block__allocations__table")
     conditions = tuple(ConfirmedConditions(
         str(r.pk), r.starts_at, r.ends_at, r.local_date.isoformat(), r.local_time,
         saved_assignment(r), TablePreference(r.preference_kind, r.preference_table_id),
     ) for r in reservations)
-    blocks = ResourceBlock.objects.filter(
-        restaurant_id=restaurant_id, blocks_availability=True, ends_at__gt=reference,
-    ).prefetch_related("allocations__table")
+    blocks = resource_blocks(restaurant_id, reference, datetime.max.replace(tzinfo=timezone.utc), reference)
     resources = tuple(ExistingReservation(
-        max(reference, b.starts_at), b.ends_at, b.chair_count,
+        max(reference, b.starts_at), effective_resource_end(b, reference), b.chair_count,
         tuple(row.table.engine_id for row in b.allocations.all()),
     ) for b in blocks)
     r = configuration.reservation

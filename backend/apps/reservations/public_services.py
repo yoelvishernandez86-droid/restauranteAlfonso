@@ -73,7 +73,7 @@ def public_slots(date, guest_count, *, policy=ONLINE_POLICY, exclude_id=None):
         resources, arrivals = (), ()
         if intervals:
             resources, arrivals = reservation_inputs(
-                restaurant.pk, min(i[0] for i in intervals), max(i[1] for i in intervals), exclude_id=exclude_id,
+                restaurant.pk, min(i[0] for i in intervals), max(i[1] for i in intervals), exclude_id=exclude_id, reference=reference,
             )
         slots = get_time_slots(date, guest_count, reservations=resources, arrivals=arrivals, **arguments)
         result.update(date=date, guest_count=guest_count, slots=[
@@ -91,7 +91,7 @@ def public_tables(date, time, guest_count, preference, *, policy=ONLINE_POLICY, 
         if interval is None:
             raise ServiceError("INVALID_TIME")
         starts_at, ends_at = representable_utc_interval(interval)
-        resources, arrivals = reservation_inputs(restaurant.pk, starts_at, ends_at, exclude_id=exclude_id)
+        resources, arrivals = reservation_inputs(restaurant.pk, starts_at, ends_at, exclude_id=exclude_id, reference=reference)
         availability = get_reservation_availability(
             date, time, guest_count, preference, configuration=configuration,
             reservations=resources, arrivals=arrivals, reference=reference, policy=policy,

@@ -4,6 +4,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 import type { StaffReservation } from "../src/types/staff.type.ts";
 import { json, failure, slots } from "../tests/publicApiFixtures.ts";
 import { receipt, staffConfiguration, staffAgenda, staffReservation, staffSession } from "../tests/staffFixtures.ts";
+import { floorFixture } from "../tests/occupancyFixtures.ts";
 
 async function setup(page: Page, options: { authenticated?: boolean; late?: boolean; intercept?: (route: Route) => Promise<boolean> } = {}) {
   const calls: { path: string; method: string; body: string | null; key: string; query: string }[] = [];
@@ -20,6 +21,7 @@ async function setup(page: Page, options: { authenticated?: boolean; late?: bool
     else if (url.pathname.endsWith("/login/")) { authenticated = true; actor = request.postDataJSON().username === "otro" ? 9 : 8; response = json(session(), 201); }
     else if (url.pathname.endsWith("/logout/")) { authenticated = false; response = json({ ...staffSession, authenticated: false, user: null }, 201); }
     else if (url.pathname.endsWith("/configuration/")) response = json(staffConfiguration);
+    else if (url.pathname.endsWith("/floor/")) response = json(floorFixture);
     else if (url.pathname.endsWith("/tables/")) {
       const available = staffConfiguration.tables.map(table => ({ ...table, available: !blocked.has(table.id) || url.searchParams.get("reservation_id") === staffReservation.id }));
       const automatic = available.find(t => t.available);

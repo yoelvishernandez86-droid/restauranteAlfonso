@@ -27,5 +27,5 @@ export type ConfigurationVersion = {
 };
 export type ConfigurationState = { active: ConfigurationVersion; table_identities: { engine_id: number; number: number }[]; table_plan: TablePlanGeometry };
 export type ConfigurationHistory = { versions: ConfigurationVersion[]; page: number; has_more: boolean };
-export type ConfigurationConflict = { rule: string; reservation?: string; date?: string; minute?: number; at_microseconds?: number; table_id?: number; other_table_id?: number; viewport?: "desktop" | "mobile" };
+export type ConfigurationConflict = { rule: string; reservation?: string; occupancy_id?: string; date?: string; minute?: number; at_microseconds?: number; table_id?: number; other_table_id?: number; viewport?: "desktop" | "mobile" };
 export type ConfigurationValidation = { version_id: number; active_version_id: number; compatible: boolean; conflicts: ConfigurationConflict[]; checked_at: string };

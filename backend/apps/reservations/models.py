@@ -80,8 +80,8 @@ class Reservation(ServiceModel):
 
 
 class ResourceBlock(ServiceModel):
-    # La relación obligatoria impide bloques huérfanos en esta etapa.
-    reservation = models.OneToOneField(Reservation, on_delete=models.PROTECT, related_name="resource_block")
+    reservation = models.OneToOneField(Reservation, null=True, on_delete=models.PROTECT, related_name="resource_block")
+    occupancy = models.OneToOneField("Occupancy", null=True, on_delete=models.PROTECT, related_name="resource_block")
     restaurant = models.ForeignKey("tables.Restaurant", on_delete=models.PROTECT, related_name="resource_blocks")
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
@@ -91,6 +91,8 @@ class ResourceBlock(ServiceModel):
     class Meta:
         indexes = [models.Index(fields=["restaurant", "starts_at", "ends_at"], name="resource_rest_interval")]
         constraints = [
+            models.CheckConstraint(condition=(Q(reservation__isnull=False, occupancy__isnull=True) |
+                                              Q(reservation__isnull=True, occupancy__isnull=False)), name="resource_one_owner"),
             models.CheckConstraint(condition=Q(ends_at__gt=F("starts_at")), name="resource_interval_positive"),
             models.CheckConstraint(condition=Q(chair_count__gte=1), name="resource_chairs_positive"),
         ]
@@ -103,6 +105,7 @@ class TableAllocation(ServiceModel):
     starts_at = models.DateTimeField()
     ends_at = models.DateTimeField()
     blocks_availability = models.BooleanField(default=True)
+    is_physical = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["position"]
@@ -116,8 +119,10 @@ class TableAllocation(ServiceModel):
                     ("table", RangeOperators.EQUAL),
                     (models.Func("starts_at", "ends_at", models.Value("[)"), function="TSTZRANGE", output_field=DateTimeRangeField()), RangeOperators.OVERLAPS),
                 ],
-                condition=Q(blocks_availability=True),
+                condition=Q(blocks_availability=True, is_physical=False),
             ),
+            models.UniqueConstraint(fields=["table"], condition=Q(blocks_availability=True, is_physical=True),
+                                    name="table_one_active_occupancy"),
         ]
 
 
@@ -148,14 +153,63 @@ class IdempotencyRecord(ServiceModel):
     scope = models.CharField(max_length=100)
     key = models.CharField(max_length=128)
     request_fingerprint = models.CharField(max_length=64)
-    reservation = models.ForeignKey(Reservation, on_delete=models.PROTECT, related_name="idempotency_records")
+    reservation = models.ForeignKey(Reservation, null=True, on_delete=models.PROTECT, related_name="idempotency_records")
+    occupancy = models.ForeignKey("Occupancy", null=True, on_delete=models.PROTECT, related_name="idempotency_records")
     result = models.JSONField()
     created_at = models.DateTimeField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["restaurant", "scope", "key"], name="idempotency_scope_key_unique")]
+        constraints = [
+            models.UniqueConstraint(fields=["restaurant", "scope", "key"], name="idempotency_scope_key_unique"),
+            models.CheckConstraint(condition=(Q(reservation__isnull=False, occupancy__isnull=True) |
+                                              Q(reservation__isnull=True, occupancy__isnull=False)), name="idempotency_one_owner"),
+        ]
 
 
 class NoShowCorrection(ServiceModel):
     absence_event = models.OneToOneField(ReservationEvent, on_delete=models.PROTECT, related_name="absence_correction")
     correction_event = models.OneToOneField(ReservationEvent, on_delete=models.PROTECT, related_name="corrected_absence")
+
+
+class Occupancy(ServiceModel):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    restaurant = models.ForeignKey("tables.Restaurant", on_delete=models.PROTECT, related_name="occupancies")
+    configuration = models.ForeignKey("tables.RestaurantConfigurationVersion", on_delete=models.PROTECT, related_name="occupancies")
+    reservation = models.OneToOneField(Reservation, null=True, on_delete=models.PROTECT, related_name="occupancy")
+    guest_count = models.PositiveIntegerField()
+    zone = models.CharField(max_length=10, choices=[("terraza", "Terraza"), ("interior", "Interior")])
+    head_seats_used = models.PositiveIntegerField(default=0)
+    is_exceptional = models.BooleanField(default=False)
+    started_at = models.DateTimeField()
+    estimated_end_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT, related_name="occupancies")
+    created_at = models.DateTimeField()
+    updated_at = models.DateTimeField()
+    revision = models.PositiveBigIntegerField(default=1)
+
+    class Meta:
+        indexes = [models.Index(fields=["restaurant", "ended_at"], name="occupancy_rest_active")]
+        constraints = [
+            models.CheckConstraint(condition=Q(guest_count__gte=1, revision__gte=1), name="occupancy_values_positive"),
+            models.CheckConstraint(condition=Q(estimated_end_at__gt=F("started_at")), name="occupancy_estimate_positive"),
+            models.CheckConstraint(condition=Q(ended_at__isnull=True) | Q(ended_at__gte=F("started_at")), name="occupancy_actual_end_valid"),
+            models.CheckConstraint(condition=Q(zone__in=["terraza", "interior"]), name="occupancy_zone_valid"),
+        ]
+
+
+class OccupancyEvent(ServiceModel):
+    occupancy = models.ForeignKey(Occupancy, on_delete=models.PROTECT, related_name="events")
+    event_type = models.CharField(max_length=30)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    occurred_at = models.DateTimeField()
+    revision = models.PositiveBigIntegerField()
+    operation_id = models.UUIDField(default=uuid.uuid4, unique=True)
+    before = models.JSONField(default=dict)
+    after = models.JSONField()
+    overrun_seconds = models.PositiveIntegerField(default=0)
+    conflicts = models.JSONField(default=list)
+
+    class Meta:
+        ordering = ["revision"]
+        constraints = [models.UniqueConstraint(fields=["occupancy", "revision"], name="occupancy_event_revision_unique")]

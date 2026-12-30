@@ -12,6 +12,8 @@ import styles from "./StaffPanel.module.css";
 import ManagerTools from "../account/ManagerTools.tsx";
 import ManagerConfiguration from "../account/ManagerConfiguration.tsx";
 import { managerConfigurationFlow } from "../../services/managerConfigurationFlow.ts";
+import PhysicalFloor from "./PhysicalFloor.tsx";
+import { occupancyFlow } from "../../services/occupancyFlow.ts";
 
 const statuses = { confirmed: "Confirmada", arrived: "En el restaurante", completed: "Finalizada", cancelled: "Cancelada", no_show: "No se presentó" };
 const origins = { online: "Web", phone: "Teléfono", staff_manual: "En el local" };
@@ -29,6 +31,7 @@ function AbsenceCorrection({ reservation, unavailable, onClose }: { reservation:
 function StaffPanel({ manager = false }: { manager?: boolean }) {
   const { state, flow, wait } = useStaff(manager ? managerFlow : staffFlow);
   const configurationActivation = useSyncExternalStore(managerConfigurationFlow.subscribe, managerConfigurationFlow.getSnapshot);
+  const physical = useSyncExternalStore(occupancyFlow.subscribe, occupancyFlow.getSnapshot);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [form, setForm] = useState<{ reservation: StaffReservation | null } | null>(null);
@@ -38,7 +41,8 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
   const formWasOpen = useRef(false);
   const locked = flow.hasPending();
   const configurationPending = manager && configurationActivation.intent !== null;
-  const unavailable = locked || wait > 0 || configurationPending;
+  const physicalPending = !manager && physical.pending;
+  const unavailable = locked || wait > 0 || configurationPending || physicalPending;
   const agenda = state.agenda;
   const closeForm = () => setForm(null);
   useEffect(() => {
@@ -52,12 +56,13 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
   async function login(event: FormEvent) { event.preventDefault(); await flow.login(username, password); setPassword(""); }
   const notice = <>{flow.hasUnresolved() && <div className={styles.notice}><p>Hay una operación pendiente de comprobar. Conservamos su solicitud original. Accede con la misma cuenta para recuperarla; si no puedes, consulta al encargado antes de registrarla de nuevo.</p><button className={styles.secondary} disabled={state.loading || state.submission === "submitting" || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.loadSession(true); }}>Comprobar sesión</button></div>}{state.error && !form && <p role="alert" className={styles.notice}>{state.error}</p>}{wait > 0 && <p role="status" className={styles.notice}>Espera {wait} segundos antes de volver a consultar.</p>}{state.message && <p role="status" className={styles.success}>{state.message}</p>}{state.submission === "uncertain" && !form && <button className={styles.primary} disabled={wait > 0} onClick={() => { void flow.retry(); }}>Repetir la misma operación</button>}</>;
   return <div className={styles.page}>
-    <header className={styles.header}><Link to="/" className={styles.brand}>ALFONSO <span>Personal</span></Link>{(state.session?.user || flow.hasUnresolved()) && <div className={styles.account}>{state.session?.user && <span>{state.session.user.name}<small>{state.session.user.can_view_history ? "Encargado" : "Acceso institucional"}</small></span>}<button className={styles.secondary} disabled={(manager && configurationActivation.busy) || state.submission === "submitting" || state.loading || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.logout(); }}><LogOut aria-hidden size={20} /> {state.session?.authenticated ? "Salir" : "Cerrar sesión"}</button></div>}</header>
+    <header className={styles.header}><Link to="/" className={styles.brand}>ALFONSO <span>Personal</span></Link>{(state.session?.user || flow.hasUnresolved()) && <div className={styles.account}>{state.session?.user && <span>{state.session.user.name}<small>{state.session.user.can_view_history ? "Encargado" : "Acceso institucional"}</small></span>}<button className={styles.secondary} disabled={(!manager && physical.busy) || (manager && configurationActivation.busy) || state.submission === "submitting" || state.loading || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.logout(); }}><LogOut aria-hidden size={20} /> {state.session?.authenticated ? "Salir" : "Cerrar sesión"}</button></div>}</header>
     <main className={styles.main}>
-      {!state.session?.authenticated ? <section className={styles.login} aria-labelledby="staff-login-title"><CalendarDays size={32} color="var(--color-primary)" aria-hidden /><p className={styles.eyebrow}>Servicio del restaurante</p><h1 id="staff-login-title">{manager ? "Acceso del encargado" : "Acceso del personal"}</h1><p className={styles.muted}>{manager ? "Acceso personal privado. Se cierra automáticamente tras 15 minutos." : "El encargado autoriza esta tablet. Durante el servicio no es necesario identificarse individualmente."}</p>{notice}
+      {!state.session?.authenticated ? <section className={styles.login} aria-labelledby="staff-login-title"><CalendarDays size={32} color="var(--color-primary)" aria-hidden /><p className={styles.eyebrow}>Servicio del restaurante</p><h1 id="staff-login-title">{manager ? "Acceso del encargado" : "Acceso del personal"}</h1><p className={styles.muted}>{manager ? "Acceso personal privado. Se cierra automáticamente tras 15 minutos." : "El encargado autoriza esta tablet. Durante el servicio no es necesario identificarse individualmente."}</p>{notice}{physicalPending && <p className={styles.notice}>Hay una operación de ocupación pendiente. Autoriza de nuevo esta misma tablet para recuperarla.</p>}
         {state.sessionStatus === "idle" || state.sessionStatus === "loading" ? <p role="status">Preparando acceso…</p> : state.sessionStatus === "error" ? <button className={styles.primary} disabled={wait > 0} onClick={() => { void flow.loadSession(true); }}>Actualizar sesión</button> : <form onSubmit={event => { void login(event); }} className={styles.loginForm}><label>{manager ? "Correo del encargado" : "Usuario"}<input autoComplete="off" required value={username} onChange={event => setUsername(event.target.value)} /></label><label>Contraseña<input autoComplete="off" type="password" required value={password} onChange={event => setPassword(event.target.value)} /></label><button className={styles.primary} disabled={state.loading || wait > 0}>{state.loading ? "Accediendo…" : "Entrar"}</button></form>}
       </section> : <>
-        <div className={styles.titleRow}><div><p className={styles.eyebrow}>Organiza el servicio</p><h1 ref={heading} tabIndex={-1}>Agenda de reservas</h1><p className={styles.muted}>Llegadas, mesas y clientes de un vistazo.</p></div><button className={styles.primary} disabled={unavailable || !agenda} onClick={() => setForm({ reservation: null })}><Plus size={24} aria-hidden />Reservar mesa</button></div>
+        {!manager && <PhysicalFloor disabled={locked || wait > 0 || form !== null || confirmation !== null} />}
+        <div className={styles.titleRow}><div><p className={styles.eyebrow}>Organiza el servicio</p>{manager ? <h1 ref={heading} tabIndex={-1}>Agenda de reservas</h1> : <h2 ref={heading} tabIndex={-1}>Agenda de reservas</h2>}<p className={styles.muted}>Llegadas, mesas y clientes de un vistazo.</p></div><button className={styles.primary} disabled={unavailable || !agenda} onClick={() => setForm({ reservation: null })}><Plus size={24} aria-hidden />Reservar mesa</button></div>
         {notice}
         <section className={styles.toolbar} aria-label="Fecha de la agenda"><div className={styles.dateControls}><button className={styles.iconButton} aria-label="Día anterior" disabled={unavailable || !agenda || (!state.session.user?.can_view_history && agenda.date <= agenda.today) || agenda.date === "0001-01-01"} onClick={() => moveDay(-1)}><ChevronLeft aria-hidden /></button><label>Fecha de la agenda<input type="date" min={state.session.user?.can_view_history ? "0001-01-01" : agenda?.today} max="9999-12-31" value={agenda?.date ?? state.date ?? ""} disabled={unavailable} onChange={event => { if (event.target.value) flow.setDate(event.target.value); }} /></label><button className={styles.iconButton} aria-label="Día siguiente" disabled={unavailable || !agenda || agenda.date === "9999-12-31"} onClick={() => moveDay(1)}><ChevronRight aria-hidden /></button><button className={styles.secondary} disabled={unavailable || !agenda || agenda.date === agenda.today} onClick={() => { if (agenda) flow.setDate(agenda.today); }}>Hoy</button></div><div className={styles.refresh}><span aria-live="polite">{state.loading ? "Actualizando…" : state.error ? "Actualización pendiente" : "Actualización automática"}</span><button className={styles.secondary} disabled={unavailable || state.loading} onClick={() => { void flow.refresh(); }}>Actualizar</button></div></section>
         {agenda && <><div className={styles.stats}><span><CalendarDays size={20} aria-hidden /><strong>{agenda.reservations.length}</strong> reservas</span><span><Users size={20} aria-hidden /><strong>{agenda.reservations.filter(r => r.status === "confirmed" || r.status === "arrived").reduce((sum, r) => sum + r.guest_count, 0)}</strong> comensales esperados</span><span>Hora local · {agenda.time_zone}</span></div>
@@ -89,7 +94,9 @@ export default function StaffPage({ manager = false }: { manager?: boolean }) {
 
 /** Conserva el bloqueo del intento aunque se navegue hacia la reserva pública. */
 export function StaffOperationGuard({ children }: { children: ReactNode }) {
-  const pending = useSyncExternalStore(staffFlow.subscribe, staffFlow.hasUnresolved);
+  const reservationPending = useSyncExternalStore(staffFlow.subscribe, staffFlow.hasUnresolved);
+  const physicalPending = useSyncExternalStore(occupancyFlow.subscribe, occupancyFlow.hasPending);
+  const pending = reservationPending || physicalPending;
   const personal = useMatch("/personal");
   useEffect(() => {
     if (!pending) return;
@@ -99,7 +106,7 @@ export function StaffOperationGuard({ children }: { children: ReactNode }) {
   }, [pending]);
   if (pending && !personal) return <div className={styles.page}><main className={styles.main}>
     <h1>Operación de personal pendiente</h1>
-    <p className={styles.notice}>La operación puede haberse guardado. Comprueba su resultado con la misma cuenta o consulta al encargado antes de registrar una reserva equivalente. No cierres ni recargues esta página.</p>
+    <p className={styles.notice}>La operación puede haberse guardado. Comprueba su resultado con la misma cuenta o consulta al encargado antes de registrar una reserva u ocupación equivalente. No cierres ni recargues esta página.</p>
     <Link className={styles.secondary} to="/personal">Comprobar operación pendiente</Link>
   </main></div>;
   return children;

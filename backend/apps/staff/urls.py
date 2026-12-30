@@ -1,9 +1,10 @@
-from django.urls import path
+from django.urls import include, path
 
 from .views import AgendaView, CreateView, EditView, LoginView, LogoutView, SessionView, SlotsView, TablesView, TransitionView
 
 app_name = "staff"
 urlpatterns = [
+    path("", include("apps.staff.occupancy_urls")),
     path("session/", SessionView.as_view(), name="session"),
     path("login/", LoginView.as_view(), name="login"),
     path("logout/", LogoutView.as_view(), name="logout"),

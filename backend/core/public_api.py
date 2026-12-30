@@ -25,7 +25,7 @@ from core.exceptions import ServiceError
 
 logger = logging.getLogger(__name__)
 GUEST_SESSION_KEY = "reservation_guest_id"
-_BUSINESS_INPUTS = {"INVALID_GUEST_COUNT", "INVALID_DATE", "INVALID_TIME", "INVALID_PREFERENCE",
+_BUSINESS_INPUTS = {"INVALID_INPUT", "INVALID_GUEST_COUNT", "INVALID_DATE", "INVALID_TIME", "INVALID_PREFERENCE",
                     "INVALID_SELECTION", "INVALID_CONTACT", "INVALID_IDEMPOTENCY_KEY",
                     "RESERVATION_INTERVAL_OUT_OF_RANGE"}
 _CONFLICTS = {"SLOT_FULL", "INSUFFICIENT_CHAIRS", "REQUESTED_TABLE_UNAVAILABLE",
@@ -33,8 +33,13 @@ _CONFLICTS = {"SLOT_FULL", "INSUFFICIENT_CHAIRS", "REQUESTED_TABLE_UNAVAILABLE",
               "CONFIGURATION_CHANGED", "IDEMPOTENCY_KEY_REUSED", "RESERVATION_CHANGED",
               "INVALID_TRANSITION", "RESERVATION_NOT_STARTED"}
 _CONFLICTS |= {"CUSTOMER_EDIT_TOO_LATE", "CUSTOMER_CANCEL_TOO_LATE"}
+_CONFLICTS |= {"OCCUPANCY_CHANGED", "OCCUPANCY_TABLE_OCCUPIED", "OCCUPANCY_CONFLICT", "OCCUPANCY_ESTIMATE_REQUIRED"}
 _BUSINESS_INPUTS |= {"REASON_REQUIRED"}
 _MESSAGES = {
+    "OCCUPANCY_CHANGED": "Otra tablet ha modificado la ocupación. Actualiza el plano antes de actuar.",
+    "OCCUPANCY_TABLE_OCCUPIED": "Una de las mesas ya está ocupada físicamente.",
+    "OCCUPANCY_CONFLICT": "La estimación entra en conflicto con reservas. Revisa las alertas antes de confirmar un sobrepaso real.",
+    "OCCUPANCY_ESTIMATE_REQUIRED": "Actualiza el final estimado o libera las mesas. La ocupación sigue activa.",
     "CONFIGURATION_CHANGED": "La configuración activa ha cambiado. Consulta la versión actual y prepara de nuevo los cambios.",
     "CONFIGURATION_INCOMPATIBLE": "La configuración entra en conflicto con reservas existentes o con la distribución de mesas.",
     "CONFIGURATION_ALREADY_ACTIVATED": "Esta versión ya fue activada. Prepara una nueva versión.",

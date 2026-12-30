@@ -92,6 +92,12 @@
 .staticTable { cursor: default; }
 .previewPlan .floorPlan { overflow: hidden; }
 .invalid .tableTop { stroke: #ff786b; stroke-width: 4; fill: #ffe4df; }
+.freeKey, .physical_free .tableTop { background: #69ce84; fill: #69ce84; }
+.occupiedKey, .physical_occupied .tableTop { background: #f48679; fill: #f48679; }
+.reservedKey, .physical_reserved .tableTop { background: #77b9f4; fill: #77b9f4; }
+.riskKey, .physical_risk .tableTop { background: #ffb55f; fill: #ffb55f; }
+.physicalSelected .tableTop { stroke: #fff; stroke-width: 5; }
+.physicalDisabled { cursor: wait; }
 
 .tableTop {
   fill: #fffaf0;

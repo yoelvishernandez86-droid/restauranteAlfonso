@@ -91,6 +91,30 @@ def overlaps(first_start: int, first_end: int, second_start: int, second_end: in
     return first_start < second_end and second_start < first_end
 
 
+def _resource_usage(start, end, intervals):
+    events, busy_ids = {}, set()
+    for interval in intervals:
+        if not overlaps(start, end, interval.start, interval.end):
+            continue
+        left, right = max(start, interval.start), min(end, interval.end)
+        events[left] = events.get(left, 0) + interval.guest_count
+        events[right] = events.get(right, 0) - interval.guest_count
+        busy_ids.update(interval.table_ids)
+    occupied = peak = 0
+    for timestamp in sorted(events):
+        occupied += events[timestamp]
+        if timestamp < end:
+            peak = max(peak, occupied)
+    return peak, busy_ids
+
+
+def get_resource_usage(starts_at, ends_at, resources):
+    """El mismo barrido temporal para reservas y ocupaciones sin rejilla horaria."""
+    return _resource_usage(to_epoch_microseconds(starts_at), to_epoch_microseconds(ends_at), tuple(
+        _Interval(to_epoch_microseconds(r.start_at), to_epoch_microseconds(r.end_at), r.guest_count, r.table_ids, None, None)
+        for r in resources))
+
+
 def get_arrival_slot_bounds(arrival_minute: int, configuration: ReservationConfiguration) -> tuple[int, int]:
     opening = parse_reservation_time(configuration.opening_time)
     slot_minutes = int(configuration.slot_minutes)
@@ -143,22 +167,9 @@ def _candidate(date, time, guest_count, context: _Context) -> tuple[AssignmentRe
         return "SLOT_FULL", ()
     # Eventos recortados a la ventana; entradas y salidas simultáneas se
     # compensan antes de comprobar el pico global compartido entre zonas.
-    events: dict[int, int] = {}
-    busy_ids: set[int] = set()
-    for interval in context.intervals:
-        if not overlaps(start, end, interval.start, interval.end):
-            continue
-        left, right = max(start, interval.start), min(end, interval.end)
-        events[left] = events.get(left, 0) + interval.guest_count
-        events[right] = events.get(right, 0) - interval.guest_count
-        busy_ids.update(interval.table_ids)
-    occupied = 0
-    if guest_count > r.total_chairs:
+    peak, busy_ids = _resource_usage(start, end, context.intervals)
+    if peak + guest_count > r.total_chairs:
         return "INSUFFICIENT_CHAIRS", ()
-    for timestamp in sorted(events):
-        occupied += events[timestamp]
-        if timestamp < end and occupied + guest_count > r.total_chairs:
-            return "INSUFFICIENT_CHAIRS", ()
     return None, tuple(table.id for table in configuration.tables if table.id not in busy_ids)
 
 
