@@ -1,0 +1,42 @@
+{
+  "footprint": {
+    "left": 46,
+    "right": 44,
+    "top": 48,
+    "bottom": 48
+  },
+  "zones": {
+    "interior": {
+      "left": 26,
+      "top": 18,
+      "right": 422,
+      "bottom": 574
+    },
+    "terraza": {
+      "left": 490,
+      "top": 98,
+      "right": 894,
+      "bottom": 574
+    }
+  },
+  "viewports": {
+    "desktop": {
+      "left": 0,
+      "top": 0,
+      "right": 1000,
+      "bottom": 656
+    },
+    "interior": {
+      "left": 0,
+      "top": 0,
+      "right": 448,
+      "bottom": 592
+    },
+    "terraza": {
+      "left": 472,
+      "top": 80,
+      "right": 1000,
+      "bottom": 640
+    }
+  }
+}

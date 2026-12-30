@@ -36,7 +36,7 @@ _CONFLICTS |= {"CUSTOMER_EDIT_TOO_LATE", "CUSTOMER_CANCEL_TOO_LATE"}
 _BUSINESS_INPUTS |= {"REASON_REQUIRED"}
 _MESSAGES = {
     "CONFIGURATION_CHANGED": "La configuración activa ha cambiado. Consulta la versión actual y prepara de nuevo los cambios.",
-    "CONFIGURATION_INCOMPATIBLE": "La configuración entra en conflicto con reservas existentes.",
+    "CONFIGURATION_INCOMPATIBLE": "La configuración entra en conflicto con reservas existentes o con la distribución de mesas.",
     "CONFIGURATION_ALREADY_ACTIVATED": "Esta versión ya fue activada. Prepara una nueva versión.",
     "TABLE_IDENTITY_CHANGED": "Los identificadores y números históricos de las mesas deben conservarse.",
     "TOKEN_INVALID": "El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.",

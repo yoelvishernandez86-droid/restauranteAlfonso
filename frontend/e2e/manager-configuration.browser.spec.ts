@@ -1,11 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
-import { configurationVersion, pendingVersion } from "../tests/managerConfigurationFixtures.ts";
+import { configurationVersion, pendingVersion, tablePlan } from "../tests/managerConfigurationFixtures.ts";
 import { staffAgenda, staffSession } from "../tests/staffFixtures.ts";
 import { json, failure } from "../tests/publicApiFixtures.ts";
 import type { ConfigurationVersion } from "../src/types/manager-configuration.type.ts";
 
-async function setup(page: Page, options: { permission?: boolean; conflict?: boolean; stale?: boolean; loseResponse?: boolean } = {}) {
-  let active = configurationVersion(), draft: ConfigurationVersion | null = null, writes = 0;
+async function setup(page: Page, options: { permission?: boolean; conflict?: boolean; stale?: boolean; loseResponse?: boolean; neverActivated?: boolean; superseded?: boolean } = {}) {
+  let active = configurationVersion(), draft: ConfigurationVersion | null = null, committed: ConfigurationVersion | null = null, writes = 0;
   const calls: { path: string; method: string; body: Record<string, unknown> | null; csrf: string }[] = [];
   await page.route("**/api/v1/**", async route => {
     const request = route.request(), url = new URL(request.url()), path = url.pathname, method = request.method();
@@ -14,7 +14,7 @@ async function setup(page: Page, options: { permission?: boolean; conflict?: boo
     let response: Response;
     if (path.endsWith("/session/")) response = json({ ...staffSession, user: { ...staffSession.user!, can_manage_configuration: options.permission !== false, can_view_history: true } });
     else if (path.endsWith("/agenda/")) response = json({ ...staffAgenda, reservations: [] });
-    else if (path.endsWith("/configurations/") && method === "GET") response = json({ active, table_identities: active.configuration.tables.map(t => ({ engine_id: t.id, number: t.number })) });
+    else if (path.endsWith("/configurations/") && method === "GET") response = json({ active, table_identities: active.configuration.tables.map(t => ({ engine_id: t.id, number: t.number })), table_plan: tablePlan });
     else if (path.endsWith("/configurations/") && method === "POST") {
       draft = { ...structuredClone(pendingVersion), configuration: body.configuration };
       response = json(draft, 201);
@@ -24,12 +24,21 @@ async function setup(page: Page, options: { permission?: boolean; conflict?: boo
       writes++;
       if (options.stale) response = failure("CONFIGURATION_CHANGED", 409);
       else {
-        active = { ...draft!, status: "active", activated_at: "2030-06-15T10:00:00Z", activated_by: { id: 8, name: "Encargado" }, activation_reason: body.reason };
-        if (options.loseResponse && writes === 1) { await route.abort("failed"); return; }
+        if (!options.neverActivated) {
+          active = { ...draft!, active_configuration_id: 2, status: "active", activated_at: "2030-06-15T10:00:00Z", activated_by: { id: 8, name: "Encargado" }, activation_reason: body.reason };
+          committed = active;
+        }
+        if (options.loseResponse && writes === 1) {
+          if (options.neverActivated || options.superseded) active = configurationVersion({ id: 3, version: 3, active_configuration_id: 3, activated_by: { id: 9, name: "Otro encargado" }, activation_reason: "Otra configuración" });
+          await route.abort("failed"); return;
+        }
         response = json(active, 201);
       }
     } else if (path.endsWith("/history/")) response = json({ versions: [draft ?? pendingVersion, active], page: 1, has_more: false });
-    else if (/\/configurations\/\d+\/$/.test(path)) response = json(active.id === 2 ? active : draft ?? pendingVersion);
+    else if (/\/configurations\/\d+\/$/.test(path)) {
+      const version = committed ?? draft ?? pendingVersion;
+      response = json({ ...version, active_configuration_id: active.id, status: version.activated_at ? version.id === active.id ? "active" : "superseded" : "draft" });
+    }
     else response = failure("NOT_FOUND", 404);
     await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers.entries()), body: await response.text() });
   });
@@ -88,7 +97,11 @@ test("inventario, zonas y capacidades se editan mediante formularios adaptables"
   await table.getByLabel("Sillas ordinarias").fill("3");
   await page.getByRole("button", { name: "Añadir mesa", exact: true }).click();
   const added = page.getByRole("group", { name: "Mesa 21 · ID 21", exact: true });
+  await expect(added.getByLabel("Posición horizontal en el plano")).not.toHaveValue("0");
+  await expect(page.getByText("Corrige la distribución antes de activar.")).toHaveCount(0);
   await added.getByRole("combobox", { name: "Zona", exact: true }).selectOption("interior");
+  await added.getByLabel("Posición horizontal en el plano").fill("72");
+  await added.getByLabel("Posición vertical en el plano").fill("66");
   await page.getByLabel("Orden de mesas del interior", { exact: false }).fill("11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21");
   await page.getByRole("button", { name: "Preparar cambios", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Cambios pendientes · versión 2" })).toBeVisible();
@@ -144,4 +157,74 @@ test("una sesión sin manage_configuration no ofrece el panel ni consulta sus da
   const api = await setup(page, { permission: false });
   await expect(page.getByRole("heading", { name: "Configuración del restaurante" })).toHaveCount(0);
   expect(api.calls.some(c => c.path.includes("/configurations/"))).toBe(false);
+});
+
+for (const committed of [false, true]) test(`una respuesta perdida ${committed ? "recupera la auditoría de la activación sustituida" : "resuelve el borrador nunca activado y obsoleto"}`, async ({ page }) => {
+  const api = await setup(page, { loseResponse: true, neverActivated: !committed, superseded: committed });
+  await prepare(page); await confirm(page);
+  await page.getByRole("button", { name: "Comprobar activación", exact: true }).click();
+  await expect(page.getByText(committed ? /Versión 2 activada el/ : /La versión 2 nunca se activó y su origen ha quedado obsoleto/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Repetir la misma activación" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Consultar configuración", exact: true })).toBeEnabled();
+  expect(api.writes()).toBe(1);
+  await page.getByRole("button", { name: "Consultar configuración", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Configuración activa · versión 3" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Preparar cambios", exact: true })).toBeEnabled();
+  await page.getByRole("link", { name: "ALFONSO Personal" }).click();
+  await expect(page.getByRole("heading", { name: "Operación pendiente de comprobar" })).toHaveCount(0);
+});
+
+test("previsualiza el SVG existente sin selección y mantiene las mesas completas en ambos recortes", async ({ page }, testInfo) => {
+  await setup(page);
+  await page.getByRole("button", { name: "Consultar configuración", exact: true }).click();
+  const preview = page.getByRole("group", { name: "Previsualización estática del restaurante", exact: true });
+  await expect(preview).toBeVisible();
+  await expect(preview.getByRole("button")).toHaveCount(0);
+  await expect(preview.locator("[draggable=true], [tabindex='0']")).toHaveCount(0);
+  const verify = async (count: number) => {
+    await expect(preview.locator("g[role=img]:visible")).toHaveCount(count);
+    expect(await preview.evaluate(svg => {
+      const frame = svg.getBoundingClientRect();
+      return [...svg.querySelectorAll("g[role=img]")].filter(g => getComputedStyle(g).display !== "none").every(g => {
+        const table = g.getBoundingClientRect();
+        return table.left >= frame.left - 1 && table.right <= frame.right + 1 && table.top >= frame.top - 1 && table.bottom <= frame.bottom + 1;
+      });
+    })).toBe(true);
+  };
+  await verify(testInfo.project.name === "mobile" ? 10 : 20);
+  if (testInfo.project.name === "mobile") {
+    await page.getByRole("navigation", { name: "Zona del plano" }).getByRole("button", { name: "Interior", exact: true }).click();
+    await verify(10);
+  }
+  await page.getByRole("button", { name: "Configuración avanzada", exact: true }).click();
+  await page.getByRole("button", { name: "Añadir mesa", exact: true }).click();
+  await page.getByRole("group", { name: "Mesa 21 · ID 21", exact: true }).getByLabel("Número de mesa").fill("2147483647");
+  if (testInfo.project.name === "mobile") await page.getByRole("navigation", { name: "Zona del plano" }).getByRole("button", { name: "Terraza", exact: true }).click();
+  const added = preview.getByRole("img", { name: "Mesa 2147483647, terraza, propuesta", exact: true });
+  await expect(added).toBeVisible();
+  expect(await added.evaluate(group => {
+    const text = group.querySelector("text")!.getBoundingClientRect(), surface = group.querySelectorAll("rect");
+    const table = surface[surface.length - 1].getBoundingClientRect();
+    return text.left >= table.left && text.right <= table.right && text.top >= table.top && text.bottom <= table.bottom;
+  })).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+for (const position of ["720", "99999"]) test(`la posición ${position} se muestra como inválida y bloquea la activación incluso con una validación antigua`, async ({ page }) => {
+  const api = await setup(page);
+  await page.getByRole("button", { name: "Consultar configuración", exact: true }).click();
+  await page.getByRole("button", { name: "Configuración avanzada", exact: true }).click();
+  const table = page.getByRole("group", { name: "Mesa 1 · ID 1", exact: true });
+  await table.getByLabel("Posición horizontal en el plano").fill(position);
+  await expect(page.getByText("Corrige la distribución antes de activar.")).toBeVisible();
+  await page.getByRole("button", { name: "Preparar cambios", exact: true }).click();
+  await page.getByRole("button", { name: "Validar compatibilidad", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Activar cambios", exact: true })).toBeDisabled();
+  expect(api.writes()).toBe(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await table.getByLabel("Posición horizontal en el plano").fill("830");
+  await expect(page.getByText("Corrige la distribución antes de activar.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Preparar cambios", exact: true }).click();
+  await page.getByRole("button", { name: "Validar compatibilidad", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Activar cambios", exact: true })).toBeEnabled();
 });

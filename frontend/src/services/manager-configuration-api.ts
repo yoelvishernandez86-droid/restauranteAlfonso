@@ -1,6 +1,6 @@
 /** Contratos privados de configuración, sin ejecutar reglas del motor en el navegador. */
 import { APIClient } from "./api.ts";
-import type { AssignmentSettings, ConfigurationAuthor, ConfigurationHistory, ConfigurationState, ConfigurationTable, ConfigurationValidation, ConfigurationVersion, ManagerConfiguration, ReservationSettings } from "../types/manager-configuration.type.ts";
+import type { AssignmentSettings, ConfigurationAuthor, ConfigurationHistory, ConfigurationState, ConfigurationTable, ConfigurationValidation, ConfigurationVersion, ManagerConfiguration, PlanRectangle, ReservationSettings, TablePlanGeometry } from "../types/manager-configuration.type.ts";
 
 const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("object");
@@ -36,23 +36,35 @@ export function decodeManagerConfiguration(value: unknown): ManagerConfiguration
 export function decodeConfigurationVersion(value: unknown): ConfigurationVersion {
   const v = record(value), status = text(v.status);
   if (!["active", "draft", "superseded"].includes(status)) throw new Error("status");
-  return { id: integer(v.id), version: integer(v.version), base_configuration_id: v.base_configuration_id === null ? null : integer(v.base_configuration_id),
+  const activeId = integer(v.active_configuration_id), id = integer(v.id);
+  if ((status === "active") !== (id === activeId) || (status === "draft") !== (v.activated_at === null)) throw new Error("activation");
+  return { id, version: integer(v.version), base_configuration_id: v.base_configuration_id === null ? null : integer(v.base_configuration_id), active_configuration_id: activeId,
     status: status as ConfigurationVersion["status"], created_at: date(v.created_at), created_by: author(v.created_by),
     activated_at: v.activated_at === null ? null : date(v.activated_at), activated_by: author(v.activated_by), activation_reason: text(v.activation_reason),
     configuration: decodeManagerConfiguration(v.configuration), changes: list(v.changes, item => { const c = record(item); if (!("before" in c) || !("after" in c)) throw new Error("change"); return { path: text(c.path), before: c.before, after: c.after }; }),
   };
 }
+export function decodeTablePlanGeometry(value: unknown): TablePlanGeometry {
+  const v = record(value), zones = record(v.zones), viewports = record(v.viewports);
+  const rectangle = (item: unknown): PlanRectangle => { const r = record(item); return { left: number(r.left), top: number(r.top), right: number(r.right), bottom: number(r.bottom) }; };
+  return { footprint: rectangle(v.footprint), zones: { interior: rectangle(zones.interior), terraza: rectangle(zones.terraza) },
+    viewports: { desktop: rectangle(viewports.desktop), interior: rectangle(viewports.interior), terraza: rectangle(viewports.terraza) } };
+}
 export function decodeConfigurationState(value: unknown): ConfigurationState {
   const v = record(value), active = decodeConfigurationVersion(v.active);
   if (active.status !== "active") throw new Error("active");
-  return { active, table_identities: list(v.table_identities, item => { const t = record(item); return { engine_id: integer(t.engine_id), number: integer(t.number) }; }) };
+  return { active, table_identities: list(v.table_identities, item => { const t = record(item); return { engine_id: integer(t.engine_id), number: integer(t.number) }; }), table_plan: decodeTablePlanGeometry(v.table_plan) };
 }
 export function decodeConfigurationHistory(value: unknown): ConfigurationHistory {
   const v = record(value); return { versions: list(v.versions, decodeConfigurationVersion), page: integer(v.page), has_more: bool(v.has_more) };
 }
 export function decodeConfigurationValidation(value: unknown): ConfigurationValidation {
   const v = record(value), conflicts = list(v.conflicts, item => {
-    const c = record(item); return { rule: text(c.rule), ...(c.reservation === undefined ? {} : { reservation: text(c.reservation) }),
+    const c = record(item);
+    if (c.viewport !== undefined && c.viewport !== "desktop" && c.viewport !== "mobile") throw new Error("viewport");
+    return { rule: text(c.rule), ...(c.reservation === undefined ? {} : { reservation: text(c.reservation) }),
+      ...(c.table_id === undefined ? {} : { table_id: integer(c.table_id) }), ...(c.other_table_id === undefined ? {} : { other_table_id: integer(c.other_table_id) }),
+      ...(c.viewport === undefined ? {} : { viewport: c.viewport as "desktop" | "mobile" }),
       ...(c.date === undefined ? {} : { date: text(c.date) }), ...(c.minute === undefined ? {} : { minute: integer(c.minute, 0) }),
       ...(c.at_microseconds === undefined ? {} : { at_microseconds: number(c.at_microseconds) }) };
   });

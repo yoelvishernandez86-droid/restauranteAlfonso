@@ -5,6 +5,8 @@
  * Las coordenadas de las mesas proceden de la configuración; paredes y recortes
  * del SVG representan la distribución actual mediante unidades del viewBox.
  * En pantallas de hasta 640 px se muestra una zona cada vez con pestañas locales.
+ * El modo preview reutiliza el dibujo sin selección y recibe los recortes de
+ * configuración del servidor; los números largos caben dentro del tablero.
  */
 
 import type {
@@ -12,6 +14,7 @@ import type {
   TableAvailability,
 } from "../../types/reservation.type";
 import { useEffect, useState } from "react";
+import type { TablePlanGeometry } from "../../types/manager-configuration.type.ts";
 import styles from "./ReservationTablePlan.module.css";
 
 /**
@@ -24,6 +27,9 @@ type ReservationTablePlanProps = {
   selectedTableId: number | null;
   disabled?: boolean;
   onSelect: (tableId: number) => void;
+  preview?: boolean;
+  viewports?: TablePlanGeometry["viewports"];
+  invalidTableIds?: number[];
 };
 
 /** Orden de las pestañas; no determina la prioridad del motor, que favorece terraza. */
@@ -44,6 +50,9 @@ export default function ReservationTablePlan({
   selectedTableId,
   disabled = false,
   onSelect,
+  preview = false,
+  viewports,
+  invalidTableIds = [],
 }: ReservationTablePlanProps) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined"
@@ -69,10 +78,11 @@ export default function ReservationTablePlan({
 
   /** Cambia solo la zona visible en móvil; zone es interior o terraza. */
   const selectZone = (zone: ReservationZone) => setActiveZone(zone);
+  const viewport = viewports?.[isMobile ? activeZone : "desktop"];
 
   return (
-    <div className={styles.plan}>
-      <div className={styles.legend} aria-label="Estados de las mesas">
+    <div className={`${styles.plan} ${preview ? styles.previewPlan : ""}`}>
+      {preview ? <p className={styles.legend}>Distribución propuesta · {tables.length} mesas. Revisa ambas zonas.</p> : <div className={styles.legend} aria-label="Estados de las mesas">
         <span>
           <i className={styles.availableKey} aria-hidden="true" />
           Disponible
@@ -89,7 +99,7 @@ export default function ReservationTablePlan({
           </i>
           No disponible
         </span>
-      </div>
+      </div>}
 
       {isMobile && (
         <nav className={styles.zoneTabs} aria-label="Zona del plano">
@@ -112,14 +122,14 @@ export default function ReservationTablePlan({
         className={styles.floorPlan}
         xmlns="http://www.w3.org/2000/svg"
         viewBox={
-          isMobile
+          viewport ? `${viewport.left} ${viewport.top} ${viewport.right - viewport.left} ${viewport.bottom - viewport.top}` : isMobile
             ? activeZone === "terraza"
               ? "472 80 528 560"
               : "0 0 448 592"
             : "0 0 1000 656"
         }
         role="group"
-        aria-label="Plano interactivo del restaurante"
+        aria-label={preview ? "Previsualización estática del restaurante" : "Plano interactivo del restaurante"}
       >
         <style>{`
           .roomLabel { font: 32px Georgia, serif; fill: #f8f6f1; text-anchor: middle; }
@@ -142,10 +152,12 @@ export default function ReservationTablePlan({
         {tables.map(
         /** Dibuja una mesa en sus coordenadas y aplica visibilidad, foco y disponibilidad. */
         (table) => {
-          const selected = table.id === selectedTableId;
-          const unavailable = disabled || !table.available;
+          if (preview && (!Number.isFinite(table.x) || !Number.isFinite(table.y))) return null;
+          const selected = !preview && table.id === selectedTableId;
+          const unavailable = !preview && (disabled || !table.available);
+          const invalid = preview && invalidTableIds.includes(table.id);
           const hidden = isMobile && table.zone !== activeZone;
-          const state = selected
+          const state = preview ? invalid ? "posición no válida" : "propuesta" : selected
             ? "seleccionada"
             : unavailable
               ? "no disponible"
@@ -158,22 +170,23 @@ export default function ReservationTablePlan({
               className={[
                 styles.tableGroup,
                 selected ? styles.selected : "",
-                unavailable ? styles.unavailable : styles.available,
+                preview ? styles.staticTable : unavailable ? styles.unavailable : styles.available,
+                invalid ? styles.invalid : "",
               ].join(" ")}
               style={{ display: hidden ? "none" : undefined }}
-              role="button"
-              tabIndex={hidden || unavailable ? -1 : 0}
-              aria-disabled={unavailable}
-              aria-pressed={selected}
+              role={preview ? "img" : "button"}
+              tabIndex={preview ? undefined : hidden || unavailable ? -1 : 0}
+              aria-disabled={preview ? undefined : unavailable}
+              aria-pressed={preview ? undefined : selected}
               aria-label={`Mesa ${table.number}, ${table.zone === "terraza" ? "terraza" : "interior"}, ${state}`}
               onClick={
               /** Notifica la mesa solo si el plano y la asignación permiten elegirla. */
-              () => {
+              preview ? undefined : () => {
                 if (!unavailable) onSelect(table.id);
               }}
               onKeyDown={
               /** Equivale al clic con Enter o espacio e impide el desplazamiento por espacio. */
-              (event) => {
+              preview ? undefined : (event) => {
                 if (
                   !unavailable &&
                   (event.key === "Enter" || event.key === " ")
@@ -192,7 +205,7 @@ export default function ReservationTablePlan({
               <rect className={styles.tableTop} x="-32" y="-30" width="64" height="60" rx="10" />
               {selected && <path className={styles.selectionMark} d="M-24 20l8 8 16-18" />}
               {unavailable && <path className={styles.unavailableMark} d="M-12-12l24 24m0-24l-24 24" />}
-              <text className={styles.tableNumber} y="8">{table.number}</text>
+              <text className={styles.tableNumber} y="8" textLength={String(table.number).length > 3 ? 48 : undefined} lengthAdjust="spacingAndGlyphs">{table.number}</text>
             </g>
           );
         })}

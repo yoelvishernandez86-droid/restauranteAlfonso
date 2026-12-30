@@ -212,6 +212,69 @@ class ManagerConfigurationTests(PublicAPICase):
         self.assert_error(self.activate(stale, expected_active_version_id=first), 409, "CONFIGURATION_CHANGED")
         self.assert_error(self.command(f"{stale}/validate/", {"expected_active_version_id": first}), 409, "CONFIGURATION_CHANGED")
 
+    def test_recovery_distinguishes_never_activated_obsolete_draft_without_audit_writes(self):
+        self.create(table=1)
+        pending, other = self.prepared(), self.prepared()
+        self.assertEqual(self.activate(other["id"]).status_code, 201)
+        before, bookings = self.database_state(), self.booking_state()
+        response = self.manager_client.get(ROOT + f"{pending['id']}/").json()
+        self.assertEqual(response["status"], "draft")
+        self.assertIsNone(response["activated_at"])
+        self.assertEqual(response["active_configuration_id"], other["id"])
+        self.assertEqual(response["base_configuration_id"], self.active_id)
+        self.assertEqual(response["created_by"], pending["created_by"])
+        self.assertEqual(response["created_at"], pending["created_at"])
+        self.assertEqual(response["changes"], pending["changes"])
+        self.assert_error(self.activate(pending["id"]), 409, "CONFIGURATION_CHANGED")
+        self.assertEqual(self.database_state(), before)
+        self.assertEqual(self.booking_state(), bookings)
+        history = self.manager_client.get(ROOT + "history/").json()
+        self.assertEqual(next(v for v in history["versions"] if v["id"] == pending["id"]), response)
+
+    def test_recovery_preserves_original_activation_audit_after_it_was_superseded(self):
+        first = self.prepared()["id"]
+        activated = self.activate(first).json()
+        self.active_id = first
+        second = self.prepared()["id"]
+        self.assertEqual(self.activate(second).status_code, 201)
+        before = self.database_state()
+        result = self.manager_client.get(ROOT + f"{first}/").json()
+        self.assertEqual(result["status"], "superseded")
+        self.assertEqual(result["active_configuration_id"], second)
+        for field in ("activated_at", "activated_by", "activation_reason", "created_at", "changes", "configuration"):
+            self.assertEqual(result[field], activated[field])
+        self.assertEqual(self.database_state(), before)
+
+    def test_layout_conflicts_block_validation_and_direct_activation_without_changing_reservations(self):
+        self.create(table=1)
+        bookings = self.booking_state()
+        for changes, rule in [({"x": 0, "y": 0}, "TABLE_NOT_VISIBLE"), ({"x": 890}, "TABLE_OUTSIDE_ZONE"),
+                              ({"x": 720, "y": 520}, "TABLE_OVERLAP"), ({"x": 352, "y": 488}, "TABLE_OUTSIDE_ZONE")]:
+            with self.subTest(changes=changes):
+                data = deepcopy(self.configuration)
+                data["tables"][0].update(changes)
+                version = self.prepared(data)["id"]
+                before = self.database_state()
+                validation = self.validate(version).json()
+                self.assertFalse(validation["compatible"])
+                self.assertIn(rule, {c["rule"] for c in validation["conflicts"]})
+                self.assertIn(1, {c.get("table_id") for c in validation["conflicts"]})
+                self.assert_error(self.activate(version), 409, "CONFIGURATION_INCOMPATIBLE")
+                self.assertEqual(self.database_state(), before)
+                self.assertEqual(self.booking_state(), bookings)
+
+    def test_valid_table_position_change_keeps_assignment_rules_and_reservations(self):
+        self.create(table=1)
+        before = self.booking_state()
+        data = deepcopy(self.configuration)
+        data["tables"][0].update(x=830, y=520)
+        version = self.prepared(data)["id"]
+        self.assertTrue(self.validate(version).json()["compatible"])
+        result = self.activate(version)
+        self.assertEqual(result.status_code, 201, result.content)
+        self.assertEqual(result.json()["configuration"]["assignment"], self.configuration["assignment"])
+        self.assertEqual(self.booking_state(), before)
+
     def test_historical_table_identity_cannot_be_renumbered_or_recycled(self):
         self.active_id = self.restaurant.active_configuration_id = super().activate(small_configuration()).pk
         data = configuration_data(small_configuration())

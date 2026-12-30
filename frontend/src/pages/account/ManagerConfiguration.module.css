@@ -11,6 +11,7 @@
 .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 24px 0; }
 .active, .draft, .table, .history article { background: var(--color-surface); padding: 24px; border: 1px solid var(--color-border); border-radius: 12px; margin: 24px 0; min-width: 0; overflow-wrap: anywhere; }
 .active { border-left: 4px solid var(--color-primary); }
+.preview { margin: 24px 0; min-width: 0; }
 .form { display: grid; gap: 24px; margin-top: 24px; }
 .form > fieldset { border: 0; padding: 0; min-width: 0; }
 .form > fieldset > legend { font-weight: 600; font-size: 1.35rem; margin-bottom: 16px; }

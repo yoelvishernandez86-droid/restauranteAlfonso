@@ -23,7 +23,14 @@ CONTACT = ReservationContact(" Nombre original ", "+34 600 123 456", "Observaci√
 
 
 def small_configuration(*, ids=(1, 2), chairs=6, max_guests=3, zones=None, **reservation):
-    tables = tuple(RestaurantTable(i, i, (zones or {}).get(i, "terraza"), i * 10, 10, 3) for i in ids)
+    positions = {zone: iter(tuple(t for t in DEFAULT_RESTAURANT_CONFIGURATION.tables if t.zone == zone))
+                 for zone in ("terraza", "interior")}
+    tables = []
+    for identity in ids:
+        zone = (zones or {}).get(identity, "terraza")
+        position = next(positions[zone])
+        tables.append(RestaurantTable(identity, identity, zone, position.x, position.y, 3))
+    tables = tuple(tables)
     terrace = tuple(t.id for t in tables if t.zone == "terraza")
     interior = tuple(t.id for t in tables if t.zone == "interior")
     assignment = replace(

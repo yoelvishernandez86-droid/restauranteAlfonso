@@ -15,6 +15,7 @@ from core.exceptions import ServiceError
 from core.persistence import _initialization_transaction, restaurant_transaction
 
 from .models import ConfigurationTable, Restaurant, RestaurantConfigurationVersion, RestaurantTable
+from .layout import table_layout_conflicts
 from .selectors import assignment_to_json, configuration_to_domain
 
 
@@ -62,7 +63,7 @@ def _conflicts(restaurant, version, reference):
     configuration = configuration_to_domain(version)
     return configuration_conflicts(
         configuration, *compatibility_inputs(restaurant.pk, configuration, reference),
-    )
+    ) + table_layout_conflicts(configuration.tables)
 
 
 def _version(restaurant, version_id):

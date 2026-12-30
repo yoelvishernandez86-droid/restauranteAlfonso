@@ -1,0 +1,232 @@
+[
+  {
+    "name": "mesas separadas dentro de terraza",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 600,
+        "y": 500,
+        "normal_chair_count": 2
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "zone": "terraza",
+        "x": 720,
+        "y": 500,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": []
+  },
+  {
+    "name": "figuras tangentes sin solapamiento",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 600,
+        "y": 500,
+        "normal_chair_count": 2
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "zone": "terraza",
+        "x": 690,
+        "y": 500,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": []
+  },
+  {
+    "name": "solapan sillas aunque no solapen los tableros",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 600,
+        "y": 500,
+        "normal_chair_count": 2
+      },
+      {
+        "id": 2,
+        "number": 2,
+        "zone": "terraza",
+        "x": 680,
+        "y": 500,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OVERLAP",
+        "table_id": 1,
+        "other_table_id": 2
+      }
+    ]
+  },
+  {
+    "name": "origen cero fuera del lienzo",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "interior",
+        "x": 0,
+        "y": 0,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "desktop"
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "mobile"
+      }
+    ]
+  },
+  {
+    "name": "zona no coincide con la posición",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 352,
+        "y": 488,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "mobile"
+      }
+    ]
+  },
+  {
+    "name": "visible en escritorio pero recortada en interior móvil",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "interior",
+        "x": 460,
+        "y": 280,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "mobile"
+      }
+    ]
+  },
+  {
+    "name": "sillas fuera de su zona aunque el centro esté dentro",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 890,
+        "y": 520,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      }
+    ]
+  },
+  {
+    "name": "fuera de móvil y escritorio",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "terraza",
+        "x": 980,
+        "y": 520,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "desktop"
+      },
+      {
+        "rule": "TABLE_NOT_VISIBLE",
+        "table_id": 1,
+        "viewport": "mobile"
+      }
+    ]
+  },
+  {
+    "name": "límite exacto con sillas dentro de interior",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "interior",
+        "x": 72,
+        "y": 66,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": []
+  },
+  {
+    "name": "un píxel fuera del límite del interior",
+    "tables": [
+      {
+        "id": 1,
+        "number": 1,
+        "zone": "interior",
+        "x": 71,
+        "y": 66,
+        "normal_chair_count": 2
+      }
+    ],
+    "conflicts": [
+      {
+        "rule": "TABLE_OUTSIDE_ZONE",
+        "table_id": 1
+      }
+    ]
+  }
+]

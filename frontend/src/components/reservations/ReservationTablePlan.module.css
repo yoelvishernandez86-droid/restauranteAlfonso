@@ -89,6 +89,10 @@
   outline: none;
 }
 
+.staticTable { cursor: default; }
+.previewPlan .floorPlan { overflow: hidden; }
+.invalid .tableTop { stroke: #ff786b; stroke-width: 4; fill: #ffe4df; }
+
 .tableTop {
   fill: #fffaf0;
   stroke: transparent;

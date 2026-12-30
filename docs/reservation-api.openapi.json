@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Restaurante Alfonso — Reservas, cuentas y configuración",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "description": "Sesiones Django, CSRF obligatorio, PostgreSQL como autoridad y comandos atómicos con revisión e idempotencia. Registro de clientes por email verificado; reservas anónimas conservadas. Acceso institucional autorizado por el encargado y sesión administrativa separada. Ver accounts-authentication.md, identities-and-permissions.md y staff-operations.md. Las consultas de disponibilidad son informativas; el motor revalida al guardar. No existe consulta pública de reservas. La fase 4 añade preparación, validación, activación e histórico de configuración privada; ver manager-configuration.md."
   },
   "servers": [
@@ -13997,7 +13997,7 @@
         "tags": [
           "Configuración del encargado"
         ],
-        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar. La versión y active_configuration_id se leen en una fotografía consistente. Si activated_at es null y base_configuration_id difiere de active_configuration_id, nunca se activó y ya no puede activarse: se puede resolver el intento incierto conservando el borrador y su auditoría. Si activated_at tiene valor, se conserva y recupera la activación original, incluso estando sustituida.",
         "security": [
           {
             "managerSessionCookie": []
@@ -14254,7 +14254,7 @@
         "tags": [
           "Configuración del encargado"
         ],
-        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar.",
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar. También comprueba posiciones finitas, huellas completas dentro de su zona, visibilidad en escritorio y móvil y ausencia de solapamientos. Se revalida bajo el bloqueo del restaurante al activar, sin cambiar asignaciones ni reservas.",
         "security": [
           {
             "managerSessionCookie": [],
@@ -14304,7 +14304,7 @@
             }
           },
           "409": {
-            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas. La incompatibilidad también incluye los códigos de geometría TABLE_POSITION_INVALID, TABLE_OUTSIDE_ZONE, TABLE_NOT_VISIBLE y TABLE_OVERLAP.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -14523,7 +14523,7 @@
         "tags": [
           "Configuración del encargado"
         ],
-        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar. Un reintento de la misma versión ya activa devuelve su activación original, sin alterar motivo, autor, fecha ni revisión. Una versión sustituida nunca se reactiva. No necesita Idempotency-Key: la identidad de la versión impide activaciones duplicadas.",
+        "description": "Requiere identidad manager activa y permiso tables.manage_configuration. Sesión administrativa y CSRF separados. No modifica reservas. Los borradores son versiones completas y deben partir de la configuración activa; la validación es informativa y se repite bajo bloqueo al activar. Un reintento de la misma versión ya activa devuelve su activación original, sin alterar motivo, autor, fecha ni revisión. Una versión sustituida nunca se reactiva. No necesita Idempotency-Key: la identidad de la versión impide activaciones duplicadas. También comprueba posiciones finitas, huellas completas dentro de su zona, visibilidad en escritorio y móvil y ausencia de solapamientos. Se revalida bajo el bloqueo del restaurante al activar, sin cambiar asignaciones ni reservas.",
         "security": [
           {
             "managerSessionCookie": [],
@@ -14573,7 +14573,7 @@
             }
           },
           "409": {
-            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas.",
+            "description": "CONFIGURATION_CHANGED (versión activa o base obsoleta), CONFIGURATION_INCOMPATIBLE (conflictos de reservas en error.fields.conflicts), TABLE_IDENTITY_CHANGED o CONFIGURATION_ALREADY_ACTIVATED. Sin cambios parciales ni modificación de reservas. La incompatibilidad también incluye los códigos de geometría TABLE_POSITION_INVALID, TABLE_OUTSIDE_ZONE, TABLE_NOT_VISIBLE y TABLE_OVERLAP.",
             "headers": {
               "Cache-Control": {
                 "schema": {
@@ -17164,6 +17164,12 @@
             "items": {
               "$ref": "#/components/schemas/ConfigurationChange"
             }
+          },
+          "active_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "description": "Versión activa en la misma fotografía que activated_at y la base; permite resolver borradores nunca activados cuyo origen quedó obsoleto."
           }
         },
         "required": [
@@ -17177,7 +17183,8 @@
           "activated_by",
           "activation_reason",
           "configuration",
-          "changes"
+          "changes",
+          "active_configuration_id"
         ]
       },
       "ManagerConfigurationState": {
@@ -17209,11 +17216,15 @@
                 "number"
               ]
             }
+          },
+          "table_plan": {
+            "$ref": "#/components/schemas/TablePlanGeometry"
           }
         },
         "required": [
           "active",
-          "table_identities"
+          "table_identities",
+          "table_plan"
         ]
       },
       "ConfigurationHistory": {
@@ -17312,7 +17323,11 @@
               "ASSIGNMENT_INCOMPATIBLE",
               "SCHEDULE_INCOMPATIBLE",
               "INSUFFICIENT_CHAIRS",
-              "SLOT_FULL"
+              "SLOT_FULL",
+              "TABLE_POSITION_INVALID",
+              "TABLE_OUTSIDE_ZONE",
+              "TABLE_NOT_VISIBLE",
+              "TABLE_OVERLAP"
             ]
           },
           "reservation": {
@@ -17331,6 +17346,23 @@
           "at_microseconds": {
             "type": "integer",
             "format": "int64"
+          },
+          "table_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "other_table_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "viewport": {
+            "type": "string",
+            "enum": [
+              "desktop",
+              "mobile"
+            ]
           }
         },
         "required": [
@@ -17372,6 +17404,106 @@
           "conflicts",
           "checked_at"
         ]
+      },
+      "TablePlanRectangle": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "left": {
+            "type": "number"
+          },
+          "top": {
+            "type": "number"
+          },
+          "right": {
+            "type": "number"
+          },
+          "bottom": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "left",
+          "top",
+          "right",
+          "bottom"
+        ]
+      },
+      "TablePlanGeometry": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "footprint": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "left": {
+                "type": "number",
+                "minimum": 0
+              },
+              "top": {
+                "type": "number",
+                "minimum": 0
+              },
+              "right": {
+                "type": "number",
+                "minimum": 0
+              },
+              "bottom": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "left",
+              "top",
+              "right",
+              "bottom"
+            ]
+          },
+          "zones": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "interior": {
+                "$ref": "#/components/schemas/TablePlanRectangle"
+              },
+              "terraza": {
+                "$ref": "#/components/schemas/TablePlanRectangle"
+              }
+            },
+            "required": [
+              "interior",
+              "terraza"
+            ]
+          },
+          "viewports": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "desktop": {
+                "$ref": "#/components/schemas/TablePlanRectangle"
+              },
+              "interior": {
+                "$ref": "#/components/schemas/TablePlanRectangle"
+              },
+              "terraza": {
+                "$ref": "#/components/schemas/TablePlanRectangle"
+              }
+            },
+            "required": [
+              "desktop",
+              "interior",
+              "terraza"
+            ]
+          }
+        },
+        "required": [
+          "footprint",
+          "zones",
+          "viewports"
+        ],
+        "description": "Geometría del SVG existente: huella completa de mesa y sillas, límites interiores de zonas y recortes para escritorio y móvil. No contiene reglas de asignación."
       }
     },
     "securitySchemes": {

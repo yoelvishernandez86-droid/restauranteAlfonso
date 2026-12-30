@@ -20,6 +20,7 @@ from .api_serializers import (
     ActivateSerializer, ConfigurationSerializer, ExpectedVersionSerializer, HistoryQuerySerializer, PrepareSerializer,
 )
 from .selectors import assignment_to_json, configuration_to_domain, public_restaurant
+from .layout import table_plan_geometry
 
 
 class CanManageConfiguration(BasePermission):
@@ -61,6 +62,7 @@ def version_data(version, active_id):
     configuration = configuration_data(configuration_to_domain(version))
     base = configuration_data(configuration_to_domain(version.base_configuration)) if version.base_configuration_id else None
     return {"id": version.pk, "version": version.version, "base_configuration_id": version.base_configuration_id,
+            "active_configuration_id": active_id,
             "status": "active" if version.pk == active_id else "superseded" if version.activated_at else "draft",
             "created_at": version.created_at.isoformat(), "created_by": author_data(version.created_by),
             "activated_at": version.activated_at.isoformat() if version.activated_at else None,
@@ -91,7 +93,7 @@ class ConfigurationListView(ConfigurationAPIView):
             restaurant = public_restaurant(with_configuration=True)
             active = version_data(restaurant.active_configuration, restaurant.active_configuration_id)
             identities = list(restaurant.tables.order_by("engine_id").values("engine_id", "number"))
-        return Response({"active": active, "table_identities": identities})
+        return Response({"active": active, "table_identities": identities, "table_plan": table_plan_geometry()})
 
     def post(self, request):
         validated(EmptyQuerySerializer, request.query_params)

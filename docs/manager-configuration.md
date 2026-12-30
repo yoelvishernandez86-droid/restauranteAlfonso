@@ -21,7 +21,10 @@ cookies `alfonso_manager_sessionid` / `alfonso_manager_csrftoken`.
 4. Gestionar mesas mediante formularios: añadir, retirar, editar o recuperar una
    identidad del inventario histórico. Los números e ID de mesas existentes son
    inmutables. Las coordenadas del plano público son campos numéricos; no hay
-   editor gráfico. Cambiar inventario o zonas exige ajustar sus referencias en
+   editor gráfico. La previsualización estática reutiliza el plano público y sus
+   recortes de móvil y escritorio. Las mesas nuevas o recuperadas parten de una
+   posición libre; si no cabe otra figura, se pide revisar la distribución.
+   Cambiar inventario o zonas exige ajustar sus referencias en
    las reglas: el navegador no inventa combinaciones ni prioridades.
 5. **Preparar cambios** guarda una nueva versión completa, todavía inactiva.
    Revisar sus diferencias y pulsar **Validar compatibilidad**. Los conflictos
@@ -44,6 +47,15 @@ recuperación requiere la misma identidad; cerrar o recargar el navegador pierde
 ese estado local, pero no el registro persistido, que sigue consultable en el
 histórico.
 
+La consulta devuelve también `active_configuration_id`, coherente con la
+fotografía de la versión. Si `activated_at` es nulo y la base difiere de esa
+versión activa, el servidor confirma que nunca se activó y ya no puede
+activarse: el intento se resuelve, el panel queda libre para recargar y el
+borrador permanece en el histórico. Si sí se activó, se recuperan su autor,
+fecha y motivo originales, incluso cuando otra versión ya la ha sustituido.
+Un 409 tras una respuesta perdida provoca esta misma consulta; por sí solo
+no descarta el intento. Los fallos de lectura conservan la recuperación pendiente.
+
 ## API privada
 
 Prefijo `/api/v1/manager/configurations/`. Todas las rutas exigen identidad y
@@ -51,11 +63,11 @@ permiso, usan `Cache-Control: no-store` y la política existente de throttling.
 Los POST requieren JSON estricto y `X-CSRFToken` administrativo. No aceptan
 campos desconocidos, días de la semana, autores ni fechas suministrados por el
 cliente. El contrato completo está en
-[OpenAPI 1.5.0](reservation-api.openapi.json).
+[OpenAPI 1.5.1](reservation-api.openapi.json).
 
 | Método y ruta relativa | Contrato |
 | --- | --- |
-| `GET /` | Configuración activa completa e identidades históricas de mesas. |
+| `GET /` | Configuración activa completa, identidades históricas de mesas y geometría `table_plan`. |
 | `POST /` | `configuration` completa y `expected_active_version_id`; devuelve versión preparada (201). |
 | `GET /history/?page=1` | 25 versiones por página, más recientes primero; `has_more`, `page`. |
 | `GET /{version_id}/` | Fotografía, estado, auditoría y diferencias respecto a su base. |
@@ -69,6 +81,15 @@ códigos `TABLE_REMOVED`, `ASSIGNMENT_INCOMPATIBLE`, `SCHEDULE_INCOMPATIBLE`,
 conflictos: la operación de comprobación se completó, `compatible` es falso y
 la activación permanece bloqueada. Activar una versión incompatible devuelve
 409 `CONFIGURATION_INCOMPATIBLE`, con diagnósticos en `error.fields.conflicts`.
+
+La distribución añade `TABLE_POSITION_INVALID`, `TABLE_OUTSIDE_ZONE`,
+`TABLE_NOT_VISIBLE` y `TABLE_OVERLAP`, con `table_id`, `other_table_id` o
+`viewport` según corresponda. Se comprueba la huella completa de mesa y sillas,
+los límites de su zona y ambos recortes del SVG. El cliente muestra los errores
+mientras se editan los números; el servicio repite las comprobaciones al validar
+y activar, bajo el bloqueo del restaurante. La geometría está separada del
+motor de asignación. Estas comprobaciones no modifican versiones históricas ni
+reservas y no cambian combinaciones, capacidades o prioridades.
 
 Otros errores: 400 `INVALID_INPUT`, 403 `PERMISSION_DENIED` / `CSRF_FAILED`,
 404 `NOT_FOUND`, 409 `CONFIGURATION_CHANGED` / `TABLE_IDENTITY_CHANGED` /
@@ -115,7 +136,7 @@ Comandos de la selección relevante, desde las carpetas correspondientes:
 # backend
 .venv/bin/python manage.py check
 .venv/bin/python manage.py makemigrations --check --dry-run
-.venv/bin/python manage.py test apps.tables.tests apps.reservations.tests_persistence.test_configuration apps.reservations.tests_persistence.test_concurrency apps.reservations.tests_persistence.test_integrity apps.reservations.tests_api.test_openapi
+.venv/bin/python manage.py test apps.tables.tests apps.tables.test_layout apps.reservations.tests_persistence.test_configuration apps.reservations.tests_persistence.test_concurrency apps.reservations.tests_api.test_openapi
 .venv/bin/python manage.py test e2e.browser_scenarios.RealManagerConfigurationBrowserTests
 
 # frontend
@@ -142,8 +163,11 @@ dependencias existentes; se prepara fuera del repositorio porque el ejecutable
 3.14 del entorno virtual local no está disponible. No se cambian requisitos ni
 se añaden dependencias del producto.
 
-Resultado local: 59 pruebas seleccionadas de backend aprobadas, incluida la
-suite privada de 15 pruebas, repetida tras revisar límites de entrada; 21 casos
-de navegador aprobados en los tres tamaños; integración viva aprobada en tablet
-y móvil; `npm test` (12 archivos), lint, compilación y comprobación de migraciones
-sin errores. La migración nueva se aplica sobre una base temporal limpia.
+La corrección de recuperación y posiciones añade regresiones de borradores
+nunca activados, activaciones sustituidas, lecturas fallidas, huellas tangentes,
+solapamiento de sillas, zonas y recortes de móvil y escritorio. Los mismos casos
+de geometría se verifican en Python y TypeScript. La selección de esta corrección
+incluye 57 pruebas de backend y 36 casos del panel en los tres tamaños, además
+de `npm test` (13 archivos). Se verifican también la recuperación real en tablet
+y móvil y la selección pública de mesas del componente compartido. No requiere
+una migración nueva ni dependencias.
