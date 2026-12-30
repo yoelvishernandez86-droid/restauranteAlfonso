@@ -33,6 +33,8 @@ export class ReservationFlow {
   private highRevision = 0;
   private pending: Intent | null = null;
   private submissionTask: Promise<void> | null = null;
+  private contactCustomerId: number | null | undefined;
+  private editedContactFields = new Set<"name" | "phone">();
   constructor(api = new ReservationAPI(), clock = () => performance.now(), makeKey: () => string = () => crypto.randomUUID()) { this.api = api; this.clock = clock; this.makeKey = makeKey; }
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
@@ -43,11 +45,33 @@ export class ReservationFlow {
   private cancelQueries() { this.queryGeneration++; this.queryController?.abort(); this.queryController = null; this.queryTask = null; }
   dispatch = (action: ReservationWizardAction) => {
     if (this.pending && !["show-next-step", "finish-transition"].includes(action.type)) return;
+    if (action.type === "update-contact" && action.field !== "observations") this.editedContactFields.add(action.field);
+    if (action.type === "reset") this.editedContactFields.clear();
     const previous = this.state.wizard;
     const wizard = reservationWizardReducer(previous, action);
     const changed = this.selection(wizard) !== this.selection(previous);
     if (changed) this.cancelQueries();
     this.set({ wizard, ...(changed ? { availability: emptyAvailability() } : {}) });
+  };
+  syncCustomerContact = (customer: { id: number; full_name: string; mobile: string } | null) => {
+    // Ni el borrador ni la identidad del contacto cambian mientras se recupera un intento.
+    if (this.pending) return;
+    const nextId = customer?.id ?? null;
+    const changed = this.contactCustomerId !== undefined && this.contactCustomerId !== nextId;
+    let draft = this.state.wizard.draft;
+    if (changed) {
+      draft = { ...draft, name: "", phone: "", ...(this.contactCustomerId !== null ? { observations: "" } : {}) };
+      this.editedContactFields.clear();
+    }
+    this.contactCustomerId = nextId;
+    if (customer && this.state.wizard.step === 5) {
+      draft = { ...draft,
+        name: this.editedContactFields.has("name") ? draft.name : customer.full_name,
+        phone: this.editedContactFields.has("phone") ? draft.phone : customer.mobile };
+    }
+    const current = this.state.wizard.draft;
+    if (draft.name !== current.name || draft.phone !== current.phone || draft.observations !== current.observations)
+      this.dispatch({ type: "reconcile", draft });
   };
   private selection(wizard = this.state.wizard) { const d = wizard.draft; return JSON.stringify([Math.min(wizard.step, 4), d.guestCount, d.date, d.time, d.tablePreference]); }
   queryKey = () => `${this.state.configuration?.configurationId ?? ""}:${this.selection()}:${this.today()}`;
@@ -185,6 +209,7 @@ export class ReservationFlow {
   };
   restart = () => {
     if (this.pending) return;
+    this.editedContactFields.clear();
     this.cancelQueries(); this.set({ wizard: INITIAL_RESERVATION_STATE, availability: emptyAvailability(), confirmation: null, submission: "idle" });
   };
 }

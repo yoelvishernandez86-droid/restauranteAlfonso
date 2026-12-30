@@ -7,7 +7,7 @@ import { reservationErrorMessage } from "../utils/reservationErrors.ts";
 import { captureConfirmationConditions, confirmedReservation } from "../utils/confirmedReservation.ts";
 import type { ConfirmationConditions, CreateReservationDTO, PublicConfiguration } from "../types/reservation-api.type.ts";
 type Intent = { id: string; action: "edit" | "cancel"; actor: number; body: string; key: string; csrf: string; uncertain: boolean; hardBlocked: boolean; original: string; conditions: ConfirmationConditions | null };
-type State = { session: AccountSession | null; status: "idle" | "loading" | "ready" | "error"; busy: boolean; error: string; message: string; reservations: CustomerPage | null; submission: "idle" | "submitting" | "uncertain" | "blocked" };
+type State = { session: AccountSession | null; status: "idle" | "loading" | "ready" | "error"; busy: boolean; error: string; message: string; reservations: CustomerPage | null; submission: "idle" | "submitting" | "uncertain" | "blocked"; completedOperation: { id: string; action: "edit" | "cancel" } | null };
 export function accountError(error: unknown) {
   if (!(error instanceof ReservationAPIError)) return "No se pudo completar la operación. Inténtalo de nuevo.";
   if (error.code === "TOKEN_INVALID") return "El enlace ha caducado o ya se ha utilizado. Solicita uno nuevo.";
@@ -19,7 +19,7 @@ export function accountError(error: unknown) {
 }
 export class AccountFlow {
   api: AccountAPI;
-  private state: State = { session: null, status: "idle", busy: false, error: "", message: "", reservations: null, submission: "idle" };
+  private state: State = { session: null, status: "idle", busy: false, error: "", message: "", reservations: null, submission: "idle", completedOperation: null };
   private listeners = new Set<() => void>();
   private pending: Intent | null = null;
   private task: Promise<void> | null = null;
@@ -33,6 +33,7 @@ export class AccountFlow {
   private failure(error: unknown) { if (error instanceof ReservationAPIError) this.retryUntil = Math.max(this.retryUntil, performance.now() + error.retryAfter * 1000); this.set({ error: accountError(error) }); }
   private accept(session: AccountSession) {
     const changed = session.user?.id !== this.state.session?.user?.id;
+    reservationFlow.syncCustomerContact(session.user);
     this.set({ session, status: "ready", ...(changed ? { reservations: null } : {}) });
     if (this.pending) {
       if (session.user?.id === this.pending.actor) { this.pending.csrf = session.csrf_token; this.set({ submission: this.pending.hardBlocked ? "blocked" : "uncertain", error: this.pending.hardBlocked ? "El restaurante debe comprobar esta operación antes de volver a registrarla." : "Acceso comprobado. Repite la misma operación para recuperar su resultado." }); }
@@ -48,15 +49,17 @@ export class AccountFlow {
     return this.task;
   };
   run = async (action: string, values: object = {}) => {
+    // Un perfil leído antes de login/logout no debe llegar después y restaurar otra identidad.
+    if (this.task) await this.task;
     if (this.state.busy || reservationFlow.hasPending() || this.waitSeconds() || !this.state.session) return;
     if (this.pending && !["login", "logout"].includes(action)) return;
     const csrf = this.state.session.csrf_token;
     this.set({ busy: true, error: "", message: "" });
     try {
       if (action === "login") this.accept(await this.api.login(values, csrf));
-      else if (action === "logout") { this.set({ session: null, reservations: null }); this.accept(await this.api.logout(csrf)); }
+      else if (action === "logout") { reservationFlow.syncCustomerContact(null); this.set({ session: null, reservations: null }); this.accept(await this.api.logout(csrf)); }
       else if (action === "profile") {
-        const user = await this.api.profile(values, csrf); this.set({ session: { ...this.state.session!, user }, message: "Datos personales actualizados." });
+        const user = await this.api.profile(values, csrf); reservationFlow.syncCustomerContact(user); this.set({ session: { ...this.state.session!, user }, message: "Datos personales actualizados." });
       } else if (action === "password-change") { this.accept(await this.api.changePassword(values, csrf)); this.set({ message: "Contraseña actualizada." }); }
       else this.set({ message: (await this.api.action(action, values, csrf)).message });
       if (!this.pending && ["login", "logout", "password-change", "password-reset/confirm"].includes(action)) {
@@ -98,7 +101,7 @@ export class AccountFlow {
         if (JSON.stringify(result.table_ids) !== JSON.stringify(original.table_ids) || JSON.stringify(result.preference) !== JSON.stringify(original.preference)) throw new ReservationAPIError("protocol", 201);
       }
       this.pending = null;
-      this.set({ submission: "idle", reservations: null, message: intent.action === "cancel" ? "Reserva cancelada. Se conserva en tu histórico." : "Reserva actualizada." });
+      this.set({ submission: "idle", reservations: null, completedOperation: { id: intent.id, action: intent.action }, message: intent.action === "cancel" ? "Reserva cancelada. Se conserva en tu histórico." : "Reserva actualizada." });
     } catch (error) {
       this.failure(error);
       const definitive = error instanceof ReservationAPIError && error.kind === "http" && [400, 403, 404, 409, 429].includes(error.status);

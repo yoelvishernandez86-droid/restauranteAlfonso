@@ -38,6 +38,16 @@ function AccountContent({ user }: { user: CustomerProfile }) {
   const [page, setPage] = useState(1);
   const [edit, setEdit] = useState<CustomerReservation | null>(null), [cancel, setCancel] = useState<CustomerReservation | null>(null);
   const locked = state.busy || flow.hasPending();
+  useEffect(() => {
+    let previous = flow.getSnapshot().completedOperation;
+    return flow.subscribe(() => {
+      const completed = flow.getSnapshot().completedOperation;
+      if (completed === previous) return;
+      previous = completed;
+      if (completed?.action === "edit") setEdit(current => current?.id === completed.id ? null : current);
+      if (completed?.action === "cancel") setCancel(current => current?.id === completed.id ? null : current);
+    });
+  }, [flow]);
   useEffect(() => { if (section !== "profile") void flow.loadReservations(section, page); }, [flow, section, page, state.message]);
   return <><div className={styles.actions}><Link to="/reservas" className={styles.link}>Hacer una reserva</Link><button disabled={state.busy} onClick={() => { void flow.run("logout"); }}>Cerrar sesión</button></div>
     <nav className={styles.tabs} aria-label="Secciones de mi cuenta">{([["upcoming", "Próximas reservas"], ["history", "Mi histórico"], ["profile", "Mis datos"]] as const).map(([key, title]) => <button key={key} aria-pressed={section === key} disabled={locked} onClick={() => { setSection(key); setPage(1); }}>{title}</button>)}</nav>

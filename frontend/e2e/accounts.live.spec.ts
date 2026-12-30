@@ -51,10 +51,20 @@ test("registro, verificación, cuenta, autocompletado, edición incierta y cance
   await editor.getByRole("button", { name: "Guardar reserva" }).click();
   await page.getByRole("button", { name: "Repetir la misma operación" }).click();
   await expect(page.getByRole("article")).toContainText("María Actualizada");
+  await expect(page.getByRole("dialog", { name: "Modificar mi reserva" })).toHaveCount(0);
   expect(attempts).toHaveLength(2); expect(attempts[0]).toEqual(attempts[1]);
+  const cancellations: { body: string | null; key: string }[] = [];
+  await page.route(`**/api/v1/accounts/reservations/${receipt.id}/cancel/`, async route => {
+    cancellations.push({ body: route.request().postData(), key: route.request().headers()["idempotency-key"] });
+    if (cancellations.length === 1) { const result = await route.fetch(); expect(result.status()).toBe(201); await route.abort("failed"); }
+    else await route.continue();
+  });
   await page.getByRole("button", { name: "Cancelar mi reserva", exact: true }).click();
   await page.getByRole("button", { name: "Confirmar cancelación", exact: true }).click();
+  await page.getByRole("button", { name: "Repetir la misma operación" }).click();
   await expect(page.getByText("Reserva cancelada. Se conserva en tu histórico.")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Cancelar mi reserva" })).toHaveCount(0);
+  expect(cancellations).toHaveLength(2); expect(cancellations[0]).toEqual(cancellations[1]);
   await page.getByRole("button", { name: "Mi histórico", exact: true }).click();
   await expect(page.getByRole("article")).toContainText("Cancelada");
   await page.getByRole("button", { name: "Mis datos", exact: true }).click();

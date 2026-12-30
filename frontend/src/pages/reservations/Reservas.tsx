@@ -28,7 +28,8 @@ export default function Reservas() {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const transitionLock = useRef(false);
   const pending = flow.hasPending();
-  const interactionsDisabled = state.phase !== "ready" || state.isSubmitting || pending;
+  const interactionsDisabled = state.phase !== "ready" || state.isSubmitting || pending
+    || (state.step === 5 && (account.status === "idle" || account.status === "loading"));
   const today = flow.today();
   const availability = shared.availability;
   const current = availability.key === flow.queryKey() && availability.status === "ready";
@@ -36,12 +37,8 @@ export default function Reservas() {
   const assignment = tables?.requestedAssignment;
 
   useEffect(() => {
-    const user = account.session?.user;
-    if (state.step !== 5 || !user || flow.hasPending()) return;
-    const draft = flow.getSnapshot().wizard.draft;
-    if (!draft.name) flow.dispatch({ type: "update-contact", field: "name", value: user.full_name });
-    if (!draft.phone) flow.dispatch({ type: "update-contact", field: "phone", value: user.mobile });
-  }, [flow, state.step, account.session?.user]);
+    if (account.status === "ready") flow.syncCustomerContact(account.session?.user ?? null);
+  }, [flow, state.step, shared.submission, account.status, account.session?.user]);
 
   useEffect(() => {
     const previousTitle = document.title;
