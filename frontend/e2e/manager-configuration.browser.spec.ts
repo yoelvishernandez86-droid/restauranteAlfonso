@@ -113,6 +113,44 @@ test("inventario, zonas y capacidades se editan mediante formularios adaptables"
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test("con terraza llena permite añadir y recuperar una mesa en el interior disponible", async ({ page }) => {
+  await setup(page);
+  const active = configurationVersion();
+  active.configuration.tables = [
+    ...Array.from({ length: 16 }, (_, i) => ({ id: i < 10 ? i + 1 : i + 11, number: i < 10 ? i + 1 : i + 11,
+      zone: "terraza" as const, normal_chair_count: 2, x: 536 + (i % 4) * 90, y: 146 + Math.floor(i / 4) * 96 })),
+    ...active.configuration.tables.filter(t => t.zone === "interior"),
+  ];
+  await page.route("**/api/v1/manager/configurations/", route => route.fulfill({ json: {
+    active, table_identities: active.configuration.tables.map(t => ({ engine_id: t.id, number: t.number })), table_plan: tablePlan,
+  } }));
+  await page.getByRole("button", { name: "Consultar configuración", exact: true }).click();
+  await page.getByRole("button", { name: "Configuración avanzada", exact: true }).click();
+  const zone = page.getByRole("combobox", { name: "Zona para añadir o recuperar mesas", exact: true });
+  await page.getByRole("button", { name: "Añadir mesa", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("No hay una posición libre en la terraza.");
+  await expect(page.getByRole("group", { name: "Mesa 27 · ID 27", exact: true })).toHaveCount(0);
+  await zone.selectOption("interior");
+  await page.getByRole("button", { name: "Añadir mesa", exact: true }).click();
+  const added = page.getByRole("group", { name: "Mesa 27 · ID 27", exact: true });
+  await expect(added.getByRole("combobox", { name: "Zona", exact: true })).toHaveValue("interior");
+  await expect(added.getByLabel("Posición horizontal en el plano")).toHaveValue("72");
+  await expect(added.getByLabel("Posición vertical en el plano")).toHaveValue("66");
+  await expect(page.getByText("Corrige la distribución antes de activar.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retirar mesa 20", exact: true }).click();
+  await zone.selectOption("terraza");
+  const restore = page.getByRole("combobox", { name: "Recuperar una mesa del inventario histórico", exact: true });
+  await restore.selectOption("20");
+  await expect(page.getByRole("alert")).toContainText("No hay una posición libre en la terraza para recuperar la mesa.");
+  await expect(page.getByRole("group", { name: "Mesa 20 · ID 20", exact: true })).toHaveCount(0);
+  await zone.selectOption("interior");
+  await restore.selectOption("20");
+  const recovered = page.getByRole("group", { name: "Mesa 20 · ID 20", exact: true });
+  await expect(recovered.getByRole("combobox", { name: "Zona", exact: true })).toHaveValue("interior");
+  await expect(recovered.getByLabel("Número de mesa")).toHaveAttribute("readonly", "");
+  await expect(page.getByText("Corrige la distribución antes de activar.")).toHaveCount(0);
+});
+
 test("los conflictos impiden activar y editar invalida la validación anterior", async ({ page }) => {
   await setup(page, { conflict: true }); await prepare(page);
   await page.getByRole("button", { name: "Validar compatibilidad" }).click();

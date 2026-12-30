@@ -41,6 +41,7 @@ export default function ManagerConfiguration({ disabled }: { disabled: boolean }
   const session = useSyncExternalStore(managerFlow.subscribe, managerFlow.getSnapshot).session;
   const [state, setState] = useState<ConfigurationState | null>(null), [editor, setEditor] = useState<ManagerConfiguration | null>(null);
   const [rules, setRules] = useState<RuleText | null>(null), [dirty, setDirty] = useState(false), [tab, setTab] = useState<"general" | "advanced">("general");
+  const [tableZone, setTableZone] = useState<"terraza" | "interior">("terraza");
   const [draft, setDraft] = useState<ConfigurationVersion | null>(null), [validation, setValidation] = useState<ConfigurationValidation | null>(null);
   const [history, setHistory] = useState<ConfigurationHistory | null>(null), [selected, setSelected] = useState<ConfigurationVersion | null>(null);
   const [error, setError] = useState(""), [busy, setBusy] = useState(false), [confirm, setConfirm] = useState(false);
@@ -89,17 +90,17 @@ export default function ManagerConfiguration({ disabled }: { disabled: boolean }
   }
   function addTable() {
     if (!editor || !state) return;
-    const position = freeTablePosition(editor.tables, "terraza", state.table_plan);
-    if (!position) { setError("No hay una posición libre en la terraza. Recoloca o retira una mesa de la propuesta antes de añadir otra."); return; }
+    const position = freeTablePosition(editor.tables, tableZone, state.table_plan);
+    if (!position) { setError(`No hay una posición libre en ${tableZone === "terraza" ? "la terraza" : "el interior"}. Recoloca o retira una mesa de la propuesta antes de añadir otra.`); return; }
     const id = Math.max(0, ...state.table_identities.map(t => t.engine_id), ...editor.tables.map(t => t.id)) + 1;
     const number = Math.max(0, ...state.table_identities.map(t => t.number), ...editor.tables.map(t => t.number)) + 1;
-    edited({ ...editor, tables: [...editor.tables, { id, number, zone: "terraza", normal_chair_count: 2, ...position }] });
+    edited({ ...editor, tables: [...editor.tables, { id, number, zone: tableZone, normal_chair_count: 2, ...position }] });
   }
   function restoreTable(identity: { engine_id: number; number: number }) {
     if (!editor || !state) return;
-    const position = freeTablePosition(editor.tables, "terraza", state.table_plan);
-    if (!position) { setError("No hay una posición libre en la terraza para recuperar la mesa. Revisa la distribución propuesta."); return; }
-    edited({ ...editor, tables: [...editor.tables, { id: identity.engine_id, number: identity.number, zone: "terraza", normal_chair_count: 2, ...position }] });
+    const position = freeTablePosition(editor.tables, tableZone, state.table_plan);
+    if (!position) { setError(`No hay una posición libre en ${tableZone === "terraza" ? "la terraza" : "el interior"} para recuperar la mesa. Revisa la distribución propuesta.`); return; }
+    edited({ ...editor, tables: [...editor.tables, { id: identity.engine_id, number: identity.number, zone: tableZone, normal_chair_count: 2, ...position }] });
   }
   return <section className={styles.panel} aria-labelledby="manager-configuration-title">
     <div className={styles.title}><div><p className={styles.eyebrow}>Gestión del restaurante</p><h2 id="manager-configuration-title">Configuración del restaurante</h2><p>Un horario común para todos los días. Las reservas existentes conservan sus condiciones.</p></div><button disabled={locked} onClick={() => { void load(); }}>{state ? "Recargar configuración activa" : "Consultar configuración"}</button></div>
@@ -133,6 +134,7 @@ export default function ManagerConfiguration({ disabled }: { disabled: boolean }
             <label>Sillas ordinarias<input type="number" min="1" max={2147483647} required value={table.normal_chair_count} onChange={event => edited({ ...editor, tables: editor.tables.map((t, i) => i === index ? { ...t, normal_chair_count: Number(event.target.value) } : t) })} /></label>
             {(["x", "y"] as const).map(key => <label key={key}>Posición {key === "x" ? "horizontal" : "vertical"} en el plano<input type="number" step="any" required value={table[key]} onChange={event => edited({ ...editor, tables: editor.tables.map((t, i) => i === index ? { ...t, [key]: Number(event.target.value) } : t) })} /></label>)}
           </div><button type="button" onClick={() => edited({ ...editor, tables: editor.tables.filter(t => t.id !== table.id) })}>Retirar mesa {table.number}</button></fieldset>)}</div>
+          <label>Zona para añadir o recuperar mesas<select value={tableZone} onChange={event => setTableZone(event.target.value as "terraza" | "interior")}><option value="terraza">Terraza</option><option value="interior">Interior</option></select></label>
           <button type="button" onClick={addTable}>Añadir mesa</button>
           {state.table_identities.some(t => !editor.tables.some(table => table.id === t.engine_id)) && <label>Recuperar una mesa del inventario histórico<select value="" onChange={event => { const identity = state.table_identities.find(t => t.engine_id === Number(event.target.value)); if (identity) restoreTable(identity); }}><option value="">Selecciona una mesa</option>{state.table_identities.filter(t => !editor.tables.some(table => table.id === t.engine_id)).map(t => <option key={t.engine_id} value={t.engine_id}>Mesa {t.number} · ID {t.engine_id}</option>)}</select></label>}
           <h3>Capacidades</h3><div className={styles.grid}>{(["seats_per_table", "single_table_capacity", "single_table_head_seats", "group_head_seats"] as const).map(key => <label key={key}>{settingLabels[key]}<input type="number" min={key.includes("head_seats") ? 0 : 1} max={2147483647} step="1" required value={editor.assignment[key]} onChange={event => edited({ ...editor, assignment: { ...editor.assignment, [key]: Number(event.target.value) } })} /></label>)}</div>
