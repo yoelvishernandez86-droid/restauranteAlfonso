@@ -58,6 +58,7 @@ export class ReservationFlow {
     if (this.pending) return;
     const nextId = customer?.id ?? null;
     const changed = this.contactCustomerId !== undefined && this.contactCustomerId !== nextId;
+    if (changed && this.state.confirmation) this.restart();
     let draft = this.state.wizard.draft;
     if (changed) {
       draft = { ...draft, name: "", phone: "", ...(this.contactCustomerId !== null ? { observations: "" } : {}) };

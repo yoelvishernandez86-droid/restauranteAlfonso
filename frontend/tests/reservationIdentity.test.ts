@@ -59,6 +59,30 @@ test("reiniciar permite autocompletar otra reserva del mismo cliente", async () 
   assert.equal(flow.getSnapshot().wizard.draft.name, carlos.full_name);
 });
 
+test("el comprobante se conserva para el mismo cliente y se retira al cambiar de identidad", async () => {
+  const { flow } = harness(); await readyAtContact(flow); flow.syncCustomerContact(carlos);
+  await flow.submit();
+  const receipt = flow.getSnapshot().confirmation;
+  assert.ok(receipt);
+  flow.syncCustomerContact({ ...carlos, full_name: "Carlos Actualizado" });
+  assert.equal(flow.getSnapshot().confirmation, receipt);
+  flow.syncCustomerContact(ana);
+  assert.equal(flow.getSnapshot().confirmation, null);
+  assert.equal(flow.getSnapshot().wizard.confirmationCode, null);
+  assert.equal(flow.getSnapshot().submission, "idle");
+  assert.equal(flow.getSnapshot().wizard.step, 1);
+  assert.equal(flow.getSnapshot().wizard.draft.name, "");
+  assert.equal(flow.getSnapshot().wizard.draft.phone, "");
+});
+
+test("cerrar sesión retira el comprobante del cliente anterior", async () => {
+  const { flow } = harness(); await readyAtContact(flow); flow.syncCustomerContact(carlos);
+  await flow.submit(); assert.ok(flow.getSnapshot().confirmation);
+  flow.syncCustomerContact(null);
+  assert.equal(flow.getSnapshot().confirmation, null);
+  assert.equal(flow.getSnapshot().wizard.confirmationCode, null);
+});
+
 test("los cambios de sesión o perfil no alteran una confirmación incierta ni sus reintentos", async () => {
   const attempts: { body: unknown; key: string | null }[] = [];
   const { flow } = harness(call => {

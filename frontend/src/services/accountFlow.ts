@@ -33,6 +33,8 @@ export class AccountFlow {
   private failure(error: unknown) { if (error instanceof ReservationAPIError) this.retryUntil = Math.max(this.retryUntil, performance.now() + error.retryAfter * 1000); this.set({ error: accountError(error) }); }
   private accept(session: AccountSession) {
     const changed = session.user?.id !== this.state.session?.user?.id;
+    // Los intentos pendientes conservan su propio token; este es para futuras reservas.
+    reservationFlow.api.csrf = session.csrf_token;
     reservationFlow.syncCustomerContact(session.user);
     this.set({ session, status: "ready", ...(changed ? { reservations: null } : {}) });
     if (this.pending) {
@@ -45,7 +47,7 @@ export class AccountFlow {
     if (this.task) return this.task;
     if (!force && this.state.status === "ready") return Promise.resolve();
     this.set({ status: "loading" });
-    this.task = this.api.session().then(s => this.accept(s)).catch(e => { this.failure(e); this.set({ status: "error", session: null, reservations: null }); }).finally(() => { this.task = null; });
+    this.task = this.api.session().then(s => this.accept(s)).catch(e => { reservationFlow.syncCustomerContact(null); this.failure(e); this.set({ status: "error", session: null, reservations: null }); }).finally(() => { this.task = null; });
     return this.task;
   };
   run = async (action: string, values: object = {}) => {
@@ -64,7 +66,11 @@ export class AccountFlow {
       else this.set({ message: (await this.api.action(action, values, csrf)).message });
       if (!this.pending && ["login", "logout", "password-change", "password-reset/confirm"].includes(action)) {
         await reservationFlow.loadConfiguration(true);
-        this.accept(await this.api.session());
+        this.accept(await this.api.session().catch(error => {
+          reservationFlow.syncCustomerContact(null);
+          this.set({ status: "error", session: null, reservations: null });
+          throw error;
+        }));
       }
     } catch (error) { this.failure(error); if (error instanceof ReservationAPIError && error.status === 403 && error.code !== "INVALID_CREDENTIALS") this.set({ session: null, reservations: null, status: "error" }); }
     finally { this.set({ busy: false }); }
