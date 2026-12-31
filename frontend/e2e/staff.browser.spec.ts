@@ -195,6 +195,18 @@ test("llegar conserva la visita activa y finalizar mantiene el histórico", asyn
   await expect(card).toContainText("Finalizada"); await expect(card.getByRole("button")).toHaveCount(0);
 });
 
+test("la agenda permite ajustar la estimación al llegar sin cambiar las condiciones confirmadas", async ({ page }) => {
+  const h = await setup(page); await page.goto("/personal");
+  const card = page.getByRole("article", { name: "Cliente de prueba" });
+  const duration = card.getByLabel("Duración estimada desde la llegada (minutos)");
+  await expect(duration).toHaveValue("");
+  await duration.fill("25");
+  await card.getByRole("button", { name: "Registrar llegada", exact: true }).click();
+  await expect(card).toContainText("En el restaurante");
+  expect(JSON.parse(h.calls.find(call => call.path.endsWith("/arrive/"))!.body!)).toEqual({ expected_revision: 1, duration_minutes: 25 });
+  await expect(card).toContainText("13:00");
+});
+
 test("ausencias y cancelaciones requieren confirmación y conservan sus filas", async ({ page }) => {
   const h = await setup(page, { late: true }); h.add({ ...structuredClone(staffReservation), id: randomUUID(), name: "Otra reserva" });
   await page.goto("/personal");

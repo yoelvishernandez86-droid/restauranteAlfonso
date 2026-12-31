@@ -372,7 +372,8 @@ def update_reservation_contact(restaurant_id, reservation_id, contact, *, expect
                        fingerprint=fingerprint, reference=reference, event_type="contact_updated", before=before, reason=reason)
 
 
-def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason="", customer=False):
+def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason="", customer=False,
+                duration_minutes=None):
     transitions = {
         Reservation.Status.ARRIVED: (Reservation.Status.CONFIRMED,),
         Reservation.Status.COMPLETED: (Reservation.Status.ARRIVED,),
@@ -380,6 +381,10 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
         Reservation.Status.NO_SHOW: (Reservation.Status.CONFIRMED,),
     }
     payload = {"operation": target, "id": str(reservation_id), "expected_revision": expected_revision, "reason": reason}
+    if duration_minutes is not None:
+        if target != Reservation.Status.ARRIVED:
+            raise ServiceError("INVALID_INPUT")
+        payload["duration_minutes"] = duration_minutes
     with restaurant_transaction(restaurant_id) as restaurant:
         if customer:
             if target != Reservation.Status.CANCELLED:
@@ -400,7 +405,7 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
         block = reservation.resource_block
         if target == Reservation.Status.ARRIVED:
             from .occupancy import start_for_reservation
-            start_for_reservation(restaurant, reservation, actor, reference)
+            start_for_reservation(restaurant, reservation, actor, reference, duration_minutes=duration_minutes)
             block.refresh_from_db()
         elif target == Reservation.Status.COMPLETED:
             from .occupancy import release_for_reservation

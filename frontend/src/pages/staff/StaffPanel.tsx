@@ -14,6 +14,7 @@ import ManagerConfiguration from "../account/ManagerConfiguration.tsx";
 import { managerConfigurationFlow } from "../../services/managerConfigurationFlow.ts";
 import PhysicalFloor from "./PhysicalFloor.tsx";
 import { occupancyFlow } from "../../services/occupancyFlow.ts";
+import ReservationArrival from "./ReservationArrival.tsx";
 
 const statuses = { confirmed: "Confirmada", arrived: "En el restaurante", completed: "Finalizada", cancelled: "Cancelada", no_show: "No se presentó" };
 const origins = { online: "Web", phone: "Teléfono", staff_manual: "En el local" };
@@ -51,7 +52,9 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
     // Espera al desmontaje del diálogo: mientras sea modal, el fondo es inert.
     if (!form && !confirmation && (closed || state.message)) heading.current?.focus();
   }, [form, confirmation, state.message]);
-  const act = (reservation: StaffReservation, action: StaffAction) => { void flow.save(action, { expected_revision: reservation.revision }, reservation); };
+  const act = (reservation: StaffReservation, action: StaffAction, duration?: number) => {
+    void flow.save(action, { expected_revision: reservation.revision, ...(duration === undefined ? {} : { duration_minutes: duration }) }, reservation);
+  };
   const moveDay = (delta: number) => { const day = agenda && addCalendarDays(agenda.date, delta); if (day) flow.setDate(day); };
   async function login(event: FormEvent) { event.preventDefault(); await flow.login(username, password); setPassword(""); }
   const notice = <>{flow.hasUnresolved() && <div className={styles.notice}><p>Hay una operación pendiente de comprobar. Conservamos su solicitud original. Accede con la misma cuenta para recuperarla; si no puedes, consulta al encargado antes de registrarla de nuevo.</p><button className={styles.secondary} disabled={state.loading || state.submission === "submitting" || state.sessionStatus === "loading" || wait > 0} onClick={() => { void flow.loadSession(true); }}>Comprobar sesión</button></div>}{state.error && !form && <p role="alert" className={styles.notice}>{state.error}</p>}{wait > 0 && <p role="status" className={styles.notice}>Espera {wait} segundos antes de volver a consultar.</p>}{state.message && <p role="status" className={styles.success}>{state.message}</p>}{state.submission === "uncertain" && !form && <button className={styles.primary} disabled={wait > 0} onClick={() => { void flow.retry(); }}>Repetir la misma operación</button>}</>;
@@ -71,7 +74,7 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
             {reservation.notes && <p className={styles.notes}><strong>Observaciones:</strong> {reservation.notes}</p>}
             {manager && reservation.status === "no_show" && <button className={styles.secondary} disabled={unavailable} onClick={() => setCorrection(reservation)}>Corregir ausencia</button>}
             {(reservation.status === "confirmed" || reservation.status === "arrived") && <div className={styles.cardActions}>
-              {reservation.status === "confirmed" ? <><button className={styles.primary} disabled={unavailable} onClick={() => act(reservation, "arrive")}>Registrar llegada</button><button className={styles.secondary} disabled={unavailable} onClick={() => setForm({ reservation })}>Modificar</button><button className={styles.secondary} disabled={unavailable || Date.parse(agenda.calculated_at) < Date.parse(reservation.starts_at)} onClick={() => setConfirmation({ reservation, action: "no-show" })}>No se presentó</button><button className={styles.secondary} disabled={unavailable} onClick={() => setConfirmation({ reservation, action: "cancel" })}>Cancelar</button></> : <button className={styles.primary} disabled={unavailable} onClick={() => act(reservation, "complete")}>Finalizar visita</button>}
+              {reservation.status === "confirmed" ? <><ReservationArrival disabled={unavailable} buttonClassName={styles.primary} onArrive={duration => act(reservation, "arrive", duration)} /><button className={styles.secondary} disabled={unavailable} onClick={() => setForm({ reservation })}>Modificar</button><button className={styles.secondary} disabled={unavailable || Date.parse(agenda.calculated_at) < Date.parse(reservation.starts_at)} onClick={() => setConfirmation({ reservation, action: "no-show" })}>No se presentó</button><button className={styles.secondary} disabled={unavailable} onClick={() => setConfirmation({ reservation, action: "cancel" })}>Cancelar</button></> : <button className={styles.primary} disabled={unavailable} onClick={() => act(reservation, "complete")}>Finalizar visita</button>}
             </div>}
           </article>)}</div></>}
         {!agenda && !state.loading && !state.error && <p role="status">Cargando agenda…</p>}

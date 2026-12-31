@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { floorFixture, occupancyFixture } from "../tests/occupancyFixtures.ts";
-import { staffAgenda, staffSession } from "../tests/staffFixtures.ts";
+import { staffAgenda, staffReservation, staffSession } from "../tests/staffFixtures.ts";
 import { json, failure } from "../tests/publicApiFixtures.ts";
 import type { Floor, Occupancy } from "../src/services/occupancy-api.ts";
 
-async function setup(page: Page, options: { loseResponse?: boolean; conflict?: boolean; overdue?: boolean } = {}) {
+async function setup(page: Page, options: { loseResponse?: boolean; conflict?: boolean; overdue?: boolean; reservation?: boolean } = {}) {
   let rows: Occupancy[] = options.overdue ? [{ ...occupancyFixture, started_at: "2030-06-15T08:00:00Z", overdue: true, estimated_end_at: "2030-06-15T08:59:00Z" }] : [];
   let revision = 2, authenticated = true, actor = 8;
   const writes: { body: string | null; key: string }[] = [], receipts = new Map<string, Occupancy>();
+  const reservation = { id: staffReservation.id, revision: 1, name: staffReservation.name, confirmation_code: staffReservation.confirmation_code,
+    guest_count: 2, table_ids: [1], starts_at: staffReservation.starts_at, ends_at: staffReservation.ends_at };
   const floor = (): Floor => ({ ...structuredClone(floorFixture), availability_revision: revision, occupancies: structuredClone(rows),
+    reservations: options.reservation && !rows.some(row => row.reservation_id === reservation.id) ? [reservation] : [],
     tables: floorFixture.tables.map(t => { const row = rows.find(o => o.table_ids.includes(t.id)); return { ...t, state: row ? "occupied" : "free", occupancy_id: row?.id ?? null }; }) });
   await page.route("**/api/v1/**", async route => {
     const request = route.request(), path = new URL(request.url()).pathname;
@@ -28,7 +31,9 @@ async function setup(page: Page, options: { loseResponse?: boolean; conflict?: b
         const target = rows.find(o => path.includes(o.id));
         const row: Occupancy = target ? { ...target, revision: target.revision + 1, table_ids: body.table_ids ?? target.table_ids, guest_count: body.guest_count ?? target.guest_count,
           estimated_end_at: body.estimated_end_at ?? "2030-06-15T10:45:00Z", ended_at: path.endsWith("release/") ? "2030-06-15T09:10:00Z" : null, overdue: false }
-          : { ...occupancyFixture, id: randomUUID(), table_ids: body.table_ids, guest_count: body.guest_count, created_by_id: actor };
+          : { ...occupancyFixture, id: randomUUID(), table_ids: body.table_ids ?? reservation.table_ids, guest_count: body.guest_count ?? reservation.guest_count,
+            reservation_id: body.reservation_id ?? null, created_by_id: actor,
+            ...(body.reservation_id ? { estimated_end_at: body.duration_minutes ? new Date(Date.parse(occupancyFixture.started_at) + body.duration_minutes * 60_000).toISOString() : reservation.ends_at } : {}) };
         rows = [...rows.filter(o => o.id !== row.id), ...(row.ended_at ? [] : [row])]; receipts.set(key, row); revision++;
         if (options.loseResponse && writes.length === 1) { await route.abort("failed"); return; }
         response = json(row, 201);
@@ -46,6 +51,35 @@ async function occupy(page: Page) {
   await expect(page.getByLabel("Duración estimada (minutos)")).toHaveValue("90");
   await page.getByRole("button", { name: "Ocupar mesas", exact: true }).click();
 }
+
+for (const duration of [undefined, 25]) {
+  test(`el plano registra la llegada con ${duration === undefined ? "el final confirmado" : "duración estimada ajustada"}`, async ({ page }) => {
+    const h = await setup(page, { reservation: true });
+    const field = page.getByLabel("Duración estimada desde la llegada (minutos)");
+    await expect(field).toHaveValue("");
+    if (duration !== undefined) await field.fill(String(duration));
+    await page.getByRole("button", { name: `Sentar reserva ${staffReservation.confirmation_code}`, exact: true }).click();
+    await expect(page.getByRole("button", { name: "Mesa 1, terraza, ocupada", exact: true })).toBeVisible();
+    expect(h.writes).toHaveLength(1);
+    expect(JSON.parse(h.writes[0].body!)).toEqual({ reservation_id: staffReservation.id, expected_reservation_revision: 1,
+      expected_configuration_id: 1, ...(duration === undefined ? {} : { duration_minutes: duration }) });
+  });
+}
+
+test("la confirmación de un sobrepaso no se aplica al añadir mesas o comensales desde el editor", async ({ page }) => {
+  const h = await setup(page, { overdue: true, conflict: true });
+  await page.getByRole("button", { name: "Mesa 1, terraza, ocupada", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Prolongar 15 minutos", exact: true }).click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Mesa 2", exact: true }).click();
+  await dialog.getByLabel("Comensales", { exact: true }).fill("4");
+  await dialog.getByLabel("Minutos estimados restantes").fill("30");
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Guardar ocupación", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  expect(JSON.parse(h.writes.at(-1)!.body!)).toMatchObject({ table_ids: [1, 2], guest_count: 4, confirm_conflicts: false });
+});
 
 test("ocupa sin contacto, añade y traslada mesas, cambia comensales y libera con botones táctiles", async ({ page }) => {
   const h = await setup(page); await occupy(page);

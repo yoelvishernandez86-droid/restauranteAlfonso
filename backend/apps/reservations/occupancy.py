@@ -110,7 +110,8 @@ def _assignment(restaurant, configuration, table_ids, guests, reference, end, *,
     if set(table_ids) & busy:
         raise ServiceError("OCCUPANCY_TABLE_OCCUPIED")
     chairs, _ = get_resource_usage(reference, end, tuple(_resource_input(b, reference) for b in physical))
-    assignment = _group(configuration, table_ids, guests, {t.id for t in configuration.tables} - busy, chairs)
+    assignment = _group(configuration, table_ids, guests, {t.id for t in configuration.tables} - busy,
+                        0 if acknowledge else chairs)
     conflicts = []
     for block in blocks:
         if block.reservation_id and set(table_ids) & {a.table.engine_id for a in block.allocations.all()}:
@@ -124,6 +125,8 @@ def _assignment(restaurant, configuration, table_ids, guests, reference, end, *,
 
 
 def _new(restaurant, actor, reference, configuration, version, table_ids, guests, end, reservation=None, acknowledge=False):
+    if end <= reference:
+        raise ServiceError("OCCUPANCY_ESTIMATE_REQUIRED")
     assignment, conflicts = _assignment(restaurant, configuration, table_ids, guests, reference, end,
                                        reservation_id=reservation.pk if reservation else None, acknowledge=acknowledge)
     if reservation:
@@ -139,12 +142,20 @@ def _new(restaurant, actor, reference, configuration, version, table_ids, guests
     return occupancy
 
 
-def start_for_reservation(restaurant, reservation, actor, reference):
+def _estimated_end(reference, configuration, reservation=None, duration_minutes=None):
+    if duration_minutes is None:
+        return reservation.ends_at if reservation else reference + timedelta(minutes=configuration.reservation.duration_minutes)
+    if type(duration_minutes) is not int or not 1 <= duration_minutes <= 1440:
+        raise ServiceError("INVALID_INPUT")
+    return reference + timedelta(minutes=duration_minutes)
+
+
+def start_for_reservation(restaurant, reservation, actor, reference, *, duration_minutes=None):
     """También las llegadas de los endpoints anteriores crean ocupación física."""
     version, configuration = _configuration(restaurant)
     ids = list(reservation.resource_block.allocations.order_by("position").values_list("table__engine_id", flat=True))
     return _new(restaurant, actor, reference, configuration, version, ids, reservation.guest_count,
-                reference + timedelta(minutes=configuration.reservation.duration_minutes), reservation)
+                _estimated_end(reference, configuration, reservation, duration_minutes), reservation)
 
 
 def _booking_transition(booking, actor, reference, target, before=None):
@@ -194,12 +205,10 @@ def command(restaurant_id, *, context, key, action="create", occupancy_id=None, 
             ids = values.get("table_ids")
             if ids is None and reservation:
                 ids = list(reservation.resource_block.allocations.order_by("position").values_list("table__engine_id", flat=True))
-            duration = values.get("duration_minutes", configuration.reservation.duration_minutes)
-            if type(duration) is not int or not 1 <= duration <= 1440:
-                raise ServiceError("INVALID_INPUT")
+            end = _estimated_end(reference, configuration, reservation, values.get("duration_minutes"))
             booking_before = services.reservation_snapshot(reservation) if reservation else None
             occupancy = _new(restaurant, actor, reference, configuration, version, ids or [], guests,
-                             reference + timedelta(minutes=duration), reservation)
+                             end, reservation)
             if reservation:
                 _booking_transition(reservation, actor, reference, Reservation.Status.ARRIVED, booking_before)
             result = snapshot(occupancy, reference)
@@ -224,8 +233,10 @@ def command(restaurant_id, *, context, key, action="create", occupancy_id=None, 
                 if end <= reference:
                     raise ServiceError("OCCUPANCY_ESTIMATE_REQUIRED")
                 ids, guests = values.get("table_ids", before["table_ids"]), values.get("guest_count", occupancy.guest_count)
+                acknowledge = (values.get("confirm_conflicts") is True
+                               and set(ids).issubset(before["table_ids"]) and guests <= occupancy.guest_count)
                 assignment, conflicts = _assignment(restaurant, configuration, ids, guests, reference, end,
-                    occupancy_id=occupancy.pk, acknowledge=values.get("confirm_conflicts") is True)
+                    occupancy_id=occupancy.pk, acknowledge=acknowledge)
                 occupancy.guest_count, occupancy.configuration = guests, version
                 occupancy.zone, occupancy.head_seats_used, occupancy.is_exceptional = assignment.zone, assignment.head_seats_used, assignment.is_exceptional
                 occupancy.estimated_end_at, occupancy.updated_at = end, reference

@@ -3076,7 +3076,7 @@
           "Personal"
         ],
         "summary": " Registrar llegada",
-        "description": "confirmed → arrived; conserva recursos y cupo. Llegar no finaliza la reserva. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "description": "confirmed → arrived; conserva recursos y cupo. Llegar no finaliza la reserva. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso. Crea una ocupación física hasta el final originalmente confirmado; una llegada ligeramente tardía no desplaza ese final. duration_minutes opcional (1–1440) ajusta la estimación desde la llegada. Si el final confirmado ya venció, requiere duración explícita (409 OCCUPANCY_ESTIMATE_REQUIRED).",
         "security": [
           {
             "sessionCookie": [],
@@ -3341,7 +3341,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffTransition"
+                "$ref": "#/components/schemas/StaffArrival"
               }
             }
           }
@@ -10329,7 +10329,7 @@
           "Encargado"
         ],
         "summary": " Registrar llegada",
-        "description": "Sesión privada del encargado; cookies separadas de la tablet. Permisos operativos y de histórico verificados desde el backend.",
+        "description": "Sesión privada del encargado; cookies separadas de la tablet. Permisos operativos y de histórico verificados desde el backend. Crea una ocupación física hasta el final originalmente confirmado; una llegada ligeramente tardía no desplaza ese final. duration_minutes opcional (1–1440) ajusta la estimación desde la llegada. Si el final confirmado ya venció, requiere duración explícita (409 OCCUPANCY_ESTIMATE_REQUIRED).",
         "security": [
           {
             "managerSessionCookie": [],
@@ -10594,7 +10594,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffTransition"
+                "$ref": "#/components/schemas/StaffArrival"
               }
             }
           }
@@ -14796,7 +14796,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "sessionCookie": []
@@ -15041,7 +15041,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "sessionCookie": [],
@@ -15311,7 +15311,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "sessionCookie": [],
@@ -15590,7 +15590,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "sessionCookie": [],
@@ -15869,7 +15869,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "sessionCookie": []
@@ -16125,7 +16125,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "managerSessionCookie": []
@@ -16370,7 +16370,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "managerSessionCookie": [],
@@ -16640,7 +16640,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "managerSessionCookie": [],
@@ -16919,7 +16919,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "managerSessionCookie": [],
@@ -17198,7 +17198,7 @@
         "tags": [
           "Ocupación física"
         ],
-        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida no libera recursos y bloquea nuevas asignaciones incompatibles hasta actualizar o liberar.",
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
         "security": [
           {
             "managerSessionCookie": []
@@ -20501,7 +20501,8 @@
           "duration_minutes": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 1440
+            "maximum": 1440,
+            "description": "Minutos estimados desde el registro de la llegada. Si se omite, conserva el final originalmente confirmado; si ya venció, se exige una duración explícita. Sin reserva, la omisión usa la duración de configuración."
           },
           "reservation_id": {
             "type": "string",
@@ -20535,7 +20536,7 @@
             ]
           }
         ],
-        "description": "Sin reserva: mesas y comensales, sin contacto ni alta de reserva. Llegada: reserva y revisión; si faltan mesas o comensales usa los previstos. Duración por defecto de configuración, editable 1–1440 minutos."
+        "description": "Sin reserva: mesas y comensales, sin contacto ni alta de reserva; duración por defecto de configuración. Llegada: reserva y revisión; si faltan mesas o comensales usa los previstos, y si falta duración conserva el final originalmente confirmado. duration_minutes opcional (1–1440) cuenta desde el registro; si el final confirmado ya venció se exige duración explícita. La reserva conserva intervalo, duración, recursos e historial."
       },
       "PhysicalOccupancyEdit": {
         "type": "object",
@@ -20577,7 +20578,8 @@
             "maximum": 1440
           },
           "confirm_conflicts": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Registra conflictos de una ocupación real existente con reservas o sillas de otros grupos. Solo permite mantener o reducir sus mesas y comensales. Añadir mesas, trasladar o aumentar comensales requiere compatibilidad ordinaria aunque se confirme. Nunca permite usar mesas ocupadas por otro grupo; conserva reservas, recursos e historial."
           }
         },
         "required": [
@@ -20696,6 +20698,32 @@
           "occupancy",
           "events"
         ]
+      },
+      "StaffArrival": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutos estimados desde el registro de la llegada. Si se omite, conserva el final originalmente confirmado; si ya venció, se exige una duración explícita."
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "description": "Llegada física sin cambiar el intervalo, duración ni recursos originales de la reserva. Misma semántica que la llegada desde el plano."
       }
     },
     "securitySchemes": {

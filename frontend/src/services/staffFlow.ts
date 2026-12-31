@@ -125,7 +125,7 @@ export class StaffFlow {
     }).finally(() => { if (generation === this.generation) { this.agendaTask = null; this.set({ loading: false }); } });
     return this.agendaTask;
   };
-  save = (action: StaffAction, data: StaffCreate | StaffEdit | { expected_revision: number; reason?: string }, target?: StaffReservation, configuration?: PublicConfiguration): Promise<boolean> => {
+  save = (action: StaffAction, data: StaffCreate | StaffEdit | { expected_revision: number; reason?: string; duration_minutes?: number }, target?: StaffReservation, configuration?: PublicConfiguration): Promise<boolean> => {
     if (this.writeTask) return this.writeTask;
     if (this.pending || !this.state.session?.authenticated || this.waitSeconds()) return Promise.resolve(false);
     if ((action === "create" || action === "edit") && !configuration) { this.set({ error: "Actualiza las condiciones del formulario antes de guardar." }); return Promise.resolve(false); }

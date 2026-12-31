@@ -6,7 +6,7 @@ from django.utils import timezone as django_timezone
 
 from .domain.availability import get_arrival_slot_bounds
 from .domain.compatibility import ConfirmedConditions
-from .domain.dates import get_local_date_key, get_local_minute_of_day
+from .domain.dates import get_local_date_key, get_local_minute_of_day, local_datetime_to_instant
 from .domain.types import ExistingArrival, ExistingReservation, TableAssignment, TablePreference
 from .models import Reservation, ResourceBlock
 
@@ -16,7 +16,12 @@ ARRIVAL_STATUSES = (Reservation.Status.CONFIRMED, Reservation.Status.ARRIVED, Re
 
 def effective_resource_end(block, reference):
     if block.occupancy_id and block.occupancy.ended_at is None and block.ends_at <= reference:
-        return datetime.max.replace(tzinfo=timezone.utc)
+        configuration = block.restaurant.active_configuration
+        closing = local_datetime_to_instant(get_local_date_key(reference, configuration.time_zone),
+                                           configuration.closing_time, configuration.time_zone)
+        # La presencia sigue activa; su proyección incierta alcanza solo el
+        # servicio actual y se vuelve a evaluar con la siguiente lectura.
+        return max(reference + timedelta(microseconds=1), closing or reference)
     return block.ends_at
 
 
@@ -32,12 +37,12 @@ def resource_blocks(restaurant_id, starts_at, ends_at, reference, *, exclude_id=
         restaurant_id=restaurant_id, blocks_availability=True,
         starts_at__lt=ends_at,
     ).filter(Q(ends_at__gt=starts_at) | Q(occupancy__isnull=False, occupancy__ended_at__isnull=True,
-                                       ends_at__lte=reference)).select_related("occupancy").prefetch_related("allocations__table")
+                                       ends_at__lte=reference)).select_related("occupancy", "restaurant__active_configuration").prefetch_related("allocations__table")
     if exclude_id is not None:
         blocks = blocks.exclude(Q(reservation_id=exclude_id) | Q(occupancy__reservation_id=exclude_id))
     if exclude_occupancy_id is not None:
         blocks = blocks.exclude(occupancy_id=exclude_occupancy_id)
-    return blocks
+    return tuple(block for block in blocks if effective_resource_end(block, reference) > starts_at)
 
 
 def reservation_inputs(restaurant_id, starts_at, ends_at, *, exclude_id=None, reference=None):

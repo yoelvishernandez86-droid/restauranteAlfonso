@@ -1,0 +1,5 @@
+.form { display: grid; gap: 8px; max-width: 100%; }
+.form label { display: grid; gap: 8px; }
+.form input { width: 100%; min-width: 0; min-height: 56px; padding: 12px; border: 1px solid #777; border-radius: 8px; background: #080808; color: #fff; font: inherit; }
+.form input:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 3px; }
+.form small { color: var(--color-text-secondary); }

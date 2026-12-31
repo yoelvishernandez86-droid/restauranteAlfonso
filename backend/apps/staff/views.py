@@ -13,7 +13,7 @@ from core.public_api import PublicAPIError, PublicAPIView, PublicRateThrottle, i
 
 from . import services
 from .serializers import (
-    AgendaQuerySerializer, LoginSerializer, StaffCreateSerializer, StaffEditSerializer,
+    AgendaQuerySerializer, ArrivalSerializer, LoginSerializer, StaffCreateSerializer, StaffEditSerializer,
     StaffSlotsQuerySerializer, StaffTablesQuerySerializer, TransitionSerializer,
 )
 from apps.accounts import services as account_services
@@ -129,5 +129,6 @@ class TransitionView(StaffView):
             raise PublicAPIError("NOT_FOUND", 404)
         validated(EmptyQuerySerializer, request.query_params)
         result = services.command(ActorContext(user=request.user), key=idempotency_key(request),
-                                  values=validated(TransitionSerializer, request.data), action=action, reservation_id=reservation_id)
+                                  values=validated(ArrivalSerializer if action == "arrive" else TransitionSerializer, request.data),
+                                  action=action, reservation_id=reservation_id)
         return Response(result, status=201)

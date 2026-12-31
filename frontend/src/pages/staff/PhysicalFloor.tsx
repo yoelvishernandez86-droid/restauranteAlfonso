@@ -3,6 +3,7 @@ import { occupancyFlow as flow } from "../../services/occupancyFlow.ts";
 import { staffFlow } from "../../services/staffFlow.ts";
 import type { Floor, Occupancy } from "../../services/occupancy-api.ts";
 import ReservationTablePlan from "../../components/reservations/ReservationTablePlan.tsx";
+import ReservationArrival from "./ReservationArrival.tsx";
 import styles from "./PhysicalFloor.module.css";
 
 const localTime = (instant: string, zone: string) => new Date(instant).toLocaleTimeString("es-ES", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
@@ -13,10 +14,11 @@ function OccupancyEditor({ occupancy, floor, disabled, onClose }: { occupancy: O
   const [confirm, setConfirm] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const locked = disabled || state.pending || state.busy;
+  const sameResources = tables.every(id => occupancy.table_ids.includes(id)) && guests <= occupancy.guest_count;
   useEffect(() => { const d = dialog.current!; d.showModal(); return () => d.close(); }, []);
   async function save(action: "edit" | "release", values: object = {}) {
     const ok = await flow.save(`${occupancy.id}/${action}/`, { expected_revision: occupancy.revision,
-      ...(action === "edit" ? { expected_configuration_id: floor.configuration_id, confirm_conflicts: confirm } : {}), ...values });
+      ...(action === "edit" ? { expected_configuration_id: floor.configuration_id, confirm_conflicts: confirm && sameResources } : {}), ...values });
     if (ok) { onClose(); void staffFlow.refresh(true); }
   }
   return <dialog ref={dialog} className={styles.dialog} aria-labelledby="physical-edit-title" onCancel={event => { if (state.busy) event.preventDefault(); else onClose(); }}>
@@ -27,7 +29,7 @@ function OccupancyEditor({ occupancy, floor, disabled, onClose }: { occupancy: O
     <form className={styles.form} onSubmit={event => { event.preventDefault(); void save("edit", { table_ids: tables, guest_count: guests, estimated_end_at: new Date(Date.parse(floor.calculated_at) + minutes * 60000).toISOString() }); }}>
       <fieldset disabled={locked}><legend>Mesas de esta ocupación</legend><p>Añade o retira mesas; para trasladar el grupo, selecciona las mesas de destino.</p><div className={styles.tableChoices}>{floor.tables.map(table => <button key={table.id} type="button" aria-pressed={tables.includes(table.id)} disabled={!!table.occupancy_id && table.occupancy_id !== occupancy.id} onClick={() => setTables(ids => ids.includes(table.id) ? ids.filter(id => id !== table.id) : [...ids, table.id])}>Mesa {table.number}</button>)}</div>
         <div className={styles.fields}><label>Comensales<input type="number" min="1" required value={guests} onChange={event => setGuests(Number(event.target.value))} /></label><label>Minutos estimados restantes<input type="number" min="1" max="1440" required value={minutes} onChange={event => setMinutes(Number(event.target.value))} /></label></div>
-        {state.code === "OCCUPANCY_CONFLICT" && <label className={styles.check}><input type="checkbox" checked={confirm} onChange={event => setConfirm(event.target.checked)} />Los clientes siguen aquí: confirmar el sobrepaso real y registrar el riesgo sin cambiar las reservas.</label>}
+        {["OCCUPANCY_CONFLICT", "INSUFFICIENT_CHAIRS"].includes(state.code) && sameResources && <label className={styles.check}><input type="checkbox" checked={confirm} onChange={event => setConfirm(event.target.checked)} />Los clientes siguen aquí: confirmar el sobrepaso real con las mesas y comensales ya presentes.</label>}
         <div className={styles.actions}><button type="submit" disabled={!tables.length || guests < 1 || minutes < 1}>Guardar ocupación</button><button type="button" onClick={() => { void save("edit", { extend_minutes: 15 }); }}>Prolongar 15 minutos</button><button type="button" onClick={() => { void save("release"); }}>Liberar mesas</button></div>
       </fieldset>
       <button type="button" disabled={state.busy} onClick={onClose}>Cerrar ocupación</button>
@@ -71,7 +73,7 @@ export default function PhysicalFloor({ disabled }: { disabled: boolean }) {
       </form>}
       {floor.occupancies.some(o => o.overdue) && <p role="status" className={styles.notice}>Hay estimaciones superadas. Las mesas siguen ocupadas y bloquean nuevas asignaciones incompatibles.</p>}
       {floor.alerts.length > 0 && <p role="alert" className={styles.notice}>Hay reservas en riesgo. Actualiza la ocupación real o libera sus mesas; las reservas se mantienen.</p>}
-      <section aria-label="Próximas reservas"><h2>Próximas reservas</h2>{floor.reservations.length === 0 ? <p>No hay reservas próximas.</p> : <ul className={styles.upcoming}>{floor.reservations.map(reservation => <li key={reservation.id}><div><strong>{localTime(reservation.starts_at, floor.time_zone)} · {reservation.name}</strong><p>{reservation.guest_count} comensales · Mesas {reservation.table_ids.map(id => floor.tables.find(t => t.id === id)?.number ?? id).join(", ")} · {reservation.confirmation_code}</p></div><button disabled={locked} onClick={() => { void occupy({ reservation_id: reservation.id, expected_reservation_revision: reservation.revision, expected_configuration_id: floor.configuration_id, ...(tables.length ? { table_ids: tables } : {}) }); }}>Sentar reserva {reservation.confirmation_code}</button></li>)}</ul>}</section>
+      <section aria-label="Próximas reservas"><h2>Próximas reservas</h2>{floor.reservations.length === 0 ? <p>No hay reservas próximas.</p> : <ul className={styles.upcoming}>{floor.reservations.map(reservation => <li key={reservation.id}><div><strong>{localTime(reservation.starts_at, floor.time_zone)} · {reservation.name}</strong><p>{reservation.guest_count} comensales · Mesas {reservation.table_ids.map(id => floor.tables.find(t => t.id === id)?.number ?? id).join(", ")} · {reservation.confirmation_code}</p></div><ReservationArrival disabled={locked} buttonLabel={`Sentar reserva ${reservation.confirmation_code}`} onArrive={duration => { void occupy({ reservation_id: reservation.id, expected_reservation_revision: reservation.revision, expected_configuration_id: floor.configuration_id, ...(tables.length ? { table_ids: tables } : {}), ...(duration === undefined ? {} : { duration_minutes: duration }) }); }} /></li>)}</ul>}</section>
     </>}
     {floor && editing && floor.occupancies.find(o => o.id === editing) && <OccupancyEditor key={`${editing}:${floor.occupancies.find(o => o.id === editing)!.revision}`} occupancy={floor.occupancies.find(o => o.id === editing)!} floor={floor} disabled={disabled || wait > 0} onClose={() => setEditing(null)} />}
   </section>;

@@ -211,7 +211,10 @@ class ReservationPersistenceTests(PersistenceCase):
             complete_reservation(self.restaurant.pk, booking.pk, **self.command_kwargs(revision=2))
         booking.refresh_from_db()
         self.assertEqual(booking.ends_at, original_end)
-        self.assertEqual(booking.resource_block.ends_at, reference)
+        self.assertEqual(booking.resource_block.ends_at, original_end)
+        self.assertFalse(booking.resource_block.blocks_availability)
+        self.assertEqual(booking.occupancy.resource_block.ends_at, reference)
+        self.assertEqual(booking.occupancy.ended_at, reference)
         resources, arrivals = reservation_inputs(self.restaurant.pk, reference, original_end)
         self.assertEqual((len(resources), len(arrivals)), (0, 1))
         with self.assertRaisesRegex(ServiceError, "SLOT_FULL"):

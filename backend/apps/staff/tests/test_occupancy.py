@@ -15,6 +15,8 @@ from rest_framework.test import APIClient
 
 from apps.accounts.models import InstitutionalDevice
 from apps.accounts.services import DEVICE_SESSION_KEY
+from apps.reservations import occupancy as occupancy_services
+from apps.reservations.domain.dates import local_datetime_to_instant
 from apps.reservations.models import IdempotencyRecord, Occupancy, OccupancyEvent, Reservation, ReservationEvent, ResourceBlock, TableAllocation
 from apps.reservations.services import reservation_snapshot
 from apps.reservations.selectors import reservation_inputs
@@ -56,6 +58,14 @@ class PhysicalOccupancyTests(PublicAPICase):
         response = self.operator.get("/api/v1/staff/floor/")
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()
+
+    def arrival(self, booking, source, *, key=None, **values):
+        if source == "floor":
+            return self.operate(values={"reservation_id": str(booking.pk), "expected_reservation_revision": 1,
+                "expected_configuration_id": self.restaurant.active_configuration_id, **values}, key=key)
+        return self.operator.post(f"/api/v1/staff/reservations/{booking.pk}/arrive/",
+            {"expected_revision": 1, **values}, format="json", HTTP_X_CSRFTOKEN=self.token,
+            HTTP_IDEMPOTENCY_KEY=key or uuid4().hex)
 
     def test_institutional_identity_device_permission_csrf_and_no_role_injection(self):
         self.assert_error(self.client.get("/api/v1/staff/floor/"), 403, "PERMISSION_DENIED")
@@ -147,6 +157,92 @@ class PhysicalOccupancyTests(PublicAPICase):
             self.assertIsNotNone(self.tables(time="14:00", preference="specific", table_id=1).json()["requested_assignment"])
         self.assertIsNone(Occupancy.objects.get().ended_at)
 
+    def test_overdue_blocks_current_service_tables_and_chairs_without_projecting_into_future_days(self):
+        self.activate(small_configuration(chairs=2, max_guests=2))
+        row = self.occupied(duration_minutes=15)
+        with patch("django.utils.timezone.now", return_value=REFERENCE + timedelta(hours=3)):
+            for table in (1, 2):
+                self.assertIsNone(self.tables(time="20:00", preference="specific", table_id=table).json()["requested_assignment"])
+            resources, _ = reservation_inputs(self.restaurant.pk, REFERENCE, REFERENCE + timedelta(days=10),
+                                               reference=REFERENCE + timedelta(hours=3))
+            self.assertEqual(resources[0].end_at, local_datetime_to_instant("2030-06-15", "22:00", "Atlantic/Canary"))
+            for day in ("2030-06-16", "2030-06-22", "2031-06-15"):
+                for table in (1, 2):
+                    with self.subTest(day=day, table=table):
+                        self.assertIsNotNone(self.tables(date=day, preference="specific", table_id=table).json()["requested_assignment"])
+                self.assertTrue(any(slot["status"] == "available" for slot in self.slots(date=day).json()["slots"]))
+            response = self.post(self.payload(date="2030-06-16", preference={"kind": "specific", "table_id": 1}))
+            self.assertEqual(response.status_code, 201, response.content)
+        booking = Reservation.objects.get(pk=response.json()["id"])
+        with patch("django.utils.timezone.now", return_value=booking.starts_at):
+            self.assertTrue(self.floor()["occupancies"][0]["overdue"])
+            self.assertIsNone(self.tables(date="2030-06-16", time="16:00", preference="specific", table_id=2).json()["requested_assignment"])
+            self.assert_error(self.arrival(booking, "floor"), 409, "OCCUPANCY_TABLE_OCCUPIED")
+            self.assertEqual(self.operate(f"{row['id']}/release/", {"expected_revision": 1}).status_code, 201)
+            self.assertEqual(self.arrival(booking, "floor").status_code, 201)
+        self.assertIsNotNone(Occupancy.objects.get(pk=row["id"]).ended_at)
+
+    def test_slightly_late_arrivals_keep_confirmed_end_even_after_configuration_duration_changes(self):
+        bookings = [self.create(table=table) for table in (1, 2)]
+        following = [self.create(time="14:30", table=table) for table in (1, 2)]
+        originals = [reservation_snapshot(booking) for booking in bookings + following]
+        self.activate(small_configuration(duration_minutes=120))
+        reference = bookings[0].starts_at + timedelta(minutes=5)
+        with patch("django.utils.timezone.now", return_value=reference):
+            for source, booking in zip(("floor", "agenda"), bookings):
+                with self.subTest(source=source):
+                    result = self.arrival(booking, source)
+                    self.assertEqual(result.status_code, 201, result.content)
+                    physical = Occupancy.objects.get(reservation=booking)
+                    self.assertEqual((physical.started_at, physical.estimated_end_at), (reference, booking.ends_at))
+                    self.assertFalse(ResourceBlock.objects.get(reservation=booking).blocks_availability)
+            for booking, original in zip(bookings + following, originals):
+                booking.refresh_from_db()
+                current = reservation_snapshot(booking)
+                for field in ("starts_at", "ends_at", "duration_minutes", "guest_count", "assignment", "configuration_id"):
+                    self.assertEqual(current[field], original[field])
+            self.assertTrue(all(booking.events.count() == 1 for booking in following))
+
+    def test_both_arrival_paths_accept_explicit_remaining_duration_and_replay_the_same_operation(self):
+        for source, table in (("floor", 1), ("agenda", 2)):
+            with self.subTest(source=source):
+                booking = self.create(table=table)
+                original = reservation_snapshot(booking)
+                reference = booking.starts_at + timedelta(minutes=5)
+                key = uuid4().hex
+                with patch("django.utils.timezone.now", return_value=reference):
+                    response = self.arrival(booking, source, key=key, duration_minutes=25)
+                    self.assertEqual(response.status_code, 201, response.content)
+                    self.assertEqual(response.json(), self.arrival(booking, source, key=key, duration_minutes=25).json())
+                    self.assert_error(self.arrival(booking, source, key=key, duration_minutes=26), 409, "IDEMPOTENCY_KEY_REUSED")
+                physical = Occupancy.objects.get(reservation=booking)
+                self.assertEqual(physical.estimated_end_at, reference + timedelta(minutes=25))
+                self.assertEqual((physical.events.count(), booking.events.count()), (1, 2))
+                booking.refresh_from_db()
+                for field in ("starts_at", "ends_at", "duration_minutes", "assignment"):
+                    self.assertEqual(reservation_snapshot(booking)[field], original[field])
+
+    def test_arrival_after_confirmed_end_requires_an_explicit_estimate_on_both_paths(self):
+        for source, table in (("floor", 1), ("agenda", 2)):
+            booking = self.create(table=table)
+            with self.subTest(source=source), patch("django.utils.timezone.now", return_value=booking.ends_at):
+                before = self.database_state()
+                self.assert_error(self.arrival(booking, source), 409, "OCCUPANCY_ESTIMATE_REQUIRED")
+                self.assertEqual(self.database_state(), before)
+                self.assertFalse(Occupancy.objects.filter(reservation=booking).exists())
+                self.assertEqual(self.arrival(booking, source, duration_minutes=15).status_code, 201)
+
+    def test_agenda_arrival_duration_is_strict_and_other_transitions_do_not_accept_it(self):
+        booking = self.create(table=1)
+        before = self.database_state()
+        for duration in (0, 1441, True, "30", None):
+            self.assert_error(self.arrival(booking, "agenda", duration_minutes=duration), 400, "INVALID_INPUT")
+        response = self.operator.post(f"/api/v1/staff/reservations/{booking.pk}/cancel/",
+            {"expected_revision": 1, "duration_minutes": 30}, format="json", HTTP_X_CSRFTOKEN=self.token,
+            HTTP_IDEMPOTENCY_KEY=uuid4().hex)
+        self.assert_error(response, 400, "INVALID_INPUT")
+        self.assertEqual(self.database_state(), before)
+
     def test_actual_overrun_can_be_recorded_with_risk_confirmation_without_cancelling_booking(self):
         booking = self.create(table=1)
         with patch("django.utils.timezone.now", return_value=booking.starts_at - timedelta(minutes=45)):
@@ -162,6 +258,48 @@ class PhysicalOccupancyTests(PublicAPICase):
             self.assertIn(str(booking.pk), {c.get("reservation_id") for c in event.conflicts})
         self.assertEqual(self.database_state()["reservations.Reservation"], original)
         self.assertEqual(booking.events.count(), 1)
+
+    def test_conflict_confirmation_cannot_add_move_or_increase_incompatible_resources(self):
+        self.activate(small_configuration(ids=(1, 2, 3), chairs=3))
+        booking = self.create(table=2)
+        row = self.occupied(duration_minutes=15)
+        before = self.database_state()
+        physical_before = list(Occupancy.objects.values())
+        with patch("django.utils.timezone.now", return_value=booking.starts_at - timedelta(minutes=5)):
+            for changes in ({"table_ids": [1, 2]}, {"table_ids": [2]}, {"guest_count": 3}):
+                with self.subTest(changes=changes):
+                    self.assert_error(self.edit(row, extend_minutes=30, confirm_conflicts=True, **changes), 409, "OCCUPANCY_CONFLICT")
+                    self.assertEqual(self.database_state(), before)
+                    self.assertEqual(list(Occupancy.objects.values()), physical_before)
+                    self.assertEqual(OccupancyEvent.objects.count(), 1)
+            recorded = self.edit(row, extend_minutes=30, confirm_conflicts=True)
+            self.assertEqual(recorded.status_code, 201, recorded.content)
+            self.assertEqual((recorded.json()["table_ids"], recorded.json()["guest_count"]), ([1], 2))
+            self.assertIn({"rule": "INSUFFICIENT_CHAIRS"}, OccupancyEvent.objects.get(revision=2).conflicts)
+        self.assertEqual(booking.events.count(), 1)
+
+    def test_existing_physical_chair_conflict_can_be_recorded_without_authorizing_new_resources(self):
+        self.activate(small_configuration(ids=(1, 2, 3), chairs=3))
+        row = self.occupied(duration_minutes=15)
+        # Estado real heredado: dos grupos ya sentados superan las sillas.
+        with restaurant_transaction(self.restaurant.pk) as restaurant:
+            other = Occupancy.objects.create(restaurant=restaurant, configuration=restaurant.active_configuration,
+                guest_count=2, zone="terraza", started_at=REFERENCE, estimated_end_at=REFERENCE + timedelta(hours=1),
+                created_by=self.device.user, created_at=REFERENCE, updated_at=REFERENCE)
+            occupancy_services._persist(other, [2])
+            occupancy_services._event(other, self.device.user, REFERENCE, "occupied", {})
+        with patch("django.utils.timezone.now", return_value=REFERENCE + timedelta(minutes=20)):
+            self.assert_error(self.edit(row, extend_minutes=30), 409, "INSUFFICIENT_CHAIRS")
+            for changes in ({"table_ids": [1, 3]}, {"table_ids": [3]}, {"guest_count": 3}):
+                self.assert_error(self.edit(row, extend_minutes=30, confirm_conflicts=True, **changes), 409, "INSUFFICIENT_CHAIRS")
+            self.assert_error(self.edit(row, table_ids=[2], extend_minutes=30, confirm_conflicts=True), 409, "OCCUPANCY_TABLE_OCCUPIED")
+            response = self.edit(row, extend_minutes=30, confirm_conflicts=True)
+            self.assertEqual(response.status_code, 201, response.content)
+            event = OccupancyEvent.objects.get(occupancy_id=row["id"], revision=2)
+            self.assertEqual(event.conflicts, [{"rule": "INSUFFICIENT_CHAIRS"}])
+            self.assertGreater(event.overrun_seconds, 0)
+        self.assertEqual((Occupancy.objects.count(), OccupancyEvent.objects.count()), (2, 3))
+        self.assertEqual(list(other.resource_block.allocations.values_list("table__engine_id", flat=True)), [2])
 
     def test_free_upcoming_occupied_and_risk_states_are_derived_from_server_time(self):
         booking = self.create(table=1)
@@ -294,6 +432,13 @@ class PhysicalOccupancyTests(PublicAPICase):
         contract(self.operator.get(ROOT + f"{row['id']}/history/"), "/staff/occupancies/{occupancy_id}/history/")
         release = {"expected_revision": changed["revision"]}
         contract(self.operate(f"{row['id']}/release/", release), "/staff/occupancies/{occupancy_id}/release/", "post", release)
+        booking = self.create(table=1)
+        arrival = {"expected_revision": 1, "duration_minutes": 25}
+        contract(self.arrival(booking, "agenda", duration_minutes=25), "/staff/reservations/{reservation_id}/arrive/", "post", arrival)
+        booking = self.create(table=2)
+        arrival = {"reservation_id": str(booking.pk), "expected_reservation_revision": 1,
+                   "expected_configuration_id": self.restaurant.active_configuration_id, "duration_minutes": 25}
+        contract(self.operate(values=arrival), "/staff/occupancies/", "post", arrival)
 
     def test_database_guards_history_owner_and_double_physical_claims(self):
         row = self.occupied()
