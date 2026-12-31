@@ -26,6 +26,25 @@ function defaults(call: RequestCall) {
   return json({ ...receipt(), origin: "phone", created_by_id: 8 }, 201);
 }
 async function ready(flow: StaffFlow) { await flow.loadSession(); await flow.refresh(); }
+it("la llegada conserva duración confirmada y reintenta la misma estimación física tras perder la respuesta", async () => {
+  let attempts = 0;
+  const h = harness(call => {
+    if (!call.path.endsWith("/arrive/")) return defaults(call);
+    if (++attempts === 1) throw new TypeError("lost arrival response");
+    return json({ ...receipt(), status: "arrived", revision: 2 }, 201);
+  });
+  await ready(h.flow);
+  assert.equal(await h.flow.save("arrive", { expected_revision: 1, duration_minutes: 25 }, staffReservation), false);
+  assert.equal(h.flow.getSnapshot().submission, "uncertain");
+  assert.equal(await h.flow.retry(), true);
+  const posts = h.calls.filter(call => call.path.endsWith("/arrive/"));
+  assert.equal(posts.length, 2);
+  assert.deepEqual(JSON.parse(posts[0].options.body as string), { expected_revision: 1, duration_minutes: 25 });
+  assert.equal(posts[0].options.body, posts[1].options.body);
+  assert.equal((posts[0].options.headers as Record<string, string>)["Idempotency-Key"],
+    (posts[1].options.headers as Record<string, string>)["Idempotency-Key"]);
+  assert.equal(h.flow.getSnapshot().submission, "idle");
+});
 it("un conflicto idempotente permite retirar datos y comprobar/cerrar sesión sin liberar la intención", async () => {
   const h = harness(call => call.path.includes("/reservations/") ? failure("IDEMPOTENCY_KEY_REUSED") : defaults(call));
   await ready(h.flow);

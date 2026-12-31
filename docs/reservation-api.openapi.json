@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "Restaurante Alfonso — Reservas, cuentas y configuración",
-    "version": "1.5.1",
-    "description": "Sesiones Django, CSRF obligatorio, PostgreSQL como autoridad y comandos atómicos con revisión e idempotencia. Registro de clientes por email verificado; reservas anónimas conservadas. Acceso institucional autorizado por el encargado y sesión administrativa separada. Ver accounts-authentication.md, identities-and-permissions.md y staff-operations.md. Las consultas de disponibilidad son informativas; el motor revalida al guardar. No existe consulta pública de reservas. La fase 4 añade preparación, validación, activación e histórico de configuración privada; ver manager-configuration.md."
+    "version": "1.6.0",
+    "description": "Sesiones Django, CSRF obligatorio, PostgreSQL como autoridad y comandos atómicos con revisión e idempotencia. Registro de clientes por email verificado; reservas anónimas conservadas. Acceso institucional autorizado por el encargado y sesión administrativa separada. Ver accounts-authentication.md, identities-and-permissions.md y staff-operations.md. Las consultas de disponibilidad son informativas; el motor revalida al guardar. No existe consulta pública de reservas. La fase 4 añade preparación, validación, activación e histórico de configuración privada; ver manager-configuration.md. La fase 5 incorpora ocupación física real y reutiliza recursos y motor; ver physical-occupancy.md."
   },
   "servers": [
     {
@@ -26,6 +26,10 @@
     {
       "name": "Configuración del encargado",
       "description": "Horario común, inventario por formularios y versiones auditadas."
+    },
+    {
+      "name": "Ocupación física",
+      "description": "Plano táctil institucional. Duraciones estimadas, liberación explícita e histórico sin reservas ficticias."
     }
   ],
   "paths": {
@@ -3072,7 +3076,7 @@
           "Personal"
         ],
         "summary": " Registrar llegada",
-        "description": "confirmed → arrived; conserva recursos y cupo. Llegar no finaliza la reserva. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso.",
+        "description": "confirmed → arrived; conserva recursos y cupo. Llegar no finaliza la reserva. Requiere expected_revision. Transición inválida, revisión obsoleta o ausencia anticipada: 409. Sin query string. No admite campos o parámetros desconocidos/repetidos. Datos personales solo para personal con operate_reservation; is_staff no concede acceso. Crea una ocupación física hasta el final originalmente confirmado; una llegada ligeramente tardía no desplaza ese final. duration_minutes opcional (1–1440) ajusta la estimación desde la llegada. Si el final confirmado ya venció, requiere duración explícita (409 OCCUPANCY_ESTIMATE_REQUIRED).",
         "security": [
           {
             "sessionCookie": [],
@@ -3337,7 +3341,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffTransition"
+                "$ref": "#/components/schemas/StaffArrival"
               }
             }
           }
@@ -10325,7 +10329,7 @@
           "Encargado"
         ],
         "summary": " Registrar llegada",
-        "description": "Sesión privada del encargado; cookies separadas de la tablet. Permisos operativos y de histórico verificados desde el backend.",
+        "description": "Sesión privada del encargado; cookies separadas de la tablet. Permisos operativos y de histórico verificados desde el backend. Crea una ocupación física hasta el final originalmente confirmado; una llegada ligeramente tardía no desplaza ese final. duration_minutes opcional (1–1440) ajusta la estimación desde la llegada. Si el final confirmado ya venció, requiere duración explícita (409 OCCUPANCY_ESTIMATE_REQUIRED).",
         "security": [
           {
             "managerSessionCookie": [],
@@ -10590,7 +10594,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/StaffTransition"
+                "$ref": "#/components/schemas/StaffArrival"
               }
             }
           }
@@ -14784,6 +14788,2664 @@
           }
         ]
       }
+    },
+    "/staff/floor/": {
+      "get": {
+        "operationId": "staffPhysicalFloor",
+        "summary": "Consultar plano, grupos reales, reservas de las próximas 24 horas y alertas",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalFloor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/occupancies/": {
+      "post": {
+        "operationId": "staffOccupyTables",
+        "summary": "Ocupar mesas sin reserva o registrar la llegada vinculada",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/occupancies/{occupancy_id}/edit/": {
+      "post": {
+        "operationId": "staffEditOccupancy",
+        "summary": "Modificar ocupación física",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/occupancies/{occupancy_id}/release/": {
+      "post": {
+        "operationId": "staffReleaseOccupancy",
+        "summary": "Liberar explícitamente todas las mesas del grupo",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "sessionCookie": [],
+            "csrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyRelease"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/staff/occupancies/{occupancy_id}/history/": {
+      "get": {
+        "operationId": "staffOccupancyHistory",
+        "summary": "Consultar auditoría; histórico de días anteriores exige view_reservation_history",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancyHistory"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/manager/floor/": {
+      "get": {
+        "operationId": "managerPhysicalFloor",
+        "summary": "Consultar plano, grupos reales, reservas de las próximas 24 horas y alertas",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "managerSessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalFloor"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manager/occupancies/": {
+      "post": {
+        "operationId": "managerOccupyTables",
+        "summary": "Ocupar mesas sin reserva o registrar la llegada vinculada",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manager/occupancies/{occupancy_id}/edit/": {
+      "post": {
+        "operationId": "managerEditOccupancy",
+        "summary": "Modificar ocupación física",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyEdit"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manager/occupancies/{occupancy_id}/release/": {
+      "post": {
+        "operationId": "managerReleaseOccupancy",
+        "summary": "Liberar explícitamente todas las mesas del grupo",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "managerSessionCookie": [],
+            "managerCsrfCookie": [],
+            "csrfHeader": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancy"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalOccupancyRelease"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/manager/occupancies/{occupancy_id}/history/": {
+      "get": {
+        "operationId": "managerOccupancyHistory",
+        "summary": "Consultar auditoría; histórico de días anteriores exige view_reservation_history",
+        "tags": [
+          "Ocupación física"
+        ],
+        "description": "Requiere operate_reservation y tablet institucional autorizada, o identidad manager en su sesión privada. Los clientes no pueden operar. Bloqueo del restaurante, revisiones y misma clave idempotente para reintentos. Las ocupaciones consumen mesas y sillas, sin cupo de llegadas. Una estimación vencida mantiene la presencia física y se proyecta solo hasta el cierre del servicio del día actual, sin bloquear por ese motivo reservas de días posteriores. La proyección se recalcula en cada lectura; la ocupación sigue activa hasta liberación expresa.",
+        "security": [
+          {
+            "managerSessionCookie": []
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Entrada inválida: formato, tipos, duplicados, desconocidos, contacto o intervalo no representable.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "CSRF_FAILED, SESSION_REQUIRED o PERMISSION_DENIED.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "OCCUPANCY_CONFLICT, OCCUPANCY_TABLE_OCCUPIED, OCCUPANCY_CHANGED, OCCUPANCY_ESTIMATE_REQUIRED, RESERVATION_CHANGED, CONFIGURATION_CHANGED, INVALID_TRANSITION o IDEMPOTENCY_KEY_REUSED. Conflictos en error.fields.conflicts. Sin escrituras parciales.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "RATE_LIMITED. Límite aproximado; incluye Retry-After en segundos.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                },
+                "description": "Segundos hasta volver a intentarlo."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "INTERNAL_ERROR. Error inesperado; no se presenta como falta de disponibilidad.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "RESTAURANT_NOT_INITIALIZED o INFRASTRUCTURE_UNAVAILABLE. Sin fallback mock.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "METHOD_NOT_ALLOWED. Método HTTP no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "NOT_ACCEPTABLE. Formato de respuesta no admitido.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "UNSUPPORTED_MEDIA_TYPE. Se requiere application/json en UTF-8.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND. Reserva fuera del restaurante o inexistente.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Fotografía consistente; comandos confirmados después del commit.",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicalOccupancyHistory"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "occupancy_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -17327,7 +19989,8 @@
               "TABLE_POSITION_INVALID",
               "TABLE_OUTSIDE_ZONE",
               "TABLE_NOT_VISIBLE",
-              "TABLE_OVERLAP"
+              "TABLE_OVERLAP",
+              "OCCUPANCY_INCOMPATIBLE"
             ]
           },
           "reservation": {
@@ -17363,6 +20026,10 @@
               "desktop",
               "mobile"
             ]
+          },
+          "occupancy_id": {
+            "type": "string",
+            "format": "uuid"
           }
         },
         "required": [
@@ -17504,6 +20171,559 @@
           "viewports"
         ],
         "description": "Geometría del SVG existente: huella completa de mesa y sillas, límites interiores de zonas y recortes para escritorio y móvil. No contiene reglas de asignación."
+      },
+      "PhysicalOccupancy": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "reservation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "table_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "minItems": 1,
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "terraza",
+              "interior"
+            ]
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "estimated_end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "overdue": {
+            "type": "boolean"
+          },
+          "created_by_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "configuration_id",
+          "reservation_id",
+          "guest_count",
+          "table_ids",
+          "zone",
+          "started_at",
+          "estimated_end_at",
+          "ended_at",
+          "overdue",
+          "created_by_id",
+          "updated_at"
+        ]
+      },
+      "PhysicalFloorReservation": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "name": {
+            "type": "string"
+          },
+          "confirmation_code": {
+            "type": "string"
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "table_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "minItems": 1,
+            "maxItems": 256,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "name",
+          "confirmation_code",
+          "guest_count",
+          "starts_at",
+          "ends_at",
+          "table_ids"
+        ]
+      },
+      "PhysicalFloorTable": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "zone": {
+            "type": "string",
+            "enum": [
+              "terraza",
+              "interior"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "normal_chair_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "free",
+              "occupied",
+              "reserved",
+              "risk"
+            ],
+            "description": "Verde libre; rojo ocupada; azul libre con reserva próxima; naranja ocupada con reserva en riesgo."
+          },
+          "occupancy_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "next_reservation_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "zone",
+          "x",
+          "y",
+          "normal_chair_count",
+          "state",
+          "occupancy_id",
+          "next_reservation_id"
+        ]
+      },
+      "PhysicalAlert": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "rule": {
+            "type": "string",
+            "enum": [
+              "RESERVATION_AT_RISK",
+              "INSUFFICIENT_CHAIRS"
+            ]
+          },
+          "table_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "occupancy_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reservation_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "rule"
+        ]
+      },
+      "PhysicalFloor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "availability_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "calculated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "time_zone": {
+            "type": "string"
+          },
+          "default_duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysicalFloorTable"
+            }
+          },
+          "occupancies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysicalOccupancy"
+            }
+          },
+          "reservations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysicalFloorReservation"
+            }
+          },
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysicalAlert"
+            }
+          }
+        },
+        "required": [
+          "configuration_id",
+          "availability_revision",
+          "calculated_at",
+          "time_zone",
+          "default_duration_minutes",
+          "tables",
+          "occupancies",
+          "reservations",
+          "alerts"
+        ]
+      },
+      "PhysicalOccupancyCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "table_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "minItems": 1,
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutos estimados desde el registro de la llegada. Si se omite, conserva el final originalmente confirmado; si ya venció, se exige una duración explícita. Sin reserva, la omisión usa la duración de configuración."
+          },
+          "reservation_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expected_reservation_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": [
+          "expected_configuration_id"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "table_ids",
+              "guest_count"
+            ],
+            "not": {
+              "required": [
+                "reservation_id"
+              ]
+            }
+          },
+          {
+            "required": [
+              "reservation_id",
+              "expected_reservation_revision"
+            ]
+          }
+        ],
+        "description": "Sin reserva: mesas y comensales, sin contacto ni alta de reserva; duración por defecto de configuración. Llegada: reserva y revisión; si faltan mesas o comensales usa los previstos, y si falta duración conserva el final originalmente confirmado. duration_minutes opcional (1–1440) cuenta desde el registro; si el final confirmado ya venció se exige duración explícita. La reserva conserva intervalo, duración, recursos e historial."
+      },
+      "PhysicalOccupancyEdit": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "expected_configuration_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "table_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            },
+            "minItems": 1,
+            "maxItems": 256,
+            "uniqueItems": true
+          },
+          "guest_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "estimated_end_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "extend_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440
+          },
+          "confirm_conflicts": {
+            "type": "boolean",
+            "description": "Registra conflictos de una ocupación real existente con reservas o sillas de otros grupos. Solo permite mantener o reducir sus mesas y comensales. Añadir mesas, trasladar o aumentar comensales requiere compatibilidad ordinaria aunque se confirme. Nunca permite usar mesas ocupadas por otro grupo; conserva reservas, recursos e historial."
+          }
+        },
+        "required": [
+          "expected_revision",
+          "expected_configuration_id"
+        ],
+        "anyOf": [
+          {
+            "required": [
+              "table_ids"
+            ]
+          },
+          {
+            "required": [
+              "guest_count"
+            ]
+          },
+          {
+            "required": [
+              "estimated_end_at"
+            ]
+          },
+          {
+            "required": [
+              "extend_minutes"
+            ]
+          }
+        ],
+        "not": {
+          "required": [
+            "estimated_end_at",
+            "extend_minutes"
+          ]
+        },
+        "description": "Modifica el grupo físico completo de forma atómica. Confirmar conflictos solo permite registrar un riesgo real frente a reservas, nunca una mesa físicamente ocupada por otro grupo ni superar las sillas físicas. No cambia reservas. La extensión parte de max(ahora, estimación anterior)."
+      },
+      "PhysicalOccupancyRelease": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          }
+        },
+        "required": [
+          "expected_revision"
+        ]
+      },
+      "PhysicalOccupancyEvent": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "actor_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807,
+            "nullable": true
+          },
+          "occurred_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "before": {
+            "type": "object"
+          },
+          "after": {
+            "$ref": "#/components/schemas/PhysicalOccupancy"
+          },
+          "overrun_seconds": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "event_type",
+          "actor_id",
+          "occurred_at",
+          "before",
+          "after",
+          "overrun_seconds",
+          "conflicts"
+        ]
+      },
+      "PhysicalOccupancyHistory": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "occupancy": {
+            "$ref": "#/components/schemas/PhysicalOccupancy"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhysicalOccupancyEvent"
+            }
+          }
+        },
+        "required": [
+          "occupancy",
+          "events"
+        ]
+      },
+      "StaffArrival": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "expected_revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9223372036854775807
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "default": ""
+          },
+          "duration_minutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Minutos estimados desde el registro de la llegada. Si se omite, conserva el final originalmente confirmado; si ya venció, se exige una duración explícita."
+          }
+        },
+        "required": [
+          "expected_revision"
+        ],
+        "description": "Llegada física sin cambiar el intervalo, duración ni recursos originales de la reserva. Misma semántica que la llegada desde el plano."
       }
     },
     "securitySchemes": {

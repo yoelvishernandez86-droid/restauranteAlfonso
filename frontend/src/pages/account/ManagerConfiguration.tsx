@@ -11,6 +11,7 @@ import { freeTablePosition, tableLayoutConflicts } from "../../services/configur
 import styles from "./ManagerConfiguration.module.css";
 
 const conflictLabels: Record<string, string> = {
+  OCCUPANCY_INCOMPATIBLE: "Una ocupación física activa necesita esas mesas, zonas o capacidades.",
   TABLE_REMOVED: "Una reserva utiliza una mesa retirada del inventario.", ASSIGNMENT_INCOMPATIBLE: "Las mesas, zonas o capacidades no admiten una asignación existente.",
   SCHEDULE_INCOMPATIBLE: "El horario, las franjas o la zona horaria no admiten una reserva existente.",
   INSUFFICIENT_CHAIRS: "El aforo propuesto no admite las reservas simultáneas.", SLOT_FULL: "Se supera el límite propuesto de llegadas por franja.",

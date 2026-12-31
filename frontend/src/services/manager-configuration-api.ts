@@ -63,6 +63,7 @@ export function decodeConfigurationValidation(value: unknown): ConfigurationVali
     const c = record(item);
     if (c.viewport !== undefined && c.viewport !== "desktop" && c.viewport !== "mobile") throw new Error("viewport");
     return { rule: text(c.rule), ...(c.reservation === undefined ? {} : { reservation: text(c.reservation) }),
+      ...(c.occupancy_id === undefined ? {} : { occupancy_id: text(c.occupancy_id) }),
       ...(c.table_id === undefined ? {} : { table_id: integer(c.table_id) }), ...(c.other_table_id === undefined ? {} : { other_table_id: integer(c.other_table_id) }),
       ...(c.viewport === undefined ? {} : { viewport: c.viewport as "desktop" | "mobile" }),
       ...(c.date === undefined ? {} : { date: text(c.date) }), ...(c.minute === undefined ? {} : { minute: integer(c.minute, 0) }),

@@ -136,13 +136,16 @@ def validate_reservation_projection(reservation):
         or any(a.table.restaurant_id != reservation.restaurant_id or a.starts_at != block.starts_at
                or a.ends_at != block.ends_at or a.blocks_availability != block.blocks_availability for a in rows)
         or set(a.table_id for a in rows) - set(reservation.configuration.inventory.values_list("table_id", flat=True))
-        or (reservation.status in (Reservation.Status.CONFIRMED, Reservation.Status.ARRIVED)
+        or (reservation.status == Reservation.Status.CONFIRMED
             and (not block.blocks_availability or block.ends_at != reservation.ends_at))
+        or (reservation.status == Reservation.Status.ARRIVED
+            and (block.blocks_availability or not reservation.__class__.objects.filter(pk=reservation.pk, occupancy__ended_at__isnull=True,
+                                                                                     occupancy__isnull=False).exists()))
         or (reservation.status in (Reservation.Status.CANCELLED, Reservation.Status.NO_SHOW) and block.blocks_availability)):
         raise ServiceError("INCONSISTENT_RESOURCE_PROJECTION")
 
 
-def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, reference, event_type, before, reason=""):
+def record_reservation_event(reservation, *, actor, reference, event_type, before, reason=""):
     validate_reservation_projection(reservation)
     after = reservation_snapshot(reservation)
     ReservationEvent.objects.create(
@@ -150,6 +153,11 @@ def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, referenc
         previous_status=before.get("status", ""), new_status=reservation.status,
         reason=reason, revision=reservation.revision, before=before, after=after,
     )
+    return after
+
+
+def _finish(restaurant, reservation, *, actor, scope, key, fingerprint, reference, event_type, before, reason=""):
+    after = record_reservation_event(reservation, actor=actor, reference=reference, event_type=event_type, before=before, reason=reason)
     restaurant.availability_revision += 1
     restaurant.save(update_fields=["availability_revision"])
     IdempotencyRecord.objects.create(
@@ -174,7 +182,7 @@ def _assign(restaurant, selection, reference, *, policy, expected_configuration_
     else:
         interval = _representable_utc_interval(interval)
         resources, arrivals = reservation_inputs(
-            restaurant.pk, *interval, exclude_id=exclude_id,
+            restaurant.pk, *interval, exclude_id=exclude_id, reference=reference,
         )
     result = get_assignment_result(
         selection.date, selection.time, selection.guest_count, selection.preference,
@@ -364,7 +372,8 @@ def update_reservation_contact(restaurant_id, reservation_id, contact, *, expect
                        fingerprint=fingerprint, reference=reference, event_type="contact_updated", before=before, reason=reason)
 
 
-def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason="", customer=False):
+def _transition(restaurant_id, reservation_id, target, *, expected_revision, context, idempotency_key, reason="", customer=False,
+                duration_minutes=None):
     transitions = {
         Reservation.Status.ARRIVED: (Reservation.Status.CONFIRMED,),
         Reservation.Status.COMPLETED: (Reservation.Status.ARRIVED,),
@@ -372,6 +381,10 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
         Reservation.Status.NO_SHOW: (Reservation.Status.CONFIRMED,),
     }
     payload = {"operation": target, "id": str(reservation_id), "expected_revision": expected_revision, "reason": reason}
+    if duration_minutes is not None:
+        if target != Reservation.Status.ARRIVED:
+            raise ServiceError("INVALID_INPUT")
+        payload["duration_minutes"] = duration_minutes
     with restaurant_transaction(restaurant_id) as restaurant:
         if customer:
             if target != Reservation.Status.CANCELLED:
@@ -390,13 +403,16 @@ def _transition(restaurant_id, reservation_id, target, *, expected_revision, con
         if target == Reservation.Status.NO_SHOW and reference < reservation.starts_at:
             raise ServiceError("RESERVATION_NOT_STARTED")
         block = reservation.resource_block
+        if target == Reservation.Status.ARRIVED:
+            from .occupancy import start_for_reservation
+            start_for_reservation(restaurant, reservation, actor, reference, duration_minutes=duration_minutes)
+            block.refresh_from_db()
+        elif target == Reservation.Status.COMPLETED:
+            from .occupancy import release_for_reservation
+            release_for_reservation(reservation, actor, reference)
+            block.refresh_from_db()
         if target in (Reservation.Status.CANCELLED, Reservation.Status.NO_SHOW):
             block.blocks_availability = False
-        elif target == Reservation.Status.COMPLETED:
-            if reference <= block.starts_at:
-                block.blocks_availability = False
-            else:
-                block.ends_at = min(reference, block.ends_at)
         block.save()
         block.allocations.update(ends_at=block.ends_at, blocks_availability=block.blocks_availability)
         reservation.status = target

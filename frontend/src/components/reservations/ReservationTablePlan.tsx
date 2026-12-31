@@ -30,6 +30,8 @@ type ReservationTablePlanProps = {
   preview?: boolean;
   viewports?: TablePlanGeometry["viewports"];
   invalidTableIds?: number[];
+  physicalStates?: Record<number, "free" | "occupied" | "reserved" | "risk">;
+  selectedTableIds?: number[];
 };
 
 /** Orden de las pestañas; no determina la prioridad del motor, que favorece terraza. */
@@ -53,6 +55,8 @@ export default function ReservationTablePlan({
   preview = false,
   viewports,
   invalidTableIds = [],
+  physicalStates,
+  selectedTableIds,
 }: ReservationTablePlanProps) {
   const [isMobile, setIsMobile] = useState(() =>
     typeof window !== "undefined"
@@ -82,7 +86,7 @@ export default function ReservationTablePlan({
 
   return (
     <div className={`${styles.plan} ${preview ? styles.previewPlan : ""}`}>
-      {preview ? <p className={styles.legend}>Distribución propuesta · {tables.length} mesas. Revisa ambas zonas.</p> : <div className={styles.legend} aria-label="Estados de las mesas">
+      {physicalStates ? <div className={styles.legend} aria-label="Ocupación de las mesas">{([['free', 'Libre'], ['occupied', 'Ocupada'], ['reserved', 'Libre con reserva próxima'], ['risk', 'Ocupada con reserva en riesgo']] as const).map(([state, label]) => <span key={state}><i className={styles[`${state}Key`]} aria-hidden />{label}</span>)}</div> : preview ? <p className={styles.legend}>Distribución propuesta · {tables.length} mesas. Revisa ambas zonas.</p> : <div className={styles.legend} aria-label="Estados de las mesas">
         <span>
           <i className={styles.availableKey} aria-hidden="true" />
           Disponible
@@ -129,7 +133,7 @@ export default function ReservationTablePlan({
             : "0 0 1000 656"
         }
         role="group"
-        aria-label={preview ? "Previsualización estática del restaurante" : "Plano interactivo del restaurante"}
+        aria-label={physicalStates ? "Plano de ocupación real" : preview ? "Previsualización estática del restaurante" : "Plano interactivo del restaurante"}
       >
         <style>{`
           .roomLabel { font: 32px Georgia, serif; fill: #f8f6f1; text-anchor: middle; }
@@ -153,11 +157,12 @@ export default function ReservationTablePlan({
         /** Dibuja una mesa en sus coordenadas y aplica visibilidad, foco y disponibilidad. */
         (table) => {
           if (preview && (!Number.isFinite(table.x) || !Number.isFinite(table.y))) return null;
-          const selected = !preview && table.id === selectedTableId;
+          const selected = !preview && (selectedTableIds?.includes(table.id) ?? table.id === selectedTableId);
           const unavailable = !preview && (disabled || !table.available);
           const invalid = preview && invalidTableIds.includes(table.id);
           const hidden = isMobile && table.zone !== activeZone;
-          const state = preview ? invalid ? "posición no válida" : "propuesta" : selected
+          const physical = physicalStates?.[table.id];
+          const state = physical ? { free: "libre", occupied: "ocupada", reserved: "libre con reserva próxima", risk: "ocupada con reserva próxima en riesgo" }[physical] : preview ? invalid ? "posición no válida" : "propuesta" : selected
             ? "seleccionada"
             : unavailable
               ? "no disponible"
@@ -169,8 +174,9 @@ export default function ReservationTablePlan({
               transform={`translate(${table.x} ${table.y})`}
               className={[
                 styles.tableGroup,
-                selected ? styles.selected : "",
-                preview ? styles.staticTable : unavailable ? styles.unavailable : styles.available,
+                selected ? physical ? styles.physicalSelected : styles.selected : "",
+                physical ? styles[`physical_${physical}`] : "",
+                preview ? styles.staticTable : physical ? unavailable ? styles.physicalDisabled : styles.available : unavailable ? styles.unavailable : styles.available,
                 invalid ? styles.invalid : "",
               ].join(" ")}
               style={{ display: hidden ? "none" : undefined }}

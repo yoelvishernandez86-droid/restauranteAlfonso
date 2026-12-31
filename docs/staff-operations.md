@@ -128,10 +128,12 @@ titular, autor, estado, reloj ni asignación definitiva.
 | Modificación | Solo `confirmed` | Revalida selección y guarda selección/contacto juntos; conserva identidad, originales, origen, autor y titular. |
 
 El backend impone estas transiciones. No se finaliza una reserva al registrar la
-llegada ni por vencimiento automático. La finalización anticipada mantiene la
-política ya implementada: desactiva el bloque si todavía no comenzó; después
-trunca su final operativo sin cambiar el intervalo original confirmado. No se
-implementa seguimiento físico de mesas.
+llegada ni por vencimiento automático. La fase 5 registra una ocupación física
+al llegar y la libera expresamente al finalizar, sin cambiar el intervalo
+original confirmado. Tanto el plano como la agenda conservan por defecto el
+final confirmado y permiten indicar una duración estimada desde la llegada.
+Las reglas de estimaciones vencidas y confirmación de sobrepasos se describen en
+[ocupación física](physical-occupancy.md).
 
 Cancelar o registrar ausencia requiere confirmación táctil. Las filas terminales
 siguen visibles en su fecha y se conservan en PostgreSQL. Clientes registrados y

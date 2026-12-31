@@ -60,10 +60,11 @@ def create_configuration_version(restaurant_id, configuration, *, context, expec
 
 
 def _conflicts(restaurant, version, reference):
+    from apps.reservations.occupancy import configuration_conflicts as occupancy_conflicts
     configuration = configuration_to_domain(version)
     return configuration_conflicts(
         configuration, *compatibility_inputs(restaurant.pk, configuration, reference),
-    ) + table_layout_conflicts(configuration.tables)
+    ) + table_layout_conflicts(configuration.tables) + occupancy_conflicts(restaurant, configuration)
 
 
 def _version(restaurant, version_id):

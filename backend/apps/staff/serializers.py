@@ -36,6 +36,10 @@ class TransitionSerializer(StrictSerializer):
     reason = StrictStringField(allow_blank=True, max_length=500, default="", required=False)
 
 
+class ArrivalSerializer(TransitionSerializer):
+    duration_minutes = StrictPositiveIntegerField(required=False, maximum=1440)
+
+
 class StaffSlotsQuerySerializer(SlotsQuerySerializer):
     reservation_id = serializers.UUIDField(required=False)
 

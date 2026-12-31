@@ -116,7 +116,7 @@ class RealStaffBrowserTests(LiveServerTestCase):
             "ALFONSO_E2E_STAFF_PASSWORD": password,
         })
         self.assertEqual(len(reports), 2)
-        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (4, 4, 12, 12))
+        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (4, 6, 12, 12))
         for report in reports:
             manual = Reservation.objects.get(pk=report["manual_id"])
             public = Reservation.objects.get(pk=report["public_id"])
@@ -134,6 +134,57 @@ class RealStaffBrowserTests(LiveServerTestCase):
             self.assertEqual(report["edit_attempts"], 2)
         restaurant.refresh_from_db()
         self.assertEqual(restaurant.availability_revision, revision + 12)
+
+
+class RealOccupancyBrowserTests(LiveServerTestCase):
+    host = "127.0.0.1"
+
+    def test_tablet_and_mobile_recover_and_operate_actual_occupancy_with_real_reservations(self):
+        from unittest.mock import patch
+        from apps.reservations.domain.types import TablePreference
+        from apps.reservations.models import Occupancy, OccupancyEvent
+        from apps.reservations.services import ReservationContact, ReservationSelection, create_reservation, reservation_snapshot
+        from apps.reservations.tests_persistence.support import REFERENCE
+        from core.actors import ActorContext
+
+        with patch("django.utils.timezone.now", return_value=REFERENCE.replace(hour=12)):
+            restaurant = initialize_restaurant()
+            password = uuid4().hex + "-TestOnly!"
+            manager = get_user_model().objects.create_user(username="manager-occupancy-e2e", identity_kind="manager", password=password)
+            manager.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "manage_institutional_access"]))
+            fixtures, originals = {}, {}
+            for project, table in (("tablet", 1), ("mobile", 7)):
+                result = create_reservation(restaurant.pk,
+                    ReservationSelection(REFERENCE.date().isoformat(), "14:00", 2, TablePreference("specific", table)),
+                    ReservationContact("Llegada real " + project, "+34 600 123 456"),
+                    context=ActorContext(session_id=uuid4()), idempotency_key=uuid4().hex)
+                booking = Reservation.objects.get(pk=result.reservation_id)
+                originals[str(booking.pk)] = reservation_snapshot(booking)
+                fixtures[project] = {"reservation": str(booking.pk), "code": booking.public_code, "table": table, "extra": table + 1}
+            restaurant.refresh_from_db()
+            revision = restaurant.availability_revision
+            reports = run_browser_scenarios(self, {"ALFONSO_E2E_OCCUPANCY_ONLY": "1",
+                "ALFONSO_E2E_STAFF_USERNAME": manager.username, "ALFONSO_E2E_STAFF_PASSWORD": password,
+                "ALFONSO_E2E_OCCUPANCY_FIXTURES": json.dumps(fixtures)})
+        self.assertEqual(len(reports), 2)
+        self.assertEqual((Reservation.objects.count(), Occupancy.objects.count(), ResourceBlock.objects.count()), (2, 4, 6))
+        self.assertEqual((ReservationEvent.objects.count(), OccupancyEvent.objects.count(), IdempotencyRecord.objects.count()), (6, 14, 16))
+        self.assertFalse(ResourceBlock.objects.filter(blocks_availability=True).exists())
+        for report in reports:
+            booking = Reservation.objects.get(pk=report["reservation_id"])
+            current, original = reservation_snapshot(booking), originals[str(booking.pk)]
+            for field in ("starts_at", "ends_at", "guest_count", "original_name", "original_phone", "assignment"):
+                self.assertEqual(current[field], original[field])
+            self.assertEqual((booking.status, booking.revision, booking.events.count()), ("completed", 3, 3))
+            validate_reservation_projection(booking)
+            linked = Occupancy.objects.get(pk=report["occupancy_id"])
+            walkin = Occupancy.objects.get(pk=report["walkin_id"])
+            self.assertEqual((linked.reservation_id, linked.revision, walkin.reservation_id, walkin.revision), (booking.pk, 2, None, 5))
+            self.assertEqual(walkin.events.count(), 5)
+            self.assertEqual(report["attempts"], 2)
+            self.assertEqual(InstitutionalDevice.objects.get(user_id=walkin.created_by_id).user_id, linked.created_by_id)
+        restaurant.refresh_from_db()
+        self.assertEqual(restaurant.availability_revision, revision + 14)
 
 
 class RealAccountsBrowserTests(LiveServerTestCase):

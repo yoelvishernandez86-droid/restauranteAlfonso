@@ -175,11 +175,14 @@ class StaffAPITests(PublicAPICase):
         arrived = self.action(booking, "arrive", key="arrival")
         self.assertEqual(arrived.json()["status"], "arrived")
         booking.refresh_from_db()
-        self.assertTrue(booking.resource_block.blocks_availability)
+        self.assertFalse(booking.resource_block.blocks_availability)
+        self.assertTrue(booking.occupancy.resource_block.blocks_availability)
         with patch("django.utils.timezone.now", return_value=booking.starts_at + timedelta(minutes=30)):
             self.assertEqual(self.action(booking, "complete", revision=2).json()["status"], "completed")
         booking.refresh_from_db()
-        self.assertEqual(booking.resource_block.ends_at, booking.starts_at + timedelta(minutes=30))
+        self.assertEqual(booking.resource_block.ends_at, booking.ends_at)
+        self.assertEqual(booking.occupancy.ended_at, booking.starts_at + timedelta(minutes=30))
+        self.assertFalse(booking.occupancy.resource_block.blocks_availability)
         self.assertEqual(self.action(booking, "arrive", key="arrival").content, arrived.content)
         self.assert_error(self.action(booking, "arrive", revision=3), 409, "INVALID_TRANSITION")
         self.assertEqual(self.operator.get(ROOT + "agenda/").json()["reservations"][0]["status"], "completed")
@@ -434,6 +437,7 @@ class StaffAPITests(PublicAPICase):
             self.assertIsNone(first.json()["created_by_id"])
             self.assertNotIn("customer_user_id", first.json())
             self.assertEqual(first.content, self.action(booking, "arrive", key=f"reference-{booking.pk}").content)
+            self.assertEqual(self.action(booking, "complete", revision=2).status_code, 201)
         self.assertCountEqual([row["id"] for row in rows], ids)
 
     def test_legacy_persisted_snapshot_is_minimized_without_reading_current_customer(self):

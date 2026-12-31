@@ -4,6 +4,7 @@ import { test, expect, type Page, type Route } from "@playwright/test";
 import type { StaffReservation } from "../src/types/staff.type.ts";
 import { json, failure, slots } from "../tests/publicApiFixtures.ts";
 import { receipt, staffConfiguration, staffAgenda, staffReservation, staffSession } from "../tests/staffFixtures.ts";
+import { floorFixture } from "../tests/occupancyFixtures.ts";
 
 async function setup(page: Page, options: { authenticated?: boolean; late?: boolean; intercept?: (route: Route) => Promise<boolean> } = {}) {
   const calls: { path: string; method: string; body: string | null; key: string; query: string }[] = [];
@@ -20,6 +21,7 @@ async function setup(page: Page, options: { authenticated?: boolean; late?: bool
     else if (url.pathname.endsWith("/login/")) { authenticated = true; actor = request.postDataJSON().username === "otro" ? 9 : 8; response = json(session(), 201); }
     else if (url.pathname.endsWith("/logout/")) { authenticated = false; response = json({ ...staffSession, authenticated: false, user: null }, 201); }
     else if (url.pathname.endsWith("/configuration/")) response = json(staffConfiguration);
+    else if (url.pathname.endsWith("/floor/")) response = json(floorFixture);
     else if (url.pathname.endsWith("/tables/")) {
       const available = staffConfiguration.tables.map(table => ({ ...table, available: !blocked.has(table.id) || url.searchParams.get("reservation_id") === staffReservation.id }));
       const automatic = available.find(t => t.available);
@@ -160,14 +162,33 @@ test("agenda legible con números visibles, datos reales del contrato y controle
 
 test("nuevas reservas aparecen automáticamente y la pestaña oculta suspende consultas", async ({ page }) => {
   await page.clock.install();
-  const h = await setup(page); await page.goto("/personal"); await expect(page.getByRole("article")).toHaveCount(1);
+  const h = await setup(page);
+  const agendaReads = () => h.calls.filter(call => call.method === "GET" && call.path === "/api/v1/staff/agenda/").length;
+  const occupancyReads = () => h.calls.filter(call => call.method === "GET" && call.path === "/api/v1/staff/floor/").length;
+  await page.goto("/personal");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "Plano de ocupación real" })).toBeVisible();
+  const agendaBeforePolling = agendaReads(), occupancyBeforePolling = occupancyReads();
+  expect(agendaBeforePolling).toBeGreaterThan(0);
+  expect(occupancyBeforePolling).toBeGreaterThan(0);
   h.add({ ...structuredClone(staffReservation), id: randomUUID(), name: "Reserva pública nueva", local_time: "13:30" });
   await page.clock.fastForward(30_001);
   await expect(page.getByRole("article", { name: "Reserva pública nueva" })).toBeVisible();
-  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
-  const count = h.calls.length; await page.clock.fastForward(60_000); expect(h.calls.length).toBe(count);
+  await expect.poll(agendaReads).toBe(agendaBeforePolling + 1);
+  await expect.poll(occupancyReads).toBe(occupancyBeforePolling + 1);
+  const agendaBeforeHidden = agendaReads(), occupancyBeforeHidden = occupancyReads();
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
+  await page.clock.fastForward(60_000);
+  expect(agendaReads()).toBe(agendaBeforeHidden);
+  expect(occupancyReads()).toBe(occupancyBeforeHidden);
   await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange")); });
-  await expect.poll(() => h.calls.length).toBe(count + 1);
+  await expect.poll(agendaReads).toBe(agendaBeforeHidden + 1);
+  await expect.poll(occupancyReads).toBe(occupancyBeforeHidden + 1);
+  await expect(page.getByRole("button", { name: "Actualizar", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Actualizar plano", exact: true })).toBeEnabled();
+  await page.clock.fastForward(30_001);
+  await expect.poll(agendaReads).toBe(agendaBeforeHidden + 2);
+  await expect.poll(occupancyReads).toBe(occupancyBeforeHidden + 2);
   await expect(page.getByRole("article")).toHaveCount(2);
 });
 
@@ -191,6 +212,18 @@ test("llegar conserva la visita activa y finalizar mantiene el histórico", asyn
   await expect(card).toContainText("En el restaurante");
   await card.getByRole("button", { name: "Finalizar visita" }).click();
   await expect(card).toContainText("Finalizada"); await expect(card.getByRole("button")).toHaveCount(0);
+});
+
+test("la agenda permite ajustar la estimación al llegar sin cambiar las condiciones confirmadas", async ({ page }) => {
+  const h = await setup(page); await page.goto("/personal");
+  const card = page.getByRole("article", { name: "Cliente de prueba" });
+  const duration = card.getByLabel("Duración estimada desde la llegada (minutos)");
+  await expect(duration).toHaveValue("");
+  await duration.fill("25");
+  await card.getByRole("button", { name: "Registrar llegada", exact: true }).click();
+  await expect(card).toContainText("En el restaurante");
+  expect(JSON.parse(h.calls.find(call => call.path.endsWith("/arrive/"))!.body!)).toEqual({ expected_revision: 1, duration_minutes: 25 });
+  await expect(card).toContainText("13:00");
 });
 
 test("ausencias y cancelaciones requieren confirmación y conservan sus filas", async ({ page }) => {
