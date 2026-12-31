@@ -162,14 +162,33 @@ test("agenda legible con números visibles, datos reales del contrato y controle
 
 test("nuevas reservas aparecen automáticamente y la pestaña oculta suspende consultas", async ({ page }) => {
   await page.clock.install();
-  const h = await setup(page); await page.goto("/personal"); await expect(page.getByRole("article")).toHaveCount(1);
+  const h = await setup(page);
+  const agendaReads = () => h.calls.filter(call => call.method === "GET" && call.path === "/api/v1/staff/agenda/").length;
+  const occupancyReads = () => h.calls.filter(call => call.method === "GET" && call.path === "/api/v1/staff/floor/").length;
+  await page.goto("/personal");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "Plano de ocupación real" })).toBeVisible();
+  const agendaBeforePolling = agendaReads(), occupancyBeforePolling = occupancyReads();
+  expect(agendaBeforePolling).toBeGreaterThan(0);
+  expect(occupancyBeforePolling).toBeGreaterThan(0);
   h.add({ ...structuredClone(staffReservation), id: randomUUID(), name: "Reserva pública nueva", local_time: "13:30" });
   await page.clock.fastForward(30_001);
   await expect(page.getByRole("article", { name: "Reserva pública nueva" })).toBeVisible();
-  await page.evaluate(() => Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }));
-  const count = h.calls.length; await page.clock.fastForward(60_000); expect(h.calls.length).toBe(count);
+  await expect.poll(agendaReads).toBe(agendaBeforePolling + 1);
+  await expect.poll(occupancyReads).toBe(occupancyBeforePolling + 1);
+  const agendaBeforeHidden = agendaReads(), occupancyBeforeHidden = occupancyReads();
+  await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" }); document.dispatchEvent(new Event("visibilitychange")); });
+  await page.clock.fastForward(60_000);
+  expect(agendaReads()).toBe(agendaBeforeHidden);
+  expect(occupancyReads()).toBe(occupancyBeforeHidden);
   await page.evaluate(() => { Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange")); });
-  await expect.poll(() => h.calls.length).toBe(count + 1);
+  await expect.poll(agendaReads).toBe(agendaBeforeHidden + 1);
+  await expect.poll(occupancyReads).toBe(occupancyBeforeHidden + 1);
+  await expect(page.getByRole("button", { name: "Actualizar", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Actualizar plano", exact: true })).toBeEnabled();
+  await page.clock.fastForward(30_001);
+  await expect.poll(agendaReads).toBe(agendaBeforeHidden + 2);
+  await expect.poll(occupancyReads).toBe(occupancyBeforeHidden + 2);
   await expect(page.getByRole("article")).toHaveCount(2);
 });
 
