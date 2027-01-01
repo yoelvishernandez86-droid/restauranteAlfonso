@@ -243,6 +243,23 @@ asignaciones, contactos normalizados, eventos, idempotencia y revisiones.
 No configura endpoints de prueba ni escribe reservas en la base de desarrollo.
 Los procesos y la base de pruebas se cierran al terminar.
 
+Para reproducir solo los dos recorridos corregidos en fase 5:
+
+```bash
+python manage.py test e2e.browser_scenarios.RealOccupancyBrowserTests e2e.browser_scenarios.RealStaffBrowserTests --verbosity 2
+```
+
+El recorrido de ocupación espera el POST de prolongación y contrasta su recibo
+con una lectura posterior del plano. El de personal utiliza el día y un reloj
+fijo del servidor para que llegada y reservas previstas tengan intervalos
+compatibles; verifica las respuestas HTTP además de los estados visibles y la
+persistencia. Véanse [ocupación física](physical-occupancy.md) y
+[operativa del personal](staff-operations.md#verificación).
+
+Ejecutar `npm run test:browser` y la suite live de forma secuencial: ambas usan
+`frontend/test-results/` y Playwright limpia ese directorio al iniciar cada
+ejecución.
+
 En Linux, si faltan bibliotecas del navegador, el entorno de pruebas debe preparar
 las dependencias indicadas por `npx playwright install --with-deps chromium`.
 GitHub Actions ejecuta esa preparación y ambas suites. Las capturas y trazas se

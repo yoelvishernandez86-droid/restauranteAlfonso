@@ -253,5 +253,22 @@ recursos, eventos, idempotencia y revisión en PostgreSQL. No crea endpoints de
 prueba ni utiliza la base de desarrollo. Los resultados están en el
 [informe del paso 2.7](backend-step-2.7-report.md).
 
+El recorrido real de personal fija el reloj Django en el 15 de junio de 2030,
+a las 14:30 de `Atlantic/Canary`, y obtiene el día de la agenda desde el servidor.
+La reserva pública de hoy comienza a las 15:30; la manual empieza a las 15:00
+y se modifica a las 16:00. Su solapamiento previsto hace que la asignación
+automática utilice mesas distintas, también compatibles con una llegada física
+registrada desde las 14:30. El reloj virtual del navegador solo adelanta el
+sondeo; no adelanta el servidor.
+
+El escenario anterior reservaba para mañana y pretendía registrar la llegada
+ahora, con estimación hasta el final confirmado de mañana. El backend devolvía
+`409 OCCUPANCY_CONFLICT` porque ese intervalo atravesaba otra reserva de la mesa.
+Se corrigen los datos del escenario y se comprueban explícitamente los recibos
+`201` de llegada y finalización, las revisiones 3 y 4 y los estados visibles.
+PostgreSQL verifica además el inicio físico, el final estimado original, los dos
+eventos de ocupación y la liberación de recursos. Las reglas de llegada se
+documentan en [ocupación física](physical-occupancy.md).
+
 El [informe de cierre de fase 2](backend-step-2.8-report.md) reúne la auditoría,
 las mediciones reproducibles y las limitaciones de despliegue.

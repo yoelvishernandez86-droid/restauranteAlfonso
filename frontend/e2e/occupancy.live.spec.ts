@@ -54,8 +54,14 @@ test("ocupa antes de una reserva, recupera el commit, cambia mesas y vincula la 
   await dialog.getByRole("button", { name: "Guardar ocupación", exact: true }).click();
   await expect(page.getByRole("button", { name: `Mesa ${fixture.table}, terraza, libre con reserva próxima`, exact: true })).toBeVisible();
   await page.getByRole("button", { name: `Mesa ${fixture.extra}, terraza, ocupada`, exact: true }).click();
+  const extensionResponse = page.waitForResponse(r => r.url().endsWith(`/api/v1/staff/occupancies/${walkin!.id}/edit/`) && r.request().method() === "POST");
   await page.getByRole("dialog").getByRole("button", { name: "Prolongar 15 minutos", exact: true }).click();
+  const extension = await extensionResponse; expect(extension.status(), await extension.text()).toBe(201);
+  const savedExtension: Occupancy = await extension.json();
+  expect(savedExtension.revision).toBe(4);
+  await expect(page.getByRole("dialog", { name: "Gestionar ocupación" })).toHaveCount(0);
   const extended = (await floor()).occupancies.find(o => o.id === walkin!.id)!;
+  expect(extended).toEqual(savedExtension);
   expect(extended.revision).toBe(4);
   expect(Date.parse(extended.estimated_end_at) - Date.parse(initial.calculated_at)).toBe(60 * 60000);
   await page.getByRole("button", { name: `Mesa ${fixture.extra}, terraza, ocupada`, exact: true }).click();

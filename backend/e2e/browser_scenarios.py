@@ -106,25 +106,40 @@ class RealStaffBrowserTests(LiveServerTestCase):
     host = "127.0.0.1"
 
     def test_tablet_and_mobile_operate_real_public_and_staff_reservations(self):
+        from unittest.mock import patch
+        from apps.reservations.models import Occupancy, OccupancyEvent
+        from apps.reservations.tests_persistence.support import REFERENCE
+
         restaurant = initialize_restaurant()
         revision = restaurant.availability_revision
         password = uuid4().hex
         user = get_user_model().objects.create_user(username="encargado-e2e", email="encargado-e2e@example.test", identity_kind="manager", password=password)
         user.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "manage_institutional_access"]))
-        reports = run_browser_scenarios(self, {
-            "ALFONSO_E2E_STAFF_ONLY": "1", "ALFONSO_E2E_STAFF_USERNAME": user.username,
-            "ALFONSO_E2E_STAFF_PASSWORD": password,
-        })
+        # 14:30 en Canarias: la reserva pública empieza a las 15:30 y la manual
+        # a las 15:00, de modo que la asignación automática separa sus mesas.
+        reference = REFERENCE.replace(hour=13, minute=30)
+        with patch("django.utils.timezone.now", return_value=reference):
+            reports = run_browser_scenarios(self, {
+                "ALFONSO_E2E_STAFF_ONLY": "1", "ALFONSO_E2E_STAFF_USERNAME": user.username,
+                "ALFONSO_E2E_STAFF_PASSWORD": password,
+            })
         self.assertEqual(len(reports), 2)
         self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count(), ReservationEvent.objects.count(), IdempotencyRecord.objects.count()), (4, 6, 12, 12))
+        self.assertEqual((Occupancy.objects.count(), OccupancyEvent.objects.count()), (2, 4))
         for report in reports:
             manual = Reservation.objects.get(pk=report["manual_id"])
             public = Reservation.objects.get(pk=report["public_id"])
             self.assertEqual((manual.status, manual.revision, manual.origin, manual.created_by_id), ("completed", 4, "staff_manual", InstitutionalDevice.objects.get(user_id=manual.created_by_id).user_id))
             self.assertEqual((manual.original_name, manual.contact_name), ("Cliente del personal", "Contacto actualizado"))
             self.assertEqual(manual.local_time, "16:00")
+            self.assertEqual((manual.local_date, public.local_date), (reference.date(), reference.date()))
             self.assertIsNone(manual.customer_user_id)
             self.assertFalse(manual.resource_block.blocks_availability)
+            physical = Occupancy.objects.get(reservation=manual)
+            self.assertEqual((physical.started_at, physical.estimated_end_at, physical.ended_at, physical.revision),
+                             (reference, manual.ends_at, reference, 2))
+            self.assertEqual(physical.events.count(), 2)
+            self.assertFalse(physical.resource_block.blocks_availability)
             self.assertEqual((public.status, public.revision, public.origin), ("cancelled", 2, "online"))
             self.assertIsNone(public.created_by_id)
             self.assertIsNone(public.customer_user_id)

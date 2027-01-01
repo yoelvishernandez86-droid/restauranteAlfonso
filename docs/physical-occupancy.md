@@ -55,7 +55,23 @@ las pruebas de navegador cubren los campos de llegada y la confirmación desde
 el plano. El contrato completo está en
 [OpenAPI](reservation-api.openapi.json).
 
-## Verificación de la corrección
+## Sincronización del E2E real
+
+En `occupancy.live.spec.ts`, el clic en «Prolongar 15 minutos» inicia un POST
+asíncrono. Una consulta inmediata del plano puede leer todavía la revisión 3,
+antes del commit de la prolongación. El escenario espera la respuesta del POST
+de esa ocupación, exige `201` y revisión 4, y espera el cierre del editor antes
+de consultar el plano. La lectura debe coincidir con el recibo persistido.
+Se mantienen el final estimado a 60 minutos del instante inicial, los cinco
+eventos del grupo sin reserva y las comprobaciones finales de PostgreSQL.
+
+La prueba de regresión de llegadas futuras conserva el rechazo
+`409 OCCUPANCY_CONFLICT` en plano y agenda cuando el intervalo físico desde
+ahora hasta el final confirmado atraviesa otra reserva de la misma mesa.
+Comprueba también que el rechazo no modifica reservas, recursos, revisiones,
+idempotencia ni eventos, y que no crea ocupaciones.
+
+## Verificación anterior de las reglas físicas
 
 - 208 pruebas de personal, API y persistencia sobre PostgreSQL 17.12, con
   `manage.py test apps.staff.tests apps.reservations.tests_api
@@ -66,8 +82,25 @@ el plano. El contrato completo está en
   móvil y tablet. OpenAPI valida peticiones y respuestas reales de las llegadas.
 - Sin migraciones pendientes; `manage.py check --database default` correcto.
 
-La batería general de navegador detectó un fallo previo en
-`staff.browser.spec.ts`: «nuevas reservas aparecen automáticamente y la pestaña
-oculta suspende consultas». Espera una única petición al recuperar visibilidad,
-pero plano y agenda actualizan por separado. Se reprodujo también en una copia
-del commit original de la rama; no se modifica en esta corrección.
+La comprobación de visibilidad de `staff.browser.spec.ts` cuenta por separado
+las consultas de agenda y plano desde `7ba801e`, integrado en `main` antes de
+esta corrección de los E2E reales.
+
+## Verificación de los E2E de fase 5
+
+Validación local del 2 de enero de 2027 con Python 3.14.11, Node.js 22.22.2,
+PostgreSQL 17.12 y las dependencias fijadas:
+
+- 381 pruebas en `manage.py test`, incluida la nueva regresión y rendimiento.
+- 107 pruebas del dominio y equivalencia con TypeScript ejecutadas también
+  mediante `python -m unittest discover -s apps/reservations/tests -t . -v`.
+- 308 pruebas frontend, lint y build correctos tras `npm ci`.
+- 164 pruebas Playwright con API controlada, ejecutadas separadamente de la
+  suite live.
+- Los cinco casos Django de `manage.py test e2e.browser_scenarios --verbosity 2`
+  completos sobre una base PostgreSQL `test_`, con Chromium y verificaciones
+  posteriores de persistencia. Los dos casos corregidos pasaron además en una
+  ejecución específica junto con la nueva regresión de llegadas futuras.
+- `pip check`, `check --database default`, migraciones aplicadas, ausencia de
+  migraciones pendientes y `check --deploy --fail-level WARNING` correctos con
+  el perfil de producción de CI.

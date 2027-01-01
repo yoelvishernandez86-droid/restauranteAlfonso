@@ -243,6 +243,20 @@ class PhysicalOccupancyTests(PublicAPICase):
         self.assert_error(response, 400, "INVALID_INPUT")
         self.assertEqual(self.database_state(), before)
 
+    def test_arriving_a_future_booking_revalidates_the_whole_physical_interval_on_both_paths(self):
+        tomorrow = (REFERENCE + timedelta(days=1)).date().isoformat()
+        for time in ("13:00", "16:00"):
+            response = self.post(self.payload(date=tomorrow, time=time, preference={"kind": "specific", "table_id": 1}))
+            self.assertEqual(response.status_code, 201, response.content)
+        booking = Reservation.objects.get(pk=response.json()["id"])
+        before = self.database_state()
+        for source in ("floor", "agenda"):
+            with self.subTest(source=source):
+                self.assert_error(self.arrival(booking, source), 409, "OCCUPANCY_CONFLICT")
+                self.assertEqual(self.database_state(), before)
+                self.assertFalse(Occupancy.objects.exists())
+                self.assertFalse(OccupancyEvent.objects.exists())
+
     def test_actual_overrun_can_be_recorded_with_risk_confirmation_without_cancelling_booking(self):
         booking = self.create(table=1)
         with patch("django.utils.timezone.now", return_value=booking.starts_at - timedelta(minutes=45)):

@@ -3,7 +3,7 @@ import { appendFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
 import type { ConfirmationDTO, ConfigurationDTO } from "../src/types/reservation-api.type.ts";
 import type { StaffReceipt } from "../src/types/staff.type.ts";
-import { addCalendarDays, serverDateKey } from "../src/utils/publicReservationDate.ts";
+import { serverDateKey } from "../src/utils/publicReservationDate.ts";
 import { reachContact } from "./helpers.ts";
 
 test("operativa real: reserva pública automática, alta manual, edición atómica, llegada, fin e histórico", async ({ page, browser }, testInfo) => {
@@ -11,23 +11,28 @@ test("operativa real: reserva pública automática, alta manual, edición atómi
   await page.goto("/personal");
   await page.getByLabel("Usuario", { exact: true }).fill(process.env.ALFONSO_E2E_STAFF_USERNAME!);
   await page.getByLabel("Contraseña").fill(process.env.ALFONSO_E2E_STAFF_PASSWORD!);
+  const agendaResponse = page.waitForResponse(r => r.url().includes("/api/v1/staff/agenda/") && r.request().method() === "GET");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Agenda de reservas" })).toBeVisible();
   const config: ConfigurationDTO = await (await page.request.get("/api/v1/restaurant/configuration/")).json();
-  const day = addCalendarDays(serverDateKey(config.calculated_at, config.time_zone), 1)!;
+  const day = serverDateKey(config.calculated_at, config.time_zone);
   await expect(page.getByRole("button", { name: "Reservar mesa", exact: true })).toBeEnabled();
-  const dateResponse = page.waitForResponse(response => response.url().includes("/api/v1/staff/agenda/") && new URL(response.url()).searchParams.get("date") === day);
-  await page.getByRole("textbox", { name: "Fecha de la agenda", exact: true }).fill(day);
-  const initialCount = (await (await dateResponse).json()).reservations.length as number;
+  const initialResponse = await agendaResponse; expect(initialResponse.status()).toBe(200);
+  const initialAgenda = await initialResponse.json();
+  expect(initialAgenda.date).toBe(day);
+  await expect(page.getByRole("textbox", { name: "Fecha de la agenda", exact: true })).toHaveValue(day);
+  const initialCount = initialAgenda.reservations.length as number;
   await expect(page.getByRole("article")).toHaveCount(initialCount);
 
   const guestContext = await browser.newContext({ baseURL: process.env.ALFONSO_E2E_BASE_URL, locale: "es-ES", reducedMotion: "reduce" });
   const guest = await guestContext.newPage();
-  await reachContact(guest, "Mañana", true);
+  await reachContact(guest, "Hoy", true);
   const publicResponse = guest.waitForResponse(r => r.url().endsWith("/api/v1/reservations/") && r.request().method() === "POST");
   await guest.getByRole("button", { name: "Confirmar reserva", exact: true }).click();
   const response = await publicResponse; expect(response.status()).toBe(201);
   const publicReceipt: ConfirmationDTO = await response.json();
+  expect(publicReceipt.local_date).toBe(day);
+  expect(publicReceipt.local_time).toBe("15:30");
   const forbidden = await guest.request.get(`/api/v1/staff/agenda/?date=${day}`);
   expect(forbidden.status()).toBe(403); expect(await forbidden.text()).not.toContain("600 123");
   await page.clock.fastForward(30_001);
@@ -80,9 +85,15 @@ test("operativa real: reserva pública automática, alta manual, edición atómi
   await expect(card).toContainText("Contacto actualizado");
   await expect(card).toContainText("16:00");
   expect(attempts).toHaveLength(2); expect(attempts[0]).toEqual(attempts[1]);
+  const arrivalResponse = page.waitForResponse(r => r.url().endsWith(`/api/v1/staff/reservations/${manual.id}/arrive/`) && r.request().method() === "POST");
   await card.getByRole("button", { name: "Registrar llegada" }).click();
+  const arrival = await arrivalResponse; expect(arrival.status(), await arrival.text()).toBe(201);
+  expect(await arrival.json()).toMatchObject({ id: manual.id, status: "arrived", revision: 3, local_date: day, local_time: "16:00" });
   await expect(card).toContainText("En el restaurante");
+  const completionResponse = page.waitForResponse(r => r.url().endsWith(`/api/v1/staff/reservations/${manual.id}/complete/`) && r.request().method() === "POST");
   await card.getByRole("button", { name: "Finalizar visita" }).click();
+  const completion = await completionResponse; expect(completion.status(), await completion.text()).toBe(201);
+  expect(await completion.json()).toMatchObject({ id: manual.id, status: "completed", revision: 4 });
   await expect(card).toContainText("Finalizada");
   await publicCard.getByRole("button", { name: "Cancelar", exact: true }).click();
   await page.getByRole("dialog", { name: "Cancelar reserva" }).getByRole("button", { name: "Confirmar cancelación" }).click();
