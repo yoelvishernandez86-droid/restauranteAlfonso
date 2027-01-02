@@ -49,7 +49,7 @@ export function decodeStaffReceipt(value: unknown): StaffReceipt {
 }
 export function decodeStaffSession(value: unknown): StaffSession {
   const v = record(value), user = v.user === null ? null : record(v.user);
-  const session: StaffSession = { authenticated: bool(v.authenticated), csrf_token: text(v.csrf_token), user: user && { id: integer(user.id), name: text(user.name), can_view_history: bool(user.can_view_history), can_manage_configuration: bool(user.can_manage_configuration) } };
+  const session: StaffSession = { authenticated: bool(v.authenticated), csrf_token: text(v.csrf_token), user: user && { id: integer(user.id), name: text(user.name), can_view_history: bool(user.can_view_history), can_manage_configuration: bool(user.can_manage_configuration), can_manage_reviews: bool(user.can_manage_reviews) } };
   if (!/^[a-zA-Z0-9]{64}$/.test(session.csrf_token) || session.authenticated !== (session.user !== null)) invalid();
   return session;
 }

@@ -15,7 +15,7 @@ from time import monotonic, sleep
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from django.test import Client, LiveServerTestCase
+from django.test import Client, LiveServerTestCase, override_settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.cache import cache
@@ -58,7 +58,8 @@ def run_browser_scenarios(case, extra_environment=None):
                             log.seek(0)
                             case.fail("No se pudo iniciar Vite: " + log.read())
                         sleep(0.1)
-                result = subprocess.run(["npm", "run", "test:e2e:live"], cwd=frontend, env=environment, capture_output=True, text=True, timeout=240)
+                with override_settings(REVIEWS_FRONTEND_ORIGIN=origin):
+                    result = subprocess.run(["npm", "run", "test:e2e:live"], cwd=frontend, env=environment, capture_output=True, text=True, timeout=240)
                 case.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 confirmations = [json.loads(line) for line in report.read_text().splitlines()]
             finally:
@@ -219,8 +220,13 @@ class RealAccountsBrowserTests(LiveServerTestCase):
         manager.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "view_reservation_history",
             "manage_institutional_access", "view_customer_accounts", "correct_no_show"]))
         with override_settings(EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend"):
-            reports = run_browser_scenarios(self, {"ALFONSO_E2E_ACCOUNTS_ONLY": "1", "ALFONSO_E2E_CUSTOMERS": json.dumps(fixtures),
-                "ALFONSO_E2E_MANAGER_EMAIL": manager.email, "ALFONSO_E2E_MANAGER_PASSWORD": password})
+            reports = []
+            # Cada proyecto representa clientes independientes. Se reinicia la
+            # caché entre proyectos, conservando los límites reales dentro de cada recorrido.
+            for project in ("desktop", "mobile"):
+                reports.extend(run_browser_scenarios(self, {"ALFONSO_E2E_ACCOUNTS_ONLY": "1", "ALFONSO_E2E_PROJECT": project,
+                    "ALFONSO_E2E_CUSTOMERS": json.dumps(fixtures), "ALFONSO_E2E_MANAGER_EMAIL": manager.email,
+                    "ALFONSO_E2E_MANAGER_PASSWORD": password}))
         self.assertEqual(len(reports), 4)
         for report in reports:
             if report["type"] == "customer":
@@ -238,6 +244,38 @@ class RealAccountsBrowserTests(LiveServerTestCase):
                 self.assertEqual(device.events.count(), 3)
                 self.assertFalse(device.user.has_usable_password())
                 self.assertFalse(device.user.has_perm("accounts.manage_institutional_access"))
+
+
+class RealReviewsBrowserTests(LiveServerTestCase):
+    host = "127.0.0.1"
+
+    def test_tablet_and_mobile_send_private_comments_manage_and_revoke_real_qr(self):
+        from xml.etree import ElementTree
+        from apps.reviews.models import Review, ReviewQR
+
+        restaurant = initialize_restaurant()
+        revision = restaurant.availability_revision
+        started = timezone.now()
+        password = uuid4().hex + "-TestOnly!"
+        manager = get_user_model().objects.create_user(username="manager-reviews-e2e", email="manager-reviews@example.test",
+            identity_kind="manager", password=password)
+        manager.user_permissions.add(*Permission.objects.filter(codename__in=["operate_reservation", "manage_reviews"]))
+        reports = run_browser_scenarios(self, {"ALFONSO_E2E_REVIEWS_ONLY": "1",
+            "ALFONSO_E2E_MANAGER_EMAIL": manager.email, "ALFONSO_E2E_MANAGER_PASSWORD": password})
+        self.assertEqual(len(reports), 2)
+        self.assertEqual((Review.objects.count(), ReviewQR.objects.count(), get_user_model().objects.count()), (2, 1, 1))
+        self.assertEqual((Reservation.objects.count(), ResourceBlock.objects.count()), (0, 0))
+        qr = ReviewQR.objects.get()
+        self.assertEqual((qr.active, qr.revision, qr.updated_by_id), (False, 6, manager.pk))
+        for report in reports:
+            row = Review.objects.get(pk=report["id"])
+            self.assertEqual((row.name, row.status, row.revision, row.managed_by_id), (report["name"], "archived", 3, manager.pk))
+            self.assertIn(row.qr_revision, (1, 4))
+            self.assertGreaterEqual(row.created_at, started)
+            self.assertEqual(report["attempts"], 2)
+            self.assertEqual(ElementTree.parse(report["svg_path"]).getroot().tag, "{http://www.w3.org/2000/svg}svg")
+        restaurant.refresh_from_db()
+        self.assertEqual(restaurant.availability_revision, revision)
 
 
 class RealManagerConfigurationBrowserTests(LiveServerTestCase):

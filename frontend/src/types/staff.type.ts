@@ -4,7 +4,7 @@ import type { CreateReservationDTO, PublicTableDTO } from "./reservation-api.typ
 export type ReservationStatus = "confirmed" | "arrived" | "completed" | "cancelled" | "no_show";
 export type StaffAction = "create" | "edit" | "arrive" | "complete" | "no-show" | "cancel" | "correct-no-show";
 export type StaffTable = Pick<PublicTableDTO, "id" | "number" | "zone">;
-export type StaffSession = { authenticated: boolean; csrf_token: string; user: { id: number; name: string; can_view_history: boolean; can_manage_configuration: boolean } | null };
+export type StaffSession = { authenticated: boolean; csrf_token: string; user: { id: number; name: string; can_view_history: boolean; can_manage_configuration: boolean; can_manage_reviews: boolean } | null };
 export type StaffReceipt = {
   id: string; confirmation_code: string; revision: number; status: ReservationStatus; guest_count: number;
   name: string; phone: string; notes: string; local_date: string; local_time: string; tables: StaffTable[];

@@ -15,6 +15,7 @@ import { managerConfigurationFlow } from "../../services/managerConfigurationFlo
 import PhysicalFloor from "./PhysicalFloor.tsx";
 import { occupancyFlow } from "../../services/occupancyFlow.ts";
 import ReservationArrival from "./ReservationArrival.tsx";
+import ManagerReviews from "../reviews/ManagerReviews.tsx";
 
 const statuses = { confirmed: "Confirmada", arrived: "En el restaurante", completed: "Finalizada", cancelled: "Cancelada", no_show: "No se presentó" };
 const origins = { online: "Web", phone: "Teléfono", staff_manual: "En el local" };
@@ -81,6 +82,7 @@ function StaffPanel({ manager = false }: { manager?: boolean }) {
       </>}
       {manager && state.session?.authenticated && <ManagerTools disabled={unavailable} />}
       {manager && state.session?.user?.can_manage_configuration && <ManagerConfiguration disabled={locked || wait > 0 || form !== null || confirmation !== null || correction !== null} />}
+      {manager && state.session?.user?.can_manage_reviews && <ManagerReviews disabled={unavailable || form !== null || confirmation !== null || correction !== null} />}
     </main>
     {manager && state.session?.authenticated && correction && <AbsenceCorrection reservation={correction} unavailable={unavailable} onClose={() => setCorrection(null)} />}
     {state.session?.authenticated && form && <StaffReservationForm flow={flow} day={agenda?.date ?? state.date ?? ""} reservation={form.reservation} locked={locked} wait={wait} onClose={closeForm} />}

@@ -30,6 +30,7 @@ INSTALLED_APPS = [
     "apps.accounts.apps.AccountsConfig",
     "apps.tables.apps.TablesConfig",
     "apps.reservations.apps.ReservationsConfig",
+    "apps.reviews.apps.ReviewsConfig",
 ]
 
 MIDDLEWARE = [
@@ -106,6 +107,9 @@ PUBLIC_API_THROTTLE_RATES = {
     "account_auth": os.environ.get("ACCOUNT_AUTH_RATE", "10/min"),
     "account_identity": os.environ.get("ACCOUNT_IDENTITY_RATE", "5/min"),
     "account_recovery": os.environ.get("ACCOUNT_RECOVERY_RATE", "5/hour"),
+    "reviews_access": os.environ.get("REVIEWS_ACCESS_RATE", "30/min"),
+    "reviews_create_ip": os.environ.get("REVIEWS_CREATE_IP_RATE", "60/hour"),
+    "reviews_create_session": os.environ.get("REVIEWS_CREATE_SESSION_RATE", "3/hour"),
 }
 PUBLIC_API_MAX_BODY_BYTES = 16_384
 SESSION_COOKIE_HTTPONLY = True
@@ -133,4 +137,5 @@ EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", default=True)
 EMAIL_TIMEOUT = 10
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "Restaurante Alfonso <noreply@localhost>")
 ACCOUNT_FRONTEND_ORIGIN = os.environ.get("ACCOUNT_FRONTEND_ORIGIN", "http://localhost:5173").rstrip("/")
+REVIEWS_FRONTEND_ORIGIN = os.environ.get("REVIEWS_FRONTEND_ORIGIN", ACCOUNT_FRONTEND_ORIGIN).rstrip("/")
 MANAGER_SESSION_AGE = 900

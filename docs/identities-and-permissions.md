@@ -37,6 +37,16 @@ el tipo de su usuario.
 - `/mi-cuenta`, `/personal` y `/encargado`: presentación con React/CSS Modules y
   los tokens de diseño existentes. Los horarios y permisos proceden de la API.
 
+## Comentarios privados (fase 7)
+
+Los comentarios privados de fase 7 utilizan `reviews.manage_reviews`, concedido
+al grupo `Encargado` por `reviews.0001_initial`. Las rutas
+`/api/v1/manager/reviews/` exigen identidad `manager` y la cookie administrativa
+separada; una identidad institucional o cliente no obtiene acceso aunque reciba
+ese permiso por error. La capacidad `can_manage_reviews` controla la presentación
+del panel. El formulario QR es anónimo y sus comentarios no se vinculan al perfil.
+Ver [comentarios por QR](qr-reviews.md).
+
 ## Reservas, límites y ausencias
 
 El titular de un alta online se obtiene exclusivamente del usuario autenticado

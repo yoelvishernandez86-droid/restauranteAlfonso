@@ -8,3 +8,5 @@ asgiref==3.14.0
 sqlparse==0.6.1
 # También en Linux: misma base IANA disponible en Windows y CI.
 tzdata==2026.6
+# QR SVG puro Python; no requiere Pillow ni servicios externos.
+segno==1.6.6

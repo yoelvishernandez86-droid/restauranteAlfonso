@@ -36,6 +36,13 @@ _CONFLICTS |= {"CUSTOMER_EDIT_TOO_LATE", "CUSTOMER_CANCEL_TOO_LATE"}
 _CONFLICTS |= {"OCCUPANCY_CHANGED", "OCCUPANCY_TABLE_OCCUPIED", "OCCUPANCY_CONFLICT", "OCCUPANCY_ESTIMATE_REQUIRED"}
 _BUSINESS_INPUTS |= {"REASON_REQUIRED"}
 _MESSAGES = {
+    "REVIEW_ACCESS_INVALID": "Este QR ya no está disponible. Pide al restaurante el código actual.",
+    "REVIEW_FORM_INVALID": "El formulario ha caducado. Abre de nuevo el enlace del QR.",
+    "REVIEW_TOO_FAST": "Espera unos segundos antes de enviar el comentario.",
+    "REVIEW_COOLDOWN": "Ya hemos recibido tu comentario. Espera antes de enviar otro.",
+    "REVIEW_CHANGED": "Otra sesión ha modificado este comentario. Actualiza la lista.",
+    "REVIEW_QR_CHANGED": "El QR ha cambiado. Consulta el código actual antes de actuar.",
+    "REVIEW_FORM_REUSED": "Este envío ya fue utilizado con otro contenido.",
     "OCCUPANCY_CHANGED": "Otra tablet ha modificado la ocupación. Actualiza el plano antes de actuar.",
     "OCCUPANCY_TABLE_OCCUPIED": "Una de las mesas ya está ocupada físicamente.",
     "OCCUPANCY_CONFLICT": "La estimación entra en conflicto con reservas. Revisa las alertas antes de confirmar un sobrepaso real.",

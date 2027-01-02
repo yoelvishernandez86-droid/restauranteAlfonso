@@ -18173,13 +18173,17 @@
               },
               "can_manage_configuration": {
                 "type": "boolean"
+              },
+              "can_manage_reviews": {
+                "type": "boolean"
               }
             },
             "required": [
               "id",
               "name",
               "can_view_history",
-              "can_manage_configuration"
+              "can_manage_configuration",
+              "can_manage_reviews"
             ],
             "nullable": true
           }

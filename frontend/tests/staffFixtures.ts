@@ -6,7 +6,7 @@ import { adaptConfiguration } from "../src/services/reservation-api.ts";
 export const staffConfiguration = { ...configuration, tables: configuration.tables.map((table, i) => ({ ...table, id: 101 + i, number: 22 + i })) };
 export const staffConditions = adaptConfiguration(staffConfiguration);
 
-export const staffSession: StaffSession = { authenticated: true, csrf_token: configuration.csrf_token, user: { id: 8, name: "Personal de prueba", can_view_history: false, can_manage_configuration: false } };
+export const staffSession: StaffSession = { authenticated: true, csrf_token: configuration.csrf_token, user: { id: 8, name: "Personal de prueba", can_view_history: false, can_manage_configuration: false, can_manage_reviews: false } };
 export const staffReservation: StaffReservation = {
   id: confirmation.id, confirmation_code: confirmation.confirmation_code, revision: 1, status: "confirmed", guest_count: 2,
   name: "Cliente de prueba", phone: "+34 600 123 456", notes: "Silla infantil", local_date: DAY, local_time: "13:00",

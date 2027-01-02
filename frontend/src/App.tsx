@@ -16,6 +16,7 @@ import { useReservations } from "./hooks/useReservations.ts";
 import StaffPanel, { StaffOperationGuard } from "./pages/staff/StaffPanel.tsx";
 import Account from "./pages/account/Account.tsx";
 import IdentityOperationGuard from "./pages/account/IdentityOperationGuard.tsx";
+import ReviewForm from "./pages/reviews/ReviewForm.tsx";
 
 /**
  * Muestra la página correspondiente a la URL entre la cabecera y el pie comunes.
@@ -43,5 +44,5 @@ function PublicSite() {
 }
 
 export default function App() {
-  return <IdentityOperationGuard><StaffOperationGuard><Routes><Route path="/personal" element={<StaffPanel />} /><Route path="/encargado" element={<StaffPanel manager />} /><Route path="*" element={<PublicSite />} /></Routes></StaffOperationGuard></IdentityOperationGuard>;
+  return <IdentityOperationGuard><StaffOperationGuard><Routes><Route path="/personal" element={<StaffPanel />} /><Route path="/encargado" element={<StaffPanel manager />} /><Route path="/comentarios" element={<ReviewForm />} /><Route path="*" element={<PublicSite />} /></Routes></StaffOperationGuard></IdentityOperationGuard>;
 }

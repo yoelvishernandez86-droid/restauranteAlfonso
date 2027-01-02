@@ -43,7 +43,8 @@ def session_data(request, *, manager=False):
     return {"authenticated": bool(allowed), "csrf_token": get_token(request._request),
             "user": ({"id": user.pk, "name": user.get_full_name() or user.username,
                       "can_view_history": user.has_perm("reservations.view_reservation_history"),
-                      "can_manage_configuration": user.has_perm("tables.manage_configuration")} if manager
+                      "can_manage_configuration": user.has_perm("tables.manage_configuration"),
+                      "can_manage_reviews": user.has_perm("reviews.manage_reviews")} if manager
                      else services.profile_data(user)) if allowed else None}
 
 

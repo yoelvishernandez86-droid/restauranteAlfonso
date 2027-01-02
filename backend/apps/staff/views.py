@@ -26,6 +26,7 @@ def session_data(request):
         "id": user.pk, "name": user.get_full_name() or user.username,
         "can_view_history": user.has_perm("reservations.view_reservation_history"),
         "can_manage_configuration": user.has_perm("tables.manage_configuration"),
+        "can_manage_reviews": user.identity_kind == "manager" and user.has_perm("reviews.manage_reviews"),
     } if permitted else None}
 
 

@@ -34,6 +34,7 @@ Selección revisada el 25 de diciembre de 2026:
 | python-dotenv | 1.2.4 | Lectura del archivo local `.env`, conservando prioridad de variables del proceso. |
 | asgiref / sqlparse / tzdata | 3.14.0 / 0.6.1 / 2026.6 | Dependencias comunes fijadas, incluidos datos IANA disponibles también en Windows. |
 | Waitress, solo producción | 3.0.2 | Servidor WSGI que funciona en Linux y Windows, separado del servidor de desarrollo de Django. |
+| Segno | 1.6.6 | Generación local de QR en SVG; Python puro, sin Pillow ni servicios externos. |
 
 Las políticas de soporte y compatibilidad se contrastan con
 [Python](https://devguide.python.org/versions/),
@@ -51,6 +52,11 @@ distribuciones se pueden consultar en [PyPI psycopg](https://pypi.org/project/ps
 transitivas. `development.txt` incluye esa base; las pruebas utilizan el runner
 de Django, sin necesitar pytest. `production.txt` incluye la base y Waitress.
 La imagen PostgreSQL de Compose y de CI utiliza el mismo número de versión.
+
+La fase 7 añade `reviews.0001_initial`, el permiso `reviews.manage_reviews` para
+`Encargado` y la generación QR en el paquete `qrcodes`. Aplicar las migraciones y
+configurar `REVIEWS_FRONTEND_ORIGIN` antes de imprimir el QR. Las variables de
+límites y el despliegue están en la [guía de comentarios QR](qr-reviews.md).
 `backend/.python-version` registra el intérprete de referencia para herramientas
 compatibles; el comando `python3.14` o el lanzador `py -3.14` deben resolver esa
 versión al crear el entorno virtual.

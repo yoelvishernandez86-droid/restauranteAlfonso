@@ -73,7 +73,9 @@ test("registro, verificación, cuenta, autocompletado, edición incierta y cance
   await expect(page.getByText("Ausencias registradas:")).toContainText("0");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("mi-cuenta-real.png"), fullPage: true });
+  const logoutResponse = page.waitForResponse(r => r.url().endsWith("/api/v1/accounts/logout/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Cerrar sesión", exact: true }).click();
+  const loggedOut = await logoutResponse; expect(loggedOut.status(), await loggedOut.text()).toBe(201);
   await expect(page.getByRole("button", { name: "Entrar en mi cuenta", exact: true })).toBeVisible();
   appendFileSync(process.env.ALFONSO_E2E_RESULT_FILE!, JSON.stringify({ type: "customer", id: receipt.id, email: fixture.email, registered_email: registeredEmail, attempts: attempts.length }) + "\n");
 });
@@ -91,7 +93,9 @@ test("tablet institucional y sesión privada del encargado permanecen separadas 
   await page.goto("/encargado");
   await page.getByLabel("Correo del encargado", { exact: true }).fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);
+  const loginResponse = page.waitForResponse(r => r.url().endsWith("/api/v1/manager/login/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
+  const loggedIn = await loginResponse; expect(loggedIn.status(), await loggedIn.text()).toBe(201);
   await expect(page.getByRole("heading", { name: "Agenda de reservas" })).toBeVisible();
   expect((await (await page.request.get("/api/v1/staff/session/")).json()).user.id).toBe(staff.user.id);
   await page.getByRole("button", { name: "Consultar dispositivos" }).click();
@@ -100,7 +104,10 @@ test("tablet institucional y sesión privada del encargado permanecen separadas 
   await page.getByRole("article").filter({ hasText: target.id }).getByRole("button", { name: "Revocar este dispositivo" }).click();
   await expect(page.getByRole("article").filter({ hasText: target.id })).toHaveCount(0);
   expect((await page.request.get("/api/v1/staff/agenda/")).status()).toBe(403);
+  const managerLogoutResponse = page.waitForResponse(r => r.url().endsWith("/api/v1/manager/logout/") && r.request().method() === "POST");
   await page.getByRole("button", { name: "Salir", exact: true }).click();
+  const managerLoggedOut = await managerLogoutResponse; expect(managerLoggedOut.status(), await managerLoggedOut.text()).toBe(201);
+  expect((await managerLoggedOut.json()).authenticated).toBe(false);
   await page.goto("/personal");
   await page.getByLabel("Usuario", { exact: true }).fill(email);
   await page.getByLabel("Contraseña", { exact: true }).fill(password);

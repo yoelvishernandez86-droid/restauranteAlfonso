@@ -37,6 +37,13 @@ histórico; las reservas existentes conservan sus condiciones. La
 [guía de configuración del encargado](docs/manager-configuration.md) documenta
 el panel, la API privada, la migración y las pruebas de integración.
 
+La fase 7 incorpora comentarios privados mediante un QR seguro y revocable.
+El formulario `/comentarios` se abre desde el enlace del QR, sin enlaces en la
+navegación habitual, y solo pide nombre y comentario. `/encargado` permite generar,
+descargar, renovar y revocar el QR, además de leer y archivar los comentarios.
+La [guía de comentarios por QR](docs/qr-reviews.md) documenta permisos, protección
+contra spam, configuración, API y pruebas. No se publican comentarios automáticamente.
+
 i18next ofrece español, inglés, alemán y francés para la navegación y las
 secciones que consumen sus diccionarios. La carta, las reservas y el pie mantienen
 textos propios en español, por lo que la traducción todavía es parcial.
@@ -246,7 +253,7 @@ primero `localStorage` (`alfonso-language`) y después el idioma del navegador.
 | Cálculo físico y temporal | Motor Python, selectores y servicios transaccionales. El frontend consume franjas y asignaciones remotas sin otro cálculo de disponibilidad. |
 | Referencia TypeScript | `reservationConfig.ts`, `tableAssignmentEngine.ts` y `reservation.service.ts` permanecen para pruebas comparativas; no se importan en el flujo productivo. |
 | Estado del formulario | `reservationFlow.ts` conserva configuración, borrador e intento; `reservationWizard.ts` transforma pasos/animaciones y `Reservas.tsx` presenta los datos. |
-| Transporte | `api.ts` y `reservation-api.ts`: credenciales, CSRF, validación de respuestas y errores. Los servicios de carta, reseñas y camareros siguen pendientes. |
+| Transporte | `api.ts` y servicios de API: credenciales, CSRF, validación de respuestas y errores. `reviews-api.ts` conecta los comentarios privados por QR. Los servicios de carta y camareros siguen pendientes. |
 | Dominio Python | `backend/apps/reservations/domain` implementa configuración, asignación, fechas y disponibilidad con entradas explícitas e inmutables, sin ORM ni HTTP. |
 | Servidor | Django y PostgreSQL con inventario versionado, reservas persistentes, exclusión GiST, eventos e idempotencia. React consume `/api/v1`; se conserva `/api/health/`. |
 
@@ -299,6 +306,9 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
   compromisos físicos, llegadas, revisiones, eventos e idempotencia.
 - `backend/apps/tables`: identidades de mesas, configuración versionada,
   validación, activación e inicialización.
+- `backend/apps/reviews`: acceso QR firmado y revocable, comentarios privados,
+  validación, límites y gestión por el encargado.
+- `backend/apps/qrcodes`: generación local del QR descargable en SVG.
 - `backend/requirements`: dependencias fijadas por entorno.
 - `backend/apps/reservations/api`, `public_services.py` y `tests_api`: API pública,
   consultas PostgreSQL coherentes, confirmación y pruebas HTTP concurrentes.
@@ -306,12 +316,13 @@ prioridades, intervalos, contratos y alcance de las simulaciones.
   parser estricto y validación de contacto compartida.
 - `.github/workflows`: comprobaciones del frontend y del backend con PostgreSQL.
 
-Los subpaquetes de carta, QR y reseñas mantienen su estructura. Los
+El subpaquete de carta conserva su estructura pendiente. Los
 servicios de reservas y configuración comprueban permisos Django explícitos;
 la API pública admite reservas online con o sin cuenta. El panel del personal
 reutiliza `accounts.User`, grupos y permisos Django; no hay credenciales
 predeterminadas. Consulta la [preparación de cuentas del personal](docs/staff-operations.md#preparación-y-acceso).
-El panel del encargado, el registro de clientes y autoservicio quedan para sus etapas posteriores.
+El panel privado, las cuentas y el autoservicio conservan sus flujos existentes;
+los comentarios por QR no requieren registro ni se vinculan a una cuenta.
 
 ## Configuración y contratos
 

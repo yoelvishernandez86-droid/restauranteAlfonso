@@ -309,3 +309,17 @@ prefijo API y cookies independientes. Playwright añade `accounts.live.spec.ts`
 al runner real Django/PostgreSQL existente; `manage.py test e2e.browser_scenarios`
 ejecuta las tres suites reales. No cambia la arquitectura React/CSS Modules ni
 se incorpora Tailwind. Ver [Identidades y permisos](identities-and-permissions.md).
+
+## Comentarios QR de fase 7
+
+`/comentarios` es una ruta independiente, sin enlaces en Header, Footer o la
+navegación habitual. `ReviewFormFlow` canjea el token del fragmento por un formulario
+firmado, conserva el envío incierto y respeta `Retry-After`. `ManagerReviews` usa
+la sesión privada existente de `/encargado` y el permiso específico de comentarios.
+La descarga SVG procede de Django; no se consulta un generador externo.
+
+`reviews.browser.spec.ts` cubre escritorio, móvil y tablet.
+`RealReviewsBrowserTests` añade el recorrido real a `e2e.browser_scenarios`, con
+PostgreSQL temporal, descarga SVG y comprobación de privacidad, idempotencia,
+gestión y revocación. En ese runner el origen del QR se ajusta al Vite temporal.
+Véase la [guía de comentarios QR](qr-reviews.md).
